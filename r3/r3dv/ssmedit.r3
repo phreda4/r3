@@ -2,25 +2,32 @@
 | ssmedit r3dv - editor de multi3dsprite (.ssm): nodos, huesos, poses y clips
 | PHREDA 2026
 |
-| Organizado como 3dssed.r3. Carga un .ssv (sprites) y el .ssm del slot elegido (edit<n>.ssm).
-| Cada nodo = un sprite del .ssv (o un hueso sin voxeles) con padre, posicion (voxeles), rotacion y
-| escala LOCALES al padre. Marcadores en el origen de cada nodo (celeste; rojo = seleccionado).
+| Organizado como 3dssed.r3, con la interfaz de voxed.r3 (paneles conmutables, atajos, archivos).
+| Carga un .ssv (sprites) y un .ssm. Cada nodo = un sprite del .ssv (o un hueso sin voxeles) con padre,
+| posicion (voxeles), rotacion y escala LOCALES al padre. Marcadores en el origen de cada nodo
+| (celeste; rojo = seleccionado).
 |
-| MOUSE   boton derecho (arrastrar) = mirar | rueda = zoom
+| MOUSE   boton derecho (arrastrar) = orbitar | boton medio (arrastrar) = desplazar | rueda = zoom
 |         clic izquierdo = seleccionar nodo (sprite o marcador) | arrastrar = mover el nodo en el plano
 |         de trabajo (X / Y / Z); con snap se redondea a la grilla
-| TECLAS  W S A D Q E camara | TAB nodo siguiente | ESPACIO agregar nodo bajo el mouse
-|         INS duplicar | SUPR borrar hoja | flechas / INICIO FIN = empujar x y z | RE PAG AV PAG = escala
-|         F5 guardar slot | F9 cargar slot
+| TECLAS  W S = zoom, A D Q E = desplazar | F = centrar en el nodo | TAB nodo siguiente
+|         ESPACIO agregar nodo bajo el mouse | INS duplicar | SUPR borrar hoja
+|         flechas / INICIO FIN = empujar x y z | RE PAG AV PAG = escala
+|         F1 nodos | F2 anim | F3 vista | F4 archivo | F5 grabar slot | F9 cargar slot
+|         Ctrl+S grabar | Ctrl+O abrir | Ctrl+N nuevo | ESC sale (pregunta si hay cambios)
+| ARCHIVO "Grabar como" / "Abrir": dialogos de rimm; al grabar el anterior queda en .bak.
+|         Slot rapido: media/ssv/edit<n>.ssm
 | POSES Y CLIPS  "editar pose": los valores editan la pose actual en vez del armado del nodo.
 |         clip = keys (pose, ms) con loop; "ver clip" / "reproducir" previsualizan.
 
 ^r3/lib/rand.r3
 ^r3/lib/mem.r3
+^r3/lib/str.r3
 
 ^r3/util/varanim.r3
 ^r3/rimm/rimmgl.r3
 ^r3/rimm/rimmwid.r3
+^r3/rimm/rimmfile.r3
 
 ^./renderlib.r3
 ^./rlshapes.r3
@@ -32,12 +39,14 @@
 #SSVFILE "media/ssv/vox"
 
 |----------------------
-| Camera controls
+| Camara orbital alrededor de tgt (derecho = orbitar, medio = desplazar, rueda = zoom)
 #cam_yaw  0
 #cam_pit  0
-#camEye -4.5 1.5 0.0
+#cdist 4.5
+#tgt 0.0 1.5 0.0
+#camEye 0 0 0
 #camTo  0.0 1.5  0.0
-#camUp  0.0 1.0  0.0
+#camUp  0.0 1.0 0.0
 #camFor 0 0 0
 #camRig 0 0 0
 #camViewUp 0 0 0
@@ -48,10 +57,6 @@
 	cam_yaw sincos 'cy ! 'sy !
 	cam_pit -0.24 max 0.24 min
 	sincos 'cp ! 'sp !
-	'camTo >a 'camEye >b
-	b@+ cy cp *. + a!+
-	b@+ sp + a!+
-	b@+ sy cp *. + a!
 	'camFor >a
 	cy neg cp *. a!+
 	sp neg a!+
@@ -66,55 +71,51 @@
 	cy sp *. neg a!+
 	cp a!+
 	sy sp *. neg a!
+	'camTo >a 'tgt >b
+	b@+ a!+ b@+ a!+ b@ a!
+	'camEye >a 'tgt >b
+	b@+ cy cp *. cdist *. - a!+
+	b@+ sp cdist *. - a!+
+	b@ sy cp *. cdist *. - a!
 	'camEye 'camTo 'camUp rl_camera ;
-
-:camVelMove | ve 'v3 -- ve
-	over 2dup
-	'camEye -rot v3+*
-	'camTo  -rot v3+*
-	makecam ;
 
 #xp #yp
 :movecam
 	sdlb 4 <>? ( drop ; ) drop
-	sdlx dup xp - 0.001 *
+	sdlx dup xp - 0.002 *
 	'cam_yaw +! 'xp !
-	sdly dup yp - -0.001 *
-	cam_pit + 'cam_pit ! 'yp !
+	sdly dup yp - -0.002 *
+	cam_pit + -0.24 max 0.24 min 'cam_pit ! 'yp !
 	makecam ;
 
+:panmouse
+	sdlb 2 <>? ( drop ; ) drop
+	sdlx dup xp - 0.0015 * cdist *. 'tgt 'camRig pick2 v3+* drop 'xp !
+	sdly dup yp - 0.0015 * cdist *. 'tgt 'camViewUp pick2 v3+* drop 'yp !
+	makecam ;
+
+:zoomk | f --		; cdist *= f
+	cdist swap *. 0.3 max 40.0 min 'cdist ! makecam ;
+
 :wheelcam
-	SDLw 0? ( drop ; ) -0.4 *
-	'camFor camVelMove drop ;
+	SDLw 0? ( drop ; ) 0.1 * 1.0 swap - zoomk ;
 
 #va #vl #vu
 :keycam
-	va 1? ( 'camFor camVelMove ) drop
-	vl 1? ( 'camRig camVelMove ) drop
-	vu 1? ( 'camUp camVelMove ) drop ;
+	va 1? ( 1.0 va + zoomk ) drop
+	vl 1? ( 'tgt 'camRig vl cdist *. v3+* makecam ) drop
+	vu 1? ( 'tgt 'camUp vu cdist *. v3+* makecam ) drop ;
 
 | vistas animadas
 :totop
 	'cam_yaw 0 cam_yaw 21 1.0 0 +vanim
-	'cam_pit -0.25 cam_pit 21 1.0 0 +vanim
-	'camEye >a
-	a> 0.0 a@+ 21 1.0 0 +vanim
-	a> 6.0 a@+ 21 1.0 0 +vanim
-	a> 0.0 a@+ 21 1.0 0 +vanim ;
+	'cam_pit -0.25 cam_pit 21 1.0 0 +vanim ;
 :tofront
 	'cam_yaw 0 cam_yaw 21 1.0 0 +vanim
-	'cam_pit 0 cam_pit 21 1.0 0 +vanim
-	'camEye >a
-	a> -4.5 a@+ 21 1.0 0 +vanim
-	a> 1.5 a@+ 21 1.0 0 +vanim
-	a> 0.0 a@+ 21 1.0 0 +vanim ;
+	'cam_pit 0 cam_pit 21 1.0 0 +vanim ;
 :toside
 	'cam_yaw -0.25 cam_yaw 21 1.0 0 +vanim
-	'cam_pit 0 cam_pit 21 1.0 0 +vanim
-	'camEye >a
-	a> 0.0 a@+ 21 1.0 0 +vanim
-	a> 1.5 a@+ 21 1.0 0 +vanim
-	a> 4.5 a@+ 21 1.0 0 +vanim ;
+	'cam_pit 0 cam_pit 21 1.0 0 +vanim ;
 
 |----------------------
 | sol (azimut y altura en vueltas) y luces
@@ -170,6 +171,9 @@
 #editpose 0 #pcur 0		| editar la pose pcur en vez del armado
 #ccur 0 #kms 0 #ksel 0 #cloop 1 #ksl
 #showclip 0 #playing 0 #tm 0	| vista previa del clip
+#nscroll 0 #nrows 7		| lista de nodos: primera fila y filas visibles
+#modif 0				| hay cambios sin grabar
+:mod! 1 'modif ! ;
 
 :name@ | i -- adr
 	ssmo_nadr 44 + d@ ssmo_name ;
@@ -188,6 +192,13 @@
 :posemode? | -- 1/0
 	editpose 0? ( ; ) drop pose? ;
 
+:scrollsel				| mantiene el nodo seleccionado a la vista en la lista
+	ssmo_nodes nrows - 0 max nscroll min 0 max 'nscroll !
+	sel -? ( drop ; )
+	nscroll <? ( 'nscroll ! ; )
+	nscroll nrows + >=? ( nrows - 1+ 'nscroll ! ; )
+	drop ;
+
 :clampsel
 	sel ssmo_nodes 1- min -1 max 'sel !
 	psel ssmo_nodes 1- min -1 max 'psel !
@@ -195,7 +206,8 @@
 	pcur ssmo_poses 1- min 0 max 'pcur !
 	ccur ssmo_clips 1- min 0 max 'ccur !
 	clip? 0? ( drop 0 'ksel ! ; ) drop
-	ksel ccur ssmo_ckeys 1- min 0 max 'ksel ! ;
+	ksel ccur ssmo_ckeys 1- min 0 max 'ksel !
+	scrollsel ;
 
 :curentry | -- adr		; transformacion editada: x y z qx qy qz qw s (pose actual o armado del nodo)
 	posemode? 1? ( drop pcur sel ssmo_pnode ; ) drop
@@ -208,10 +220,10 @@
 :applypos
 	nsel? 0? ( drop ; ) drop
 	curentry 'na !
-	px na d! py na 4 + d! pz na 8 + d! ;
+	px na d! py na 4 + d! pz na 8 + d! mod! ;
 :applysc
 	nsel? 0? ( drop ; ) drop
-	sc 0.05 max curentry 28 + d! ;
+	sc 0.05 max curentry 28 + d! mod! ;
 
 #nx
 :nudge | dx dy dz --		; empuja el nodo (con snap)
@@ -228,49 +240,134 @@
 	ssmo_nodes 0? ( drop ; ) drop
 	sel 1+ ssmo_nodes mod 'sel ! ;
 
+:focussel				| centra la camara en el nodo seleccionado
+	nsel? 0? ( drop ; ) drop
+	sel mi ssmo_wpos 'tgt 16 + ! 'tgt 8 + ! 'tgt ! makecam ;
+:focusroot
+	rpx 'tgt ! rpy 'tgt 8 + ! rpz 'tgt 16 + ! makecam ;
+
 |----------------------
-| escena por slot: media/ssv/edit<n>.ssm
+| archivo: .ssm actual (cpath), slots rapidos media/ssv/edit<n>.ssm, dialogos de rimm, .bak al grabar
 #slot 0
-#status 0		| 0 nada, 1 guardado, 2 cargado, 3 sin archivo valido
+#status 0		| 0 nada, 1 guardado, 2 cargado, 3 sin archivo valido, 4 otro .ssv, 5 sin lugar
+#cpath * 512		| ruta del .ssm actual ("" = sin nombre)
+#fbuf * 1024
+#fpend 0			| que hacer cuando se acepta el dialogo
+#ask 0				| accion que espera confirmacion (hay cambios sin grabar)
+#le
+#showN 1 #showA 1 #showV 0 #showF 0	| paneles visibles
+#inview 0 #ccmod 0 #ppop 0	| mouse en la vista 3D / Ctrl apretado / popup abierto (rimm)
+
 :slotfile | -- "filename"
 	slot "media/ssv/edit%d.ssm" sprint ;
+
+:lslash | "str" -- adr/0		; ultimo / o \
+	0 'le !
+	( dup c@ 1?
+		$2f =? ( over 'le ! ) $5c =? ( over 'le ! )
+		drop 1+ ) 2drop le ;
+:basename | "path" -- "name"
+	dup lslash 0? ( drop ; ) nip 1+ ;
+
+:copyfile | "src" "dst" --
+	swap here swap load here -				| dst n
+	0? ( 2drop ; )
+	here swap rot save ;
+:backup | "file" --		; el anterior queda en file.bak
+	dup "%s.bak" sprint copyfile ;
 
 :newinst
 	dd ssmo_inst 'mi !
 	rsc mi ssmo_rscale
 	rpx rpy rpz mi ssmo_rpos ;
 
-:savescene
-	slotfile ssmo_save 1 'status ! ;
-
-:loadscene
-	slotfile ssmo_load 0? ( drop 3 'status ! ; )
+:setdd | d --			; descripcion nueva: reinicia contadores y seleccion
 	'dd !
 	ssmo_nodes 'cnt ! ssmo_clips 'ccnt !
 	newinst
-	-1 'sel ! 0 'pcur ! 0 'ccur ! 0 'editpose !
-	2 'status ! ;
+	-1 'sel ! 0 'pcur ! 0 'ccur ! 0 'editpose ! 0 'ksel ! 0 'nscroll !
+	0 'modif ! 0 'status ! ;
+
+:ssvcheck				| el .ssm pide otro .ssv que el cargado (vox.ssv)
+	ssmo_ssv "vox.ssv" =s 1? ( drop ; ) drop
+	4 'status ! ;
+
+:loadpath | "path" --	; carga el .ssm; si falla deja el modelo actual
+	dup ssmo_load 0? ( 2drop 3 'status ! ; )
+	setdd
+	'cpath strcpy
+	2 'status !
+	ssvcheck ;
+
+|--- dialogos de archivo (rimmfile) y confirmacion de cambios sin grabar
+:openpend | code mode --	; abre el dialogo de rimm; al aceptar se ejecuta fpend
+	swap 'fpend ! 'fbuf 1024 rot uiFileAsk ;
+:sugg | -- "path"
+	'cpath c@ 0? ( drop "media/ssv/nuevo.ssm" ; ) drop 'cpath ;
+:saveasdlg
+	sugg 'fbuf strcpy
+	"ssm" uiFileFilter
+	1 2 openpend ;
+:opendlg
+	"media/ssv/" 'fbuf strcpy
+	"ssm" uiFileFilter
+	2 1 openpend ;
+:ensext | ".ext" --		; fbuf termina en .ext
+	'fbuf over =pos nip 1? ( 2drop ; ) drop
+	'fbuf strcat ;
+:savescene
+	'cpath c@ 0? ( drop saveasdlg ; ) drop
+	'cpath backup
+	'cpath ssmo_save
+	0 'modif ! 1 'status ! ;
+
+:docnew
+	512 8 8 64 ssmo_new "vox.ssv" ssmo_ssv!
+	setdd
+	0 'cpath c! ;
 
 :slot- slot 1- 0 max 'slot ! ;
 :slot+ slot 1+ 9 min 'slot ! ;
+:saveslot
+	slotfile 'cpath strcpy savescene ;
+:loadslot
+	slotfile loadpath ;
 
 :initmodel
-	slotfile ssmo_load 0? ( drop
-		512 8 8 64 ssmo_new
-		"vox.ssv" ssmo_ssv! )
-	'dd !
-	ssmo_nodes 'cnt ! ssmo_clips 'ccnt !
-	newinst
-	0 'sel !
-	ssmo_nodes 0? ( -1 'sel ! ) drop ;
+	slotfile ssmo_load 0? ( drop docnew focusroot 0 'sel ! ssmo_nodes 0? ( -1 'sel ! ) drop ; )
+	setdd slotfile 'cpath strcpy
+	0 'sel ! ssmo_nodes 0? ( -1 'sel ! ) drop
+	ssvcheck ;
+
+:dopend				| el dialogo se acepto: el camino esta en fbuf
+	fpend 1 =? ( drop ".ssm" ensext 'fbuf 'cpath strcpy savescene 0 'fpend ! ; )
+	2 =? ( drop 'fbuf loadpath 0 'fpend ! ; )
+	drop 0 'fpend ! ;
+
+:doact | code --
+	1 =? ( drop docnew ; )
+	2 =? ( drop opendlg ; )
+	3 =? ( drop exit ; )
+	4 =? ( drop loadslot ; )
+	drop ;
+:guard | code --		| con cambios sin grabar pregunta (en el panel de archivo)
+	modif 0? ( drop doact ; ) drop 'ask ! 1 'showF ! ;
+:gnew 1 guard ;
+:gopen 2 guard ;
+:gexit 3 guard ;
+:gloadslot 4 guard ;
+:askyes ask doact 0 'ask ! ;
+:askno 0 'ask ! ;
+:escape					| ESC: cancela la pregunta pendiente o sale (preguntando si hay cambios)
+	ask 1? ( drop askno ; ) drop 3 guard ;
 
 |----------------------
 | operaciones sobre nodos
 :addn | padre -- nodo/-1
 	ssel swap ssmo_node 'ni !
-	ni -? ( drop -1 ; ) drop
+	ni -? ( drop 5 'status ! -1 ; ) drop
 	1 'cnt +! cnt "nodo%d" sprint ni ssmo_nname
-	ni 'sel !
+	ni 'sel ! mod!
 	ni ;
 
 :b_addchild sel addn drop ;
@@ -281,55 +378,68 @@
 
 :b_dup
 	nsel? 0? ( drop ; ) drop
-	sel ssmo_ndup -? ( drop ; ) 'ni !
+	sel ssmo_ndup -? ( drop 5 'status ! ; ) 'ni !
 	1 'cnt +! cnt "nodo%d" sprint ni ssmo_nname
 	dupw 'nx !
 	ni ssmo_nadr 8 + 'na ! na d@ nx + snapg na d!
-	0 ( ssmo_poses <? dup ni ssmo_pnode dup d@ nx + swap d! 1+ ) drop
-	ni 'sel ! ;
+	0 ( ssmo_poses <? dup ni ssmo_pnode dup d@ nx + snapg swap d! 1+ ) drop
+	ni 'sel ! mod! ;
 
 :b_del
 	nsel? 0? ( drop ; ) drop
 	sel ssmo_nadr 4 + d@ 'pp !
-	sel ssmo_ndel 1? ( drop pp 'sel ! ; ) drop ;
+	sel ssmo_ndel 1? ( drop pp 'sel ! mod! ; ) drop ;
 
-:b_setpar
+:remappsel
+	psel -? ( drop ; ) ssmo_moved 'psel ! ;
+
+:b_setpar				| cambia el padre conservando la posicion en el mundo (solo en el armado)
 	nsel? 0? ( drop ; ) drop
-	psel sel ssmo_npar! 1? ( drop sel ssmo_moved 'sel ! ; ) drop ;
+	psel sel =? ( drop ; ) drop
+	posemode? 1? ( drop psel sel ssmo_npar! 1? ( drop sel ssmo_moved 'sel ! mod! ; ) drop ; ) drop
+	sel mi ssmo_wpos 'pz ! 'py ! 'px !
+	psel sel ssmo_npar! 0? ( drop ; ) drop
+	remappsel
+	sel ssmo_moved 'sel !
+	mi ssmo_bind mi ssmo_update
+	px py pz sel mi ssmo_w2l 'pz ! 'py ! 'px !
+	sel ssmo_nadr 8 + 'na !
+	px na d! py na 4 + d! pz na 8 + d!
+	mod! ;
 
 :b_setspr
 	nsel? 0? ( drop ; ) drop
-	ssel sel ssmo_nspr! ;
+	ssel sel ssmo_nspr! mod! ;
 
 :b_rrot
 	nsel? 0? ( drop ; ) drop
 	curentry 'na !
-	0 na 12 + d! 0 na 16 + d! 0 na 20 + d! 1.0 na 24 + d! ;
-:b_rx+ nsel? 0? ( drop ; ) drop 1.0 0 0 rotstep curentry ssmo_trotate ;
-:b_rx- nsel? 0? ( drop ; ) drop 1.0 0 0 rotstep neg curentry ssmo_trotate ;
-:b_ry+ nsel? 0? ( drop ; ) drop 0 1.0 0 rotstep curentry ssmo_trotate ;
-:b_ry- nsel? 0? ( drop ; ) drop 0 1.0 0 rotstep neg curentry ssmo_trotate ;
-:b_rz+ nsel? 0? ( drop ; ) drop 0 0 1.0 rotstep curentry ssmo_trotate ;
-:b_rz- nsel? 0? ( drop ; ) drop 0 0 1.0 rotstep neg curentry ssmo_trotate ;
+	0 na 12 + d! 0 na 16 + d! 0 na 20 + d! 1.0 na 24 + d! mod! ;
+:b_rx+ nsel? 0? ( drop ; ) drop 1.0 0 0 rotstep curentry ssmo_trotate mod! ;
+:b_rx- nsel? 0? ( drop ; ) drop 1.0 0 0 rotstep neg curentry ssmo_trotate mod! ;
+:b_ry+ nsel? 0? ( drop ; ) drop 0 1.0 0 rotstep curentry ssmo_trotate mod! ;
+:b_ry- nsel? 0? ( drop ; ) drop 0 1.0 0 rotstep neg curentry ssmo_trotate mod! ;
+:b_rz+ nsel? 0? ( drop ; ) drop 0 0 1.0 rotstep curentry ssmo_trotate mod! ;
+:b_rz- nsel? 0? ( drop ; ) drop 0 0 1.0 rotstep neg curentry ssmo_trotate mod! ;
 
 | poses y clips
 :b_newpose
-	ssmo_pose -? ( drop ; ) 'pcur ! 1 'editpose ! ;
+	ssmo_pose -? ( drop ; ) 'pcur ! 1 'editpose ! mod! ;
 :b_delpose
 	pose? 0? ( drop ; ) drop
-	pcur ssmo_pdel drop ;
+	pcur ssmo_pdel drop mod! ;
 :b_newclip
-	1 'ccnt +! ccnt "clip%d" sprint 1 ssmo_clip -? ( drop ; ) 'ccur ! ;
+	1 'ccnt +! ccnt "clip%d" sprint 1 ssmo_clip -? ( drop ; ) 'ccur ! mod! ;
 :b_delclip
 	clip? 0? ( drop ; ) drop
-	ccur ssmo_cdel ;
+	ccur ssmo_cdel mod! ;
 :b_addkey
 	clip? 0? ( drop ; ) drop
 	pose? 0? ( drop ; ) drop
-	pcur kms ccur ssmo_kadd 'ksel ! ;
+	pcur kms ccur ssmo_kadd 'ksel ! mod! ;
 :b_delkey
 	clip? 0? ( drop ; ) drop
-	ksel ccur ssmo_kdel ;
+	ksel ccur ssmo_kdel mod! ;
 
 |----------------------
 | vista: armado / pose / clip
@@ -459,15 +569,15 @@
 	sdlx sdly raymouse pickray 'sel ! dragbegin ;
 :dnmouse
 	sdlx 'xp ! sdly 'yp !
-	sdlb 4 =? ( drop ; ) drop
+	sdlb 1 <>? ( drop ; ) drop
 	pickmouse ;
 
 :viewmouse
 	sdlb 1 nand? ( 0 'drag ! ) drop
-	immMouse
+	immMouse dup 'inview !
 	1 =? ( wheelcam )
 	2 =? ( dnmouse )
-	3 =? ( dragmouse movecam )
+	3 =? ( dragmouse movecam panmouse )
 	drop ;
 
 |----------------------
@@ -488,21 +598,45 @@
 	0 ( ssmo_nodes <? dup marker 1+ ) drop ;
 
 |----------------------
-| interfaz
+| interfaz (tamanos relativos al texto; paneles conmutables como voxed.r3)
+:bg | color --
+	'fcolor ! uiWinBox frect $ffffffff 'fcolor ! ;
+
 :modelabel | -- "texto"
 	posemode? 1? ( drop "editando POSE" ; ) drop "editando ARMADO" ;
 
 :nodeinfo
 	nsel? 0? ( drop "sin nodo seleccionado" uiLabelC ; ) drop
-	sel ssmo_nadr 4 + d@ sel ssmo_nadr d@ sprname sel name@
-	"%s  spr:%s  padre:%d" sprint uiLabelC ;
+	sel ssmo_nadr 4 + d@ sel name@
+	"%s   padre:%d" sprint uiLabelC ;
+
+|--- lista de nodos (sangria por profundidad)
+#gi
+:rowpick gi 'sel ! ;
+:depth | i -- d
+	0 swap ( ssmo_nadr 4 + d@ -1 >? swap 1+ swap ) drop ;
+:indstr | d -- "sangria"
+	0? ( drop "" ; ) 1 =? ( drop " " ; ) 2 =? ( drop "  " ; ) 3 =? ( drop "   " ; )
+	drop "    " ;
+:noderow | i --
+	'gi !
+	uiZone 'rowpick uiClk
+	gi sel =? ( $ff3070c0 'fcolor ! uilFill ) drop
+	$ffffffff 'fcolor !
+	gi ssmo_nadr d@ sprname
+	gi name@
+	gi
+	gi depth indstr
+	"%s%d %s [%s]" sprint uiLabel ;
+:nodelist
+	nscroll ( nscroll nrows + ssmo_nodes min <? dup noderow 1+ ) drop
+	ssmo_nodes nrows >? ( drop "desde" 0 ssmo_nodes nrows - 'nscroll uiSlideriL ; ) drop ;
 
 :ui_model
-	"MULTISPRITE" uiLabelC
-	n3dsprites ssmo_nodes "nodos: %d   sprites del .ssv: %d" sprint uiLabelC
+	"NODOS" uiLabelC
 	modelabel uiLabelC
 	syncvars
-	ssmo_nodes 1? ( "nodo" 0 ssmo_nodes 1- 'sel uiSlideriL ) drop
+	nodelist
 	nodeinfo
 	"x" -48.0 48.0 'px uiSliderfL uiEx? 1? ( px snapg 'px ! applypos ) drop
 	"y" -48.0 48.0 'py uiSliderfL uiEx? 1? ( py snapg 'py ! applypos ) drop
@@ -513,18 +647,13 @@
 	'b_ry+ "Y+" uiNBtn 'b_ry- "Y-" uiNBtn
 	'b_rz+ "Z+" uiNBtn 'b_rz- "Z-" uiNBtn
 	'b_rrot "reset rot" uiNBtn
-	uiLn
-	'snap "snap pos/rot 15" uiToggle
-	"grilla (voxeles)" 0.0625 8.0 'gstep uiSliderfL uiEx? 1? ( chgstep ) drop
-	"plano: 0 x  1 y  2 z  3 auto" uiLabelC
-	"-" 0 3 'gsel uiSlideriL
 	uiLn ;
 
 :ui_edit
 	"AGREGAR / CAMBIAR" uiLabelC
 	"sprite (-1 = hueso)" -1 n3dsprites 1- 'ssel uiSlideriL
 	ssel sprname "%s" sprint uiLabelC
-	'b_addchild "hijo del nodo" uiNBtn
+	'b_addchild "hijo" uiNBtn
 	'b_addroot "raiz" uiNBtn
 	'b_setspr "asignar sprite" uiNBtn
 	uiLn
@@ -535,7 +664,7 @@
 	uiLn ;
 
 :keyline | k --
-	dup dup 'ksl ! ccur ssmo_ckey@ ksl "%d: t=%d pose=%d" sprint uiLabelC ;
+	dup 'ksl ! ccur ssmo_ckey@ ksl "%d: t=%d pose=%d" sprint uiLabelC ;
 
 :clipinfo
 	ccur ssmo_cloop@ 'cloop !
@@ -559,22 +688,13 @@
 	'b_delclip "borrar clip" uiNBtn
 	uiLn
 	"tiempo del key (ms)" 0 3000 'kms uiSlideriL
-	'b_addkey "agregar key (pose actual)" uiNBtn
+	'b_addkey "agregar key" uiNBtn
 	'b_delkey "borrar key" uiNBtn
 	uiLn
 	'showclip "ver clip" uiToggle
 	'playing "reproducir" uiToggle
 	"t (ms)" 0 3000 'tm uiSlideriL
 	uiLn ;
-
-:sceneui
-	slot "escena  slot %d" sprint uiLabelC
-	'slot- "-" uiNBtn 'slot+ "+" uiNBtn 'savescene "save" uiNBtn 'loadscene "load" uiNBtn
-	uiLn
-	status 1 =? ( slot "guardado slot %d" sprint uiLabelC )
-	2 =? ( ssmo_nodes slot "cargado slot %d: %d nodos" sprint uiLabelC )
-	3 =? ( slot "slot %d: sin archivo valido" sprint uiLabelC )
-	drop ;
 
 :ui_sun
 	"SOL" uiLabelC
@@ -583,65 +703,118 @@
 	"azimut" 0.0 1.0 'sun_az uiSliderfL uiEx? 1? ( setsun ) drop
 	"altura" 0.0 0.25 'sun_el uiSliderfL uiEx? 1? ( setsun ) drop ;
 
+:ui_view
+	"VISTA" uiLabelC
+	'focussel "centrar en nodo (F)" uiNBtn
+	'focusroot "centrar en modelo" uiNBtn
+	uiLn
+	'snap "snap pos/rot 15" uiToggle
+	"grilla (voxeles)" 0.0625 8.0 'gstep uiSliderfL uiEx? 1? ( chgstep ) drop
+	"plano: 0 x  1 y  2 z  3 auto" uiLabelC
+	"-" 0 3 'gsel uiSlideriL
+	uiLn
+	ui_sun ;
+
+:cpname | -- str
+	'cpath c@ 0? ( drop "(sin nombre)" ; ) drop 'cpath ;
+
+:ui_file
+	"ARCHIVO" uiLabelC
+	ask 1? ( "Cambios sin grabar. Descartar?" uiLabelC 'askyes "Si" uiNBtn 'askno "No" uiNBtn uiLn ) drop
+	'gnew "Nuevo" uiNBtn 'gopen "Abrir" uiNBtn 'savescene "Grabar" uiNBtn
+	uiLn
+	'saveasdlg "Grabar como..." uiNBtn
+	uiLn
+	cpname uiLabelC
+	"- SLOT RAPIDO -" uiLabelC
+	'slot- "-" uiNBtn 'slot+ "+" uiNBtn
+	'saveslot "grabar" uiNBtn 'gloadslot "cargar" uiNBtn
+	uiLn
+	slot "slot %d" sprint uiLabelC ;
+
+:docname | -- str
+	'cpath c@ 0? ( drop modif 1? ( drop "(sin nombre) *" ; ) drop "(sin nombre)  " ; ) drop
+	'cpath basename modif 1? ( drop "%s *" sprint ; ) drop "%s  " sprint ;
+
+:statustxt | -- str
+	status 1 =? ( drop "grabado" ; ) 2 =? ( drop "cargado" ; )
+	3 =? ( drop "sin archivo valido" ; ) 4 =? ( drop "aviso: el .ssm usa otro .ssv" ; )
+	5 =? ( drop "sin lugar (maximo de nodos)" ; ) drop "" ;
+
+:topbar
+	uiPush
+	72 uiE
+	stDang 'gexit "EXIT" uiBtn stTheme
+	uiRest
+	"ssmedit  " uiTlabel
+	docname uiTlabel
+	statustxt uiTlabel
+	uiPop ;
+
+:topbar2
+	uiPush
+	'selprev "<" uiNBtn 'selnext ">" uiNBtn
+	'totop "T" uiNBtn 'tofront "F" uiNBtn 'toside "S" uiNBtn
+	'showN "Nodos" uiNToggle 'showA "Anim" uiNToggle
+	'showV "Vista" uiNToggle 'showF "Archivo" uiNToggle
+	uiPop ;
+
 :interface
 	1 'fscale !
 	$ffffffff 'fcolor !
-
 	uiFull
-	0.05 %ch uiN
-	$1f0000ff 'fcolor !
-	uiWinBox frect
-	$ffffffff 'fcolor !
-	'exit "Exit" uiNBtn
-	'selprev "<" uiNBtn
-	'selnext ">" uiNBtn
-	'totop "T" uiNBtn
-	'tofront "F" uiNBtn
-	'toside "S" uiNBtn
-
-	0.22 %w uiO
-	$1f00ff00 'fcolor !
-	uiWinBox frect
-	$ffffffff 'fcolor !
-	ui_model
-	ui_edit
-
-	0.22 %w uiE
-	$1fff0000 'fcolor !
-	uiWinBox frect
-	$ffffffff 'fcolor !
-	ui_anim
-	sceneui
-	ui_sun
-
+	24 uiN
+	$1f0000ff bg topbar
+	24 uiN
+	$1f0000ff bg topbar2
+	showN 1? ( 29 3 << uiO $3f1f1f1f bg ui_model ui_edit ) drop
+	showA 1? ( 31 3 << uiE $3f1f1f1f bg ui_anim ) drop
+	showV 1? ( 31 3 << uiE $3f1f1f1f bg ui_view ) drop
+	showF 1? ( 31 3 << uiE $3f1f1f1f bg ui_file ) drop
 	uiRest uiWinBox immBox
 	viewmouse ;
+
+:kk | -- 1/0		; teclas: solo en la vista 3D, sin popup ni Ctrl
+	ppop 1? ( drop 0 ; ) drop
+	ccmod 1? ( drop 0 ; ) drop
+	inview ;
+
+:tg | 'var --
+	dup @ 1 xor swap ! ;
 
 :hud
 	fini
 	uiStart 4 4 uiPad immFull
 	keycam
 	interface
+	uiPopup? 'ppop !
 	uiEnd
 	fend
+	uiFileDone? 1? ( dopend ) drop
 
 	sdlkey
-	>esc< =? ( exit )
-	<w> =? ( -0.05 'va ! ) >w< =? ( 0 'va ! )
-	<s> =? ( 0.05 'va ! ) >s< =? ( 0 'va ! )
-	<a> =? ( 0.04 'vl ! ) >a< =? ( 0 'vl ! )
-	<d> =? ( -0.04 'vl ! ) >d< =? ( 0 'vl ! )
-	<q> =? ( 0.04 'vu ! ) >q< =? ( 0 'vu ! )
-	<e> =? ( -0.04 'vu ! ) >e< =? ( 0 'vu ! )
-
-	<tab> =? ( selnext )
-	<spc> =? ( addat )
-	<ins> =? ( b_dup ) <del> =? ( b_del )
-	<f5> =? ( savescene ) <f9> =? ( loadscene )
-	<le> =? ( gstep neg 0 0 nudge ) <ri> =? ( gstep 0 0 nudge )
-	<up> =? ( 0 gstep 0 nudge ) <dn> =? ( 0 gstep neg 0 nudge )
-	<home> =? ( 0 0 gstep neg nudge ) <end> =? ( 0 0 gstep nudge )
-	<pgup> =? ( 0.1 scalestep ) <pgdn> =? ( -0.1 scalestep )
+	<ctrl> =? ( 1 'ccmod ! ) <ctr2> =? ( 1 'ccmod ! )
+	>ctrl< =? ( 0 'ccmod ! ) >ctr2< =? ( 0 'ccmod ! )
+	>esc< =? ( ppop 0? ( escape ) drop )
+	<s> =? ( ccmod 1? ( savescene ) drop )
+	<o> =? ( ccmod 1? ( 2 guard ) drop )
+	<n> =? ( ccmod 1? ( 1 guard ) drop )
+	<w> =? ( kk 1? ( -0.05 'va ! ) drop ) >w< =? ( 0 'va ! )
+	<s> =? ( kk 1? ( 0.05 'va ! ) drop ) >s< =? ( 0 'va ! )
+	<a> =? ( kk 1? ( 0.01 'vl ! ) drop ) >a< =? ( 0 'vl ! )
+	<d> =? ( kk 1? ( -0.01 'vl ! ) drop ) >d< =? ( 0 'vl ! )
+	<q> =? ( kk 1? ( 0.01 'vu ! ) drop ) >q< =? ( 0 'vu ! )
+	<e> =? ( kk 1? ( -0.01 'vu ! ) drop ) >e< =? ( 0 'vu ! )
+	<f> =? ( kk 1? ( focussel ) drop )
+	<tab> =? ( kk 1? ( selnext ) drop )
+	<spc> =? ( kk 1? ( addat ) drop )
+	<ins> =? ( kk 1? ( b_dup ) drop ) <del> =? ( kk 1? ( b_del ) drop )
+	<le> =? ( kk 1? ( gstep neg 0 0 nudge ) drop ) <ri> =? ( kk 1? ( gstep 0 0 nudge ) drop )
+	<up> =? ( kk 1? ( 0 gstep 0 nudge ) drop ) <dn> =? ( kk 1? ( 0 gstep neg 0 nudge ) drop )
+	<home> =? ( kk 1? ( 0 0 gstep neg nudge ) drop ) <end> =? ( kk 1? ( 0 0 gstep nudge ) drop )
+	<pgup> =? ( kk 1? ( 0.1 scalestep ) drop ) <pgdn> =? ( kk 1? ( -0.1 scalestep ) drop )
+	<f1> =? ( 'showN tg ) <f2> =? ( 'showA tg ) <f3> =? ( 'showV tg ) <f4> =? ( 'showF tg )
+	<f5> =? ( saveslot ) <f9> =? ( 4 guard )
 	drop ;
 
 :main
