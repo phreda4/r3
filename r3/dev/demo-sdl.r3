@@ -14,7 +14,7 @@
 :
 	"RIMM demo SDL" 1024 700 SDLinitR
 	| after loading several fonts select one with txfont 
-	"media/ttf/RobotoMono.ttf" 16 txload
+	"media/ttf/RobotoMono.ttf" 14 txload
 	"media/ttf/Roboto-Medium.ttf" 18 txload dup txfont
 	demoFonts!
 	"SDL2" demoBack!

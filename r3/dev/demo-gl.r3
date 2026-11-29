@@ -18,7 +18,7 @@
 :
 	"RIMM demo GL" 1024 700 rimmGLini
 	$101010 GLpaper
-	"media/ttf/RobotoMono.ttf" 16 txload
+	"media/ttf/RobotoMono.ttf" 14 txload
 	"media/ttf/Roboto-Medium.ttf" 18 txload dup txfont
 	demoFonts!
 	"OpenGL" demoBack!

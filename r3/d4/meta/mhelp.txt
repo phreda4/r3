@@ -1267,13 +1267,14 @@ glClearNamedFramebufferfv
 glCreateFramebuffers
 glCreateTextures
 glTextureStorage2D
-glTextureParameteri
+glTextureParameteri | texture pname param --
 glNamedFramebufferTexture
 glCheckNamedFramebufferStatus
 glNamedFramebufferDrawBuffers
 glCreateVertexArrays
 glCreateBuffers
 glNamedBufferStorage
+glNamedBufferSubData | buffer offset size data --
 glVertexArrayVertexBuffer
 glVertexArrayElementBuffer
 glEnableVertexArrayAttrib
@@ -1845,8 +1846,8 @@ txfont@ | -- font ; the font selected now
 glgfx
 icol | color (tint) of the next image quad
 imgtint | tint of image, images, imageb, imagebb ($AARRGGBB)
-fimgload | "" -- idx
 fimgtex | tex -- idx
+fimgload | "" -- idx
 fimgwh | idx -- w h
 fini
 fend
@@ -2358,6 +2359,8 @@ uiColor | 'var -- ; color swatch: a click opens the picker
 uiColorH | 'var -- ; swatch with the hex value over it
 uiColorAlpha | 'var -- ; swatch of an $AARRGGBB color: a click opens the picker with an alpha bar
 uiColorAlphaH | 'var -- ; same with the hex value over the swatch
+uiColorMat | 'var -- ; swatch of a $RRGGBBuma color: the popup has the picker and metal 0..7, rough 0..7, glow 0..3
+uiColorMatH | 'var -- ; same with the hex value (rgb) over the swatch
 fx
 fy
 fw
@@ -2601,6 +2604,7 @@ uiVSliderf | min max 'value -- ; vertical slider of a fixed point value (ch = he
 uiVSlideri | min max 'value -- ; vertical slider of an integer value
 uiNindx | n -- str ; string number n of the list being drawn by the list widgets ("" if n is out of range)
 uiToggle | 'var "text" -- ; on/off button: the variable is 0 or 1; click or Enter changes it; it is filled while on
+uiNToggle | 'var "text" -- ; on/off button as wide as its text, moving the cursor right (free flow: finish the row with uiLn); filled while on. With columns (uiCols) it takes the cell like uiToggle
 uiCheck | 'var 'list -- ; one check box per string of the list (0-terminated strings, an empty one ends the list); each bit of the variable is a box
 uiRadio | 'var 'list -- ; one radio button per string of the list; the variable holds the number of the chosen one
 uiTabs | 'var 'list -- ; tabs in a row, equal width, one per string; the variable holds the chosen one
