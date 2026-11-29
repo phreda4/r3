@@ -60,12 +60,18 @@ void main() {
 #xs 0 #ys 0
 #ws 8 #hs 16
 
+:f2n | n -- float32 ; 2/n with the precision of a float (the matrix is 16.16 and 2/768 loses 0.4%)
+	2 40 << swap / f2fp 24 23 << - ;
+
 ::fixFontResize | --
 	| ortho ZERO_TO_ONE: z=0 -> ndc.z=0.5 (dentro del volumen de clip)
 	mpush
 	sw 16 << 0 0 sh 16 << 1.0 -1.0 mortho01
 	'fwintext mcpyf
 	mpop
+	| 2/sw and -2/sh: in 16.16 the scale is off by up to 0.4%
+	sw f2n 'fwintext d!
+	sh f2n $80000000 or 'fwintext 20 + d!
 	;
 
 #fvt #fbt
