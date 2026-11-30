@@ -1046,7 +1046,8 @@
 	cw txh 4 * <? ( drop ch uiAdvH ; ) drop
 	uiZoneW
 	skinField sk
-	cx 3 + cy 2 + cw 6 - ch 4 - sbar - edwin
+	| with status bar: one text line less (the bar would cover the last drawn line)
+	cx 3 + cy 2 + cw 6 - ch 4 - sbar 2 * - edwin
 	edmode 1 and 'edsyntax !
 	edmode 2 and 1? ( drop 1 ) edlinenum!
 	cx cy cw ch gclipPush

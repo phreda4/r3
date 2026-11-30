@@ -10,8 +10,8 @@
 |          normal depth ss3dshadowbias  (normal offset en mundo, bias de profundidad 0..1)
 |          ss3dshadowfit             (ajusta area y bias una vez a las instancias actuales)
 | PHREDA 2026
-^./renderlib.r3
-^./ss3d.r3
+^r3/r3dv/renderlib.r3
+^r3/r3dv/ss3d.r3
 
 #sh_fbo 0
 #sh_tex 0
