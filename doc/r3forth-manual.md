@@ -495,7 +495,7 @@ EMPTY                  | release — no garbage collector needed
 
 26. [sdl2gl.r3](#sdl2glr3) — OpenGL access via SDL2
 27. [sdl2gl-const.r3](#sdl2gl-constr3) — OpenGL constants (included by sdl2gl.r3)
-28. [sdl2gl-constv.r3](#sdl2gl-constvr3) — OpenGL constants, extended set
+
 29. [glutil.r3](#glutilr3) — OpenGL utility helpers
 30. [3d.r3](#3dr3) — 3D camera and projection
 31. [3dgl.r3](#3dglr3) — 4×4 matrix stack for OpenGL
@@ -1599,12 +1599,6 @@ Direct wrappers for: `glCreateProgram`, `glCreateShader`, `glShaderSource`, `glC
 ### sdl2gl-const.r3
 
 OpenGL constant definitions, included by `sdl2gl.r3`. Not called directly — just a table of `$`-prefixed GL enum values (booleans, buffer bits, etc.).
-
----
-
-### sdl2gl-constv.r3
-
-Extended set of OpenGL constants, companion to `sdl2gl-const.r3`.
 
 ---
 

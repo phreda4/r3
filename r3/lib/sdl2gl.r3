@@ -1,7 +1,7 @@
 | OpenGL Interface for r3forth via SDL2
 | PHREDA 2024-2026
 ^r3/lib/sdl2.r3
-^r3/lib/sdl2gl-constv.r3
+^r3/lib/sdl2gl-const.r3
 
 #SDL_context
 
