@@ -41,6 +41,7 @@
 :i6DROP		NOS 40 - @ 'TOS ! -48 'NOS +! ;
 :iSWAP		NOS @ TOS NOS ! 'TOS ! ;
 :iROT		TOS NOS 8 - @ 'TOS ! NOS @ NOS 8 - !+ ! ;
+:i-ROT		NOS 8 - dup @ TOS rot ! NOS @ 'TOS ! NOS ! ;
 :i2SWAP		TOS NOS @ NOS 8 - dup 8 - @ NOS ! @ 'TOS ! NOS 16 - !+ ! ;
 
 :pushinro	iDUP 'TOS ! ;
@@ -77,6 +78,7 @@
 :iAND	NOSTOS and iNIP TOS! ;
 :iOR	NOSTOS or iNIP TOS! ;
 :iXOR	NOSTOS xor iNIP TOS! ;
+:iNAND	NOSTOS nand iNIP TOS! ;
 :iNOT	TOS 32 >> not TOS! ;
 :i+		NOSTOS + iNIP TOS! ;
 :i-		NOSTOS - iNIP TOS! ;
@@ -161,9 +163,6 @@
 :iCB!+	TOS 32 >> REGB dup 1+ 'REGB ! data + c! iDROP ;
 :iAB[	-16 'RTOS +! REGA RTOS 8 + ! REGB RTOS ! ;
 :i]BA	RTOS @ 'REGB ! RTOS 8 + @ 'REGA ! 16 'RTOS +! ;
-
-:i-ROT	iROT iROT ;
-:iNAND	NOSTOS nand iNIP TOS! ;
 
 #tokenx
 iLITd iLITb iLITh iLITf iLITs 
