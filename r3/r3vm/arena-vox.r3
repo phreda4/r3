@@ -11,7 +11,7 @@
 | Puzzles: text files in the folder r3/r3vm/voxlevels/ (see voxlevels.r3 to create new ones).
 | Free mode: one cube, you write the code and see the result.
 |
-| F1 run | F2 hint | F3 differences | F4 reset view | ESC back / quit
+| F1 run | F2 hint | F3 differences | F4 reset view | F5 axes | ESC back / quit
 | mouse: left drag = orbit the cubes (each one around its own center) | right/middle = move | wheel = zoom
 |
 | ssmulti sprites: 0..nlevels-1 = targets, nlevels = player result, nlevels+1 = free mode cube
@@ -74,8 +74,9 @@
 
 |----------------------------------
 | orbit: a single camera cannot orbit two cubes around their own centers, so each cube is
-| turned by the orbit rotation (as if one camera turned around each one) and the sun is
-| turned with them (so the light stays fixed to the cube, like with a camera orbit)
+| turned by the orbit rotation (as if one camera turned around each one). The yaw also
+| turns the sun (the light stays fixed to the cube, like with a camera orbit); the pitch goes
+| from a side view to a top view
 #xp #yp
 #ryaw 0.12 #rpit 0.03		| orbit angles (turns)
 #qx #qy #qz #qw
@@ -103,7 +104,7 @@
 
 :rotmouse	| orbit
 	sdlx dup xp - 0.0015 * 'ryaw +! 'xp !
-	sdly dup yp - 0.0015 * rpit + -0.05 max 0.05 min 'rpit ! 'yp ! ;
+	sdly dup yp - 0.0015 * rpit + -0.05 max 0.2 min 'rpit ! 'yp ! ;
 
 :panmouse
 	sdlx dup xp - 0.0015 * cdist *. 'tgt 'camLat pick2 v3+* drop 'xp !
@@ -121,12 +122,17 @@
 | lights: sun (with shadow) fixed to the cubes + point light at the camera
 #sun_az 0.625
 #sun_el 0.09
+#sdx #sdy #sdz
 
-:setsun
+:setsun | the sun turns with the yaw of the cubes only: the pitch (up to a top view) does not move it,
+	| so the shadow of a cube never falls on the other one
 	sun_el cos sun_az cos *.
 	sun_el sin
 	sun_el cos sun_az sin *.
-	qrot
+	'sdz ! 'sdy ! 'sdx !
+	sdx ryaw cos *. sdz ryaw sin *. +
+	sdy
+	sdz ryaw cos *. sdx ryaw sin *. -
 	1.0 1.0 1.0 1.0 ss3dsun ;
 
 :light
@@ -466,6 +472,80 @@ $FF004D $FFA300 $FFEC27 $00E436 $29ADFF $83769C $FF77A8 $FFCCAA ]
 	lsx lw - 16 - lsy 11 - txat lt txwrite
 	$ffffffff 'fcolor ! ;
 
+ 
+|--- axes of the cubes: x red, y green, z blue; numbered every 8 voxels (voxel coordinates 0..32)
+#sgnx 1 #sgnz 1			| direction of the voxel x and z axes inside the cube
+#showaxes 1
+#pcx #pcy #pcz			| center of the cube that is being drawn
+#ptx #pty #ptz
+#adx #ady #adz #acol #aname
+#lx1 #ly1 #lx2 #ly2 #axlen
+#stx #sty #stc
+
+:vpt | vx vy vz -- sx sy		; voxel corner coordinates (0..32) of the current cube to the screen
+	16 - vox * sgnz * 'ptz !
+	16 - vox * 'pty !
+	16 - vox * sgnx * 'ptx !
+	ptx pty ptz qrot 'ptz ! 'pty ! 'ptx !
+	ptx pcx + pty pcy + ptz pcz + projpt ;
+
+:axpt | t -- sx sy		; point at t voxels along the axis that is being drawn
+	dup adx * over ady * rot adz * vpt ;
+
+:shtxt | "text" x y color --	; text with a dark shadow
+	'stc ! 'sty ! 'stx !
+	dup stx 1 + sty 1 + $ff000000 ttxt
+	stx sty stc ttxt ;
+
+:tickpt | t --				; a mark and the number at t voxels (short axes: only the number of the end)
+	dup axpt 'ly1 ! 'lx1 !
+	acol 'fcolor ! lx1 3 - ly1 3 - 6 6 frect
+	axlen 130 <? ( over 32 <>? ( 3drop ; ) drop ) drop
+	"%d" sprint lx1 7 + ly1 17 - acol shtxt ;
+
+:axisline
+	0 axpt 'ly1 ! 'lx1 !
+	32 axpt 'ly2 ! 'lx2 !
+	lx2 lx1 - dup * ly2 ly1 - dup * + sqrt 'axlen !
+	acol 'fcolor !
+	lx1 ly1 lx2 ly2 line
+	lx1 1 + ly1 lx2 1 + ly2 line
+	lx1 ly1 1 + lx2 ly2 1 + line ;
+
+#ndx #ndy
+:axisname	| the letter goes beyond the end of the axis, in the direction of the axis on the screen
+	0 axpt 'ly1 ! 'lx1 !
+	32 axpt 'ndy ! 'ndx !
+	ndx lx1 - ndy ly1 -				| dx dy
+	over dup * over dup * + sqrt 4 max		| dx dy len
+	>r  40 * r@ / ndy +				| dx y   (len kept on the return stack)
+	swap 40 * r> / ndx +				| y x
+	swap 'ly1 ! 'lx1 !
+	aname lx1 6 - ly1 11 - acol shtxt ;
+
+:drawaxis | dx dy dz color "name" --
+	'aname ! 'acol ! 'adz ! 'ady ! 'adx !
+	axisline
+	8 tickpt 16 tickpt 24 tickpt 32 tickpt
+	axisname ;
+
+:axes | cx cy cz --			; the three axes of the cube whose center is cx cy cz
+	'pcz ! 'pcy ! 'pcx !
+	1 0 0 $ffff4040 "X" drawaxis
+	0 1 0 $ff40ff40 "Y" drawaxis
+	0 0 1 $ff5090ff "Z" drawaxis
+	0 0 0 vpt 'ly1 ! 'lx1 !
+	"0" lx1 8 - ly1 6 + $ffffffff shtxt
+	$ffffffff 'fcolor ! ;
+
+:cubeaxes
+	showaxes 0? ( drop ; ) drop
+	freemode 1? ( drop 0 half 0 axes ; ) drop
+	0 half gap + 0 axes
+	0 half 0 axes ;
+
+:doaxes 1 showaxes xor 'showaxes ! ;
+
 |--- title
 :freecard
 	cx 14 + cy 6 + txat "Free mode" txwrite
@@ -639,6 +719,8 @@ $FF004D $FFA300 $FFEC27 $00E436 $29ADFF $83769C $FF77A8 $FFCCAA ]
 :rightui | buttons over the 3d area (after the mouse zone of the camera, so they win the click)
 	sw 154 - 12 142 30 uiBox
 	'resetview "Reset view F4" uiBtn
+	sw 254 - 12 92 30 uiBox
+	'doaxes "Axes F5" uiBtn
 	solved 1? (
 		lv nlevels 1 - <? ( pw 24 + sh 160 - 220 40 uiBox 'nextlevel "Next level" uiBtn ) drop
 		) drop ;
@@ -653,6 +735,7 @@ $FF004D $FFA300 $FFEC27 $00E436 $29ADFF $83769C $FF77A8 $FFCCAA ]
 	hint 1? ( lv lvhint pw 24 + sh 100 - $ffffe040 ttxt ) drop
 	rightui
 	cubelabels
+	cubeaxes
 	legend ;
 
 :playkeys
@@ -663,6 +746,7 @@ $FF004D $FFA300 $FFEC27 $00E436 $29ADFF $83769C $FF77A8 $FFCCAA ]
 	<f2> =? ( dohint )
 	<f3> =? ( dodiff )
 	<f4> =? ( resetview )
+	<f5> =? ( doaxes )
 	drop ;
 
 :playframe
