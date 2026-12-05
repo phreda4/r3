@@ -364,14 +364,12 @@
 	5 =? ( drop "include  -  enter adds it to the project" ; )
 	drop "" ;
 
-:cls>col | class -- ; color of a class of bx.color
-	0? ( drop fTx ; ) 1 =? ( drop fDi ; ) 2 =? ( drop fGr ; ) 3 =? ( drop fYe ; )
-	4 =? ( drop fBl ; ) 5 =? ( drop fPr ; ) 6 =? ( drop fPu ; ) 7 =? ( drop fRd ; )
-	8 =? ( drop fYe ; ) 9 =? ( drop fMu ; ) 10 =? ( drop fPr ; ) 11 =? ( drop fMu ; )
-	drop fTx ;
+|:cls>col | class -- ; color of a class of bx.color
+#collist fTx fDi fGr fYe fBl fPr fPu fRd fYe fMu fPr fMu fTx fTx fTx fTx
 
 :cls-set | class --
-	lcls =? ( drop ; ) dup 'lcls ! cls>col ;
+	lcls =? ( drop ; ) dup 'lcls ! 
+	$f and 3 << 'collist + @ ex ;
 
 :draw-line | n -- ; line n of the box from the column bxx
 	bx.lineat dup bx.le swap bxx + swap
