@@ -96,7 +96,7 @@
 #dfsx 0
 #wur * 65536	| 1 = unreliable stack effect ( ex , or it calls such a word )
 #gu 0
-#gff 0 #gfn 0 #gfo 0 #gfl 0 #glv 0 #gmv 0 #hsv 0 #mc 0 #mcd 0
+#gff 0 #gfn 0 #gfo 0 #gmv 0 #hsv 0 #mc 0 #mcd 0
 
 :,lf 10 ,c ;
 :,tab 9 ,c ;
@@ -197,9 +197,11 @@
 	59 ,c 1+					| ; instead of |
 	( over <? c@+ 92 =? ( drop 47 ) ,c ) 3drop ,lf ;
 
-:callty? | tok -- f ; a call that needs the canonical state ( not a call to a fast word )
+:callty? | tok -- f ; a call that needs the canonical state ( not a call to a fast word , not a SYS of the tape )
 	dup $ff and 2 =? ( drop tkv vs.isfast 0? ( drop 1 ; ) drop 0 ; )
-	12 =? ( 2drop 1 ; ) 127 >? ( 2drop 1 ; ) 2drop 0 ;
+	12 =? ( 2drop 1 ; )
+	127 >? ( drop vs.sysok 0? ( drop 1 ; ) drop 0 ; )
+	2drop 0 ;
 
 :hascall | idx -- f ; a call inside the loop that starts here
 	dup 3 << lpe + @ 0? ( nip ; )
@@ -212,7 +214,7 @@
 	hascall 1? ( drop 2 ; ) drop 1 ;
 
 :wstart | -- ; entry state of the word
-	gff 1? ( drop gfn gfo gfl vs.fast ; ) drop vs.nofast ;
+	gff 1? ( drop gfn gfo vs.fast ; ) drop vs.nofast ;
 
 :genword | nro --
 	opt.flush dup nro>dic @ dic>name ,rem
@@ -267,13 +269,6 @@
 	nro>dic toklen ( 1? 1- swap @+ $ff and 10 =? ( 1 'hc ! ) drop swap ) 2drop
 	hc ;
 
-:lvl1 | tok --
-	dup $ff and 2 <>? ( 2drop ; ) drop
-	tkv vs.level dup glv >? ( dup 'glv ! ) 2drop ;
-
-:calllevel | w -- l
-	0 'glv ! nro>dic toklen ( 1? 1- swap @+ lvl1 swap ) 2drop glv 1+ ;
-
 :fastw? | w -- f ; a word with its inputs and outputs in registers ( sets gfn gfo gfl )
 	dup 'wtk + c@ 1? ( 2drop 0 ; ) drop
 	dup 'wrc + c@ 1? ( 2drop 0 ; ) drop
@@ -285,8 +280,6 @@
 	gfo -? ( 2drop 0 ; ) drop
 	gfn 6 >? ( 2drop 0 ; ) drop
 	gfo 6 >? ( 2drop 0 ; ) drop
-	dup calllevel 'gfl !
-	gfl 60 >? ( 2drop 0 ; ) drop
 	drop 1 ;
 
 :clrst | nro -- ; forget the states of the labels of the word
@@ -301,7 +294,7 @@
 		hsv 'here ! opt.reset
 		dup clrst
 		0 'gff ! genword ; ) drop
-	dup gfn gfo gfl vs.wmask vs.sigset
+	dup gfn gfo vs.wmask vs.sigset
 	1 'irfw +! drop ;
 
 :ur1 | tok -- ; an ex or a call to an unreliable word
@@ -456,7 +449,6 @@
 	genstrings
 	"; vars" ,s ,lf
 	gendatas
-	"IRHOME:" ,s ,lf ,tab "rb 262144" ,s ,lf
 	"asm/data.asm" savefile ;
 
 :fileset
