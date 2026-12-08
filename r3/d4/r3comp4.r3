@@ -94,6 +94,8 @@
 #dstk * 524288
 #dsp 0
 #dfsx 0
+#hsv3 0
+#hl 0
 #wur * 65536	| 1 = unreliable stack effect ( ex , or it calls such a word )
 #gu 0
 #gff 0 #gfn 0 #gfo 0 #gmv 0 #hsv 0 #mc 0 #mcd 0
@@ -286,14 +288,44 @@
 	nro>dic toklen swap tok - 3 >> swap
 	( 1? 1- over 3 << lstate + 0 swap ! swap 1+ swap ) 2drop ;
 
+:hasloop1 | idx --
+	dup 3 << lpe + @ 0? ( 2drop ; ) drop
+	lblkind 1 =? ( 1 'hl ! ) drop ;
+
+:hasloop? | w -- f ; a loop whose head has a window state
+	0 'hl !
+	nro>dic toklen swap tok - 3 >> swap
+	( 1? 1- over hasloop1 swap 1+ swap ) 2drop hl ;
+
+:preset1 | idx -- ; the head of the loop takes the state that its closing has naturally
+	dup 3 << lpe + @ 0? ( 2drop ; ) drop
+	dup lblkind 1 <>? ( 2drop ; ) drop
+	dup 3 << bkst + @ 0? ( 2drop ; )
+	over 3 << lstate + ! drop ;
+
+:presetheads | nro --
+	nro>dic toklen swap tok - 3 >> swap
+	( 1? 1- over preset1 swap 1+ swap ) 2drop ;
+
+:genloops | w -- ; a word with loops is generated twice: the second time the heads have the state of the closings
+	dup markword
+	dup hasloop? 0? ( drop genword ; ) drop
+	opt.flush here 'hsv3 !
+	1 'lpass !
+	dup genword
+	0 'lpass !
+	hsv3 'here ! opt.reset
+	dup clrst dup presetheads
+	genword ;
+
 :gen.fast | w --
 	1 'gff !
 	opt.flush here 'hsv !
-	dup genword
+	dup genloops
 	vs.fbad 1? ( drop
 		hsv 'here ! opt.reset
 		dup clrst
-		0 'gff ! genword ; ) drop
+		0 'gff ! genloops ; ) drop
 	dup gfn gfo vs.wmask vs.sigset
 	1 'irfw +! drop ;
 
@@ -309,9 +341,9 @@
 :genw2 | w --
 	dup unr? 'gu !
 	gu over 'wur + c!
-	gu 1? ( drop 0 'gff ! genword ; ) drop
+	gu 1? ( drop 0 'gff ! genloops ; ) drop
 	dup fastw? 1? ( drop gen.fast ; ) drop
-	0 'gff ! genword ;
+	0 'gff ! genloops ;
 
 :gencode | --
 	'dfs 'dfsx ! scantaken
@@ -487,6 +519,7 @@
 	here dup 'lpe ! cnttok 3 << + 'here ! lpe 0 cnttok 3 << cfill
 	here dup 'lstate ! cnttok 3 << + 'here ! lstate 0 cnttok 3 << cfill
 	here dup 'wsigs ! cntdef 3 << + 'here ! wsigs 0 cntdef 3 << cfill
+	here dup 'bkst ! cnttok 3 << + 'here ! bkst 0 cnttok 3 << cfill
 	mapstrs
 	filecode
 	filedata

@@ -6,31 +6,36 @@
 |
 |   | Name of the puzzle          <- line 1: a comment with the name (shown in the menu)
 |   | A hint for the player       <- line 2: a comment with the hint (button Hint)
-|   : y 2 >=? ( drop 0 ; ) drop 3 ;
+|   | grid 7 7 7                  <- line 3 (optional): size of the grid in x y z (default 32 32 32)
+|   : y -2 >=? ( drop 0 ; ) drop green ;
 |
-| The code runs once per voxel. Words: x y z (0..31, y is the height), min max and the usual r3 ones.
-| It must leave a color on the stack: 0 = empty, 1..15 = palette color.
+| The code runs once per voxel of the grid. Words: x y z (centered on the grid: a grid of 7 goes
+| from -3 to 3, a grid of 8 from -3 to 4), min max, the colors (white grey black darkbrown brown
+| pink red orange yellow lightgreen green darkblue blue lightblue purple peach) and the usual r3 ones.
+| It must leave a color on the stack: 0 = empty, 1..31 = palette color (white = 1 ... peach = 16).
 | The player does not see the code: they write their own to copy the shape, and the
 | amount of code (VM tokens) used by each one is compared.
 |
 | Use lvload once, before any mark (the texts stay in memory). After it:
 |   nlevels   number of puzzles (at most maxlv)
 |   n lvname  n lvhint  n lvcode   name, hint and code of the puzzle n
+|   n lvgrid                       -- nx ny nz  size of the grid of the puzzle n
 |-------------------------
 ^r3/lib/str.r3
 
-::maxlv 32 ;				| maximum number of puzzles
+::maxlv 96 ;				| maximum number of puzzles
 ##nlevels 0
 
 #lvdir "r3/r3vm/voxlevels/"
-#lvfiles * 2048				| sorted file names, 64 bytes each
-#lvptrs * 256				| address of the text of each puzzle
-#lvnames * 2048				| names, 64 bytes each
-#lvhints * 4096				| hints, 128 bytes each
+#lvfiles * 6144				| sorted file names, 64 bytes each
+#lvptrs * 768				| address of the text of each puzzle
+#lvnames * 6144				| names, 64 bytes each
+#lvhints * 12288			| hints, 128 bytes each
+#lvgrids * 2304				| grid sizes: nx ny nz (3 cells of 8 bytes) of each puzzle
 #lvpath * 256
 #tmp * 64
 #fnm
-#pdst #pmax #ce #sj
+#pdst #pmax #ce #sj #gi #gx #gy #gz #gptr
 
 :slotf | i -- adr
 	6 << 'lvfiles + ;
@@ -71,6 +76,19 @@
 	pdst -rot cmove
 	ce dup c@ 13 =? ( drop 1 + ; ) drop ;
 
+:setgrid3 | nx ny nz i --
+	dup 3 * 3 << 'lvgrids + 'gptr ! drop
+	gptr 16 + ! gptr 8 + ! gptr ! ;
+
+:parsegrid | src i -- src'		; optional line  | grid nx ny nz  (default: the whole cube)
+	'gi !
+	32 32 32 gi setgrid3
+	dup c@ $7c <>? ( drop ; ) drop
+	dup 1 + trim "grid" =pre 0? ( 2drop ; ) drop
+	4 + trim str>nro 'gx ! trim str>nro 'gy ! trim str>nro 'gz !
+	gx gy gz gi setgrid3
+	nip >>cr dup c@ 13 =? ( drop 1 + ; ) drop ;
+
 :lvread | i --				; loads the file i at here and takes the name and the hint
 	'lvdir 'lvpath strcpy
 	dup slotf 'lvpath strcat
@@ -82,6 +100,7 @@
 	dup 3 << 'lvptrs + @
 	over 6 << 'lvnames + 64 cpycomment
 	over 7 << 'lvhints + 128 cpycomment
+	over parsegrid
 	drop							| i
 	dup 6 << 'lvnames + c@ 0? ( drop			| no name: use the file name
 		dup slotf over 6 << 'lvnames + strcpy drop ; ) drop
@@ -103,3 +122,5 @@
 	7 << 'lvhints + ;
 ::lvcode | n -- str
 	3 << 'lvptrs + @ ;
+::lvgrid | n -- nx ny nz
+	3 * 3 << 'lvgrids + dup @ over 8 + @ rot 16 + @ ;

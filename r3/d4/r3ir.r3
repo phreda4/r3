@@ -854,6 +854,7 @@
 	dup pm.busy? 1? ( 2drop 0 ; ) drop
 	drop
 	ib "mov " ,s pi pd@ ,reg "," ,s pi ps@ ,reg ie opt.ins
+	1 pi pd@ << wmask or 'wmask !
 	-1 pi 3 << 'pd + ! 1 ;
 
 :pm.any? | -- f
@@ -1036,6 +1037,7 @@
 :win.B | p -- ; the rest of the cells ( constant , memory ) load their register of the window
 	'wp ! wp wcell 'wv ! 'wk !
 	amode wk 0 eq? and 1? ( drop ; ) drop
+	1 wp 3 << 'tr + @ << wmask or 'wmask !
 	wk 2 eq? wv 0 eq? and flg 0 eq? and 1? ( drop
 		ib "xor " ,s wp 3 << 'tr + @ dup ,reg "," ,s ,reg ie opt.ins ; ) drop
 	ib "mov " ,s wp 3 << 'tr + @ ,reg "," ,s wk wv ,srcn ie opt.ins ;
@@ -1144,8 +1146,15 @@
 ::vs.lpost | idx kind -- ; after the label: the entry of the block is the state of the label
 	drop lst@ unpackst ent.fromT 0 'deadf ! ;
 
-::vs.exitto | idx -- ; jump to the label idx ( a loop )
-	lt.set exit.run ent.canon ;
+##bkst 0			| for each token: the state that the closing of a loop has naturally ( pass 1 of the word )
+##lpass 0			| 1 = first pass of a word with loops: the closings record their natural state
+#tli
+
+::vs.exitto | idx -- ; jump to the label idx ( the closing of a loop )
+	lpass 0? ( drop lt.set exit.run ent.canon ; ) drop
+	deadf 1? ( drop lt.set exit.run ent.canon ; ) drop
+	'tli ! 0 'tdef ! -1 'tlab !
+	exit.run packst tli 3 << bkst + ! ent.canon ;
 
 |---------------------------------------------------------------
 | SIGNATURES : fast words get their inputs and give their outputs in registers
