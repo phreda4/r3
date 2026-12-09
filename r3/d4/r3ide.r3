@@ -102,6 +102,14 @@
 		dup nro>dic @ dic>name
 		'helpword =w 1? ( drop 1+ ; )
 		drop ) ;
+
+:searchpos | -- nro+1/0 ; the last definition of this file that starts before the cursor (a : without name has no name to search)
+	0 fuente> fuente -				| best off
+	dic< dic - 4 >>					| best off i
+	( dic> dic - 4 >> <?
+		dup nro>dic @ 40 >>>		| best off i pos
+		pick2 <=? ( >r rot drop dup 1+ -rot r> )
+		drop 1+ ) 2drop ;
 	
 |---- screen
 #nowword
@@ -489,7 +497,7 @@
 	modefx 0? ( drop " F3 RX list " ; ) drop " F3 RX word " ;
 
 :fxwin
-	.reset
+	.cls .reset		| each draw starts from a clean screen (the word window is wider than the list)
 	'bgPu rxmode topbar
 	.sp 'helpword .write
 	.eline
@@ -510,8 +518,8 @@
 	
 	uiKey
 	[esc] =? ( tuiexit ) 
-	[enter] =? ( setanalysis 1 'modefx ! )
-	[back] =? ( modefx 0? ( tuiexit ) drop 0 'modefx ! )
+	[enter] =? ( setanalysis 1 'modefx ! tuR! )
+	[back] =? ( modefx 0? ( tuiexit ) drop 0 'modefx ! tuR! )
 	drop ;
 
 :setvwords | nro+1 -- ; the row of the list that has the value nro+1
@@ -523,7 +531,7 @@
 :fxcode
 	codeerr? 1? ( drop ; ) drop
 	cpydefword
-	searchword 0? ( drop "DEFINITION NOT FOUND" 'helpword strcpy ; )
+	searchword 0? ( drop searchpos 0? ( drop "DEFINITION NOT FOUND" 'msg strcpy tuR! ; ) )
 	dup 1- 'nowword !
 	makelistwords
 	setvwords

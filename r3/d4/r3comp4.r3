@@ -69,10 +69,8 @@
 		>>0 >>0 )
 	3drop 0 ;
 
-#bn
 :setfrag | i --
-	dup basename 'bn !
-	bn osfrag findfrag
+	dup basename osfrag findfrag
 	swap 3 << 'ftab + ! ;
 
 :buildtab
@@ -84,21 +82,18 @@
 #tcur	| address of the current token
 #lbl	| 1 byte for each token, 1 if it is a jump target , 2 = start of an anonymous word
 #lpe	| for each token: index of the ) that jumps back to it ( loop head )
-#lk2
-#hc
-#wst * 65536	| 0 white 1 gray 2 black ( call graph )
-#wrc * 65536	| 1 = recursive
-#wtk * 65536	| 1 = its address is taken
-#wor * 524288	| order of generation ( callees first )
-#won 0
-#dstk * 524288
-#dsp 0
-#dfsx 0
-#hsv3 0
-#hl 0
-#wur * 65536	| 1 = unreliable stack effect ( ex , or it calls such a word )
-#gu 0
-#gff 0 #gfn 0 #gfo 0 #gmv 0 #hsv 0 #mc 0 #mcd 0
+#wf * 65536		| flags of the word: 1 its address is taken , 2 unreliable stack effect ( ex , or it calls such a word )
+#gff 0 #gfn 0 #gfo 0	| the word is fast / its inputs / its outputs
+
+:wf? | w bit -- f
+	swap 'wf + c@ and ;
+:wf+ | w bit --
+	over 'wf + c@ or swap 'wf + c! ;
+
+:zalloc | 'var bytes -- ; a block of zeros at here , its address in var
+	here pick2 !
+	here 0 pick2 cfill
+	'here +! drop ;
 
 :,lf 10 ,c ;
 :,tab 9 ,c ;
@@ -113,8 +108,6 @@
 
 :,asm | "a;b;c" -- ; each instruction goes to the optimizer
 	ib ( c@+ 1? ,asmc ) 2drop ie opt.ins ;
-
-:,ins ,asm ;
 
 :,num | n -- ; decimal if it is an int32, else hex
 	dup 32 << 32 >> <>? ( "$" ,s ,h ; ) ,d ;
@@ -149,7 +142,7 @@
 		swap ) 2drop ;
 
 |--- push
-:,push "add rbp,8;mov [rbp],rax" ,ins ;
+:,push "add rbp,8;mov [rbp],rax" ,asm ;
 :,movax ib "mov rax," ,s ;
 :,iend ie opt.ins ;
 :gk2 ib "call " ,s tkv ,wlab ,iend ;		| word
@@ -158,14 +151,14 @@
 
 :gfrag | n --
 	7 - 3 << 'ftab + @
-	0? ( drop "; ERROR: no fragment" ,ins ; )
-	,ins ;
+	0? ( drop "; ERROR: no fragment" ,asm ; )
+	,asm ;
 
 :gbase | tok n --
-	7 =? ( 2drop "ret" ,ins 1 vs.dead ; )
+	7 =? ( 2drop "ret" ,asm 1 vs.dead ; )
 	8 =? ( 2drop ; )
-	9 =? ( drop dup tkv 0? ( 2drop ; ) drop jtarget 'jt ! "jmp ~" ,ins 1 vs.dead ; )
-	10 =? ( drop jtarget 'jt ! "jmp ~" ,ins 1 vs.dead ; )
+	9 =? ( drop dup tkv 0? ( 2drop ; ) drop jtarget 'jt ! "jmp ~" ,asm 1 vs.dead ; )
+	10 =? ( drop jtarget 'jt ! "jmp ~" ,asm 1 vs.dead ; )
 	11 =? ( drop gk11 ; )
 	swap drop gfrag ;
 
@@ -207,9 +200,7 @@
 
 :hascall | idx -- f ; a call inside the loop that starts here
 	dup 3 << lpe + @ 0? ( nip ; )
-	0 'hc !
-	swap ( over <=? dup 3 << tok + @ callty? 1? ( 1 'hc ! ) drop 1+ ) 2drop
-	hc ;
+	swap ( over <=? dup 3 << tok + @ callty? 1? ( 3drop 1 ; ) drop 1+ ) 2drop 0 ;
 
 :lblkind | idx -- k ; 2 = canonical state ( anonymous word , loop with calls ) , 1 = window
 	dup lbl + c@ 2 =? ( 2drop 2 ; ) drop
@@ -227,75 +218,44 @@
 	dup nro>dic toklen
 	( 1? 1- swap
 		dup 'tcur !
-		tkidx lbl + c@ 1? ( tkidx lblkind 'lk2 ! tkidx lk2 vs.lpre
-			ib tkidx ,lab ":" ,s ie opt.label tkidx lk2 vs.lpost ) drop
+		tkidx lbl + c@ 1? ( tkidx dup lblkind 2dup vs.lpre
+			ib over ,lab ":" ,s ie opt.label vs.lpost ) drop
 		@+ gentoken
 		swap ) 2drop
 	vs.norm drop ;
 
 :tk1 | tok -- ; 'word : the address of the word is taken
 	dup $ff and 3 <>? ( 2drop ; ) drop
-	tkv 'wtk + 1 swap c! ;
+	tkv 1 wf+ ;
 
 :scantaken | --
 	0 ( cnttok <? dup 3 << tok + @ tk1 1+ ) drop ;
 
-:markcyc | c -- ; every word of the stack from c to the top is recursive
-	'mc ! 0 'mcd !
-	dsp ( 1? 1- mcd 0? ( over 3 << 'dstk + @ dup 'wrc + 1 swap c! mc =? ( 1 'mcd ! ) drop ) drop ) drop ;
-
-:dfsc | c --
-	dup 'wst + c@
-	1 =? ( drop markcyc ; )
-	2 =? ( 2drop ; )
-	drop dfsx ex ;
-
-:callee | tok --
-	dup $ff and 2 <>? ( 2drop ; ) drop
-	tkv dfsc ;
-
-:dfs | w --
-	dup 'wst + 1 swap c!
-	dup dsp 3 << 'dstk + ! 1 'dsp +!
-	dup nro>dic toklen ( 1? 1- swap @+ callee swap ) 2drop
-	-1 'dsp +!
-	dup 'wst + 2 swap c!
-	won 3 << 'wor + ! 1 'won +! ;
-
-:dfs0 | w --
-	dup nro>dic @ 1 and? ( 2drop ; ) drop
-	dup 'wst + c@ 0? ( drop dfs ; ) 2drop ;
-
-:hasanon? | w -- f
-	0 'hc !
-	nro>dic toklen ( 1? 1- swap @+ $ff and 10 =? ( 1 'hc ! ) drop swap ) 2drop
-	hc ;
-
 :fastw? | w -- f ; a word with its inputs and outputs in registers ( sets gfn gfo gfl )
-	dup 'wtk + c@ 1? ( 2drop 0 ; ) drop
-	dup 'wrc + c@ 1? ( 2drop 0 ; ) drop
+	dup 1 wf? 1? ( 2drop 0 ; ) drop
+	dup nro>dic @ $60 and 1? ( 2drop 0 ; ) drop		| recursive or with anonymous words
 	dup cntdef 1- =? ( 2drop 0 ; ) drop
-	dup hasanon? 1? ( 2drop 0 ; ) drop
-	dup nro>dic 8 + @ 'gmv !
-	gmv $ff and 'gfn !
-	gmv 48 << 56 >> gfn + 'gfo !
+	dup nro>dic 8 + @
+	dup $ff and 'gfn !
+	48 << 56 >> gfn + 'gfo !
 	gfo -? ( 2drop 0 ; ) drop
 	gfn 6 >? ( 2drop 0 ; ) drop
 	gfo 6 >? ( 2drop 0 ; ) drop
 	drop 1 ;
 
+:widx | w -- idx len ; index of the first token of the word , number of tokens
+	nro>dic toklen swap tok - 3 >> swap ;
+
 :clrst | nro -- ; forget the states of the labels of the word
-	nro>dic toklen swap tok - 3 >> swap
+	widx
 	( 1? 1- over 3 << lstate + 0 swap ! swap 1+ swap ) 2drop ;
 
-:hasloop1 | idx --
-	dup 3 << lpe + @ 0? ( 2drop ; ) drop
-	lblkind 1 =? ( 1 'hl ! ) drop ;
+:winloop? | idx -- f ; head of a loop with a window state
+	dup 3 << lpe + @ 0? ( nip ; ) drop
+	lblkind 1 =? ( drop 1 ; ) drop 0 ;
 
 :hasloop? | w -- f ; a loop whose head has a window state
-	0 'hl !
-	nro>dic toklen swap tok - 3 >> swap
-	( 1? 1- over hasloop1 swap 1+ swap ) 2drop hl ;
+	widx ( 1? 1- over winloop? 1? ( 3drop 1 ; ) drop swap 1+ swap ) 2drop 0 ;
 
 :preset1 | idx -- ; the head of the loop takes the state that its closing has naturally
 	dup 3 << lpe + @ 0? ( 2drop ; ) drop
@@ -304,51 +264,51 @@
 	over 3 << lstate + ! drop ;
 
 :presetheads | nro --
-	nro>dic toklen swap tok - 3 >> swap
+	widx
 	( 1? 1- over preset1 swap 1+ swap ) 2drop ;
+
+:rewind | here -- ; the output goes back to the saved position
+	'here ! opt.reset ;
 
 :genloops | w -- ; a word with loops is generated twice: the second time the heads have the state of the closings
 	dup markword
 	dup hasloop? 0? ( drop genword ; ) drop
-	opt.flush here 'hsv3 !
+	opt.flush here
 	1 'lpass !
-	dup genword
+	over genword
 	0 'lpass !
-	hsv3 'here ! opt.reset
+	rewind
 	dup clrst dup presetheads
 	genword ;
 
 :gen.fast | w --
 	1 'gff !
-	opt.flush here 'hsv !
-	dup genloops
-	vs.fbad 1? ( drop
-		hsv 'here ! opt.reset
+	opt.flush here
+	over genloops
+	vs.fbad 1? ( drop rewind
 		dup clrst
-		0 'gff ! genloops ; ) drop
+		0 'gff ! genloops ; ) 2drop
 	dup gfn gfo vs.wmask vs.sigset
 	1 'irfw +! drop ;
 
-:ur1 | tok -- ; an ex or a call to an unreliable word
+:ur1 | tok -- f ; an ex or a call to an unreliable word
 	dup $ff and
-	12 =? ( 2drop 1 'hc ! ; )
-	2 =? ( drop tkv 'wur + c@ 1? ( 1 'hc ! ) drop ; )
-	2drop ;
+	12 =? ( 2drop 1 ; )
+	2 =? ( drop tkv 2 wf? ; )
+	2drop 0 ;
 
 :unr? | w -- f
-	0 'hc ! nro>dic toklen ( 1? 1- swap @+ ur1 swap ) 2drop hc ;
+	nro>dic toklen ( 1? 1- swap @+ ur1 1? ( 3drop 1 ; ) drop swap ) 2drop 0 ;
 
 :genw2 | w --
-	dup unr? 'gu !
-	gu over 'wur + c!
-	gu 1? ( drop 0 'gff ! genloops ; ) drop
+	dup unr? 1? ( drop
+		dup 2 wf+ 0 'gff ! genloops ; ) drop
 	dup fastw? 1? ( drop gen.fast ; ) drop
 	0 'gff ! genloops ;
 
 :gencode | --
-	'dfs 'dfsx ! scantaken
-	0 'won ! 0 ( cntdef <? dup dfs0 1+ ) drop
-	0 ( won <? dup 3 << 'wor + @ genw2 1+ ) drop ;
+	scantaken
+	0 ( cntdef <? dup nro>dic @ 1 nand? ( over genw2 ) drop 1+ ) drop ;	| the callees are always the earlier words
 
 |---------------------------------------------------------------
 | DATA
@@ -399,8 +359,7 @@
 	dup nro>dic @ 1 and? ( 2drop ; ) drop mapstrw ;
 
 :mapstrs
-	here dup 'strsrc ! strm> strm - 3 << + 'here !
-	strsrc 0 strm> strm - fill
+	'strsrc strm> strm - 3 << zalloc
 	0 ( cntdef <? dup mapstr1w 1+ ) drop ;
 
 #dsz 8	| size of the item 8 4 1, 0 = reserve
@@ -514,12 +473,11 @@
 	targetplain
 	selos 'osfrag ! buildtab
 	checktab
-	here dup 'lbl ! cnttok + 'here !
-	lbl 0 cnttok cfill
-	here dup 'lpe ! cnttok 3 << + 'here ! lpe 0 cnttok 3 << cfill
-	here dup 'lstate ! cnttok 3 << + 'here ! lstate 0 cnttok 3 << cfill
-	here dup 'wsigs ! cntdef 3 << + 'here ! wsigs 0 cntdef 3 << cfill
-	here dup 'bkst ! cnttok 3 << + 'here ! bkst 0 cnttok 3 << cfill
+	'lbl cnttok zalloc
+	'lpe cnttok 3 << zalloc
+	'lstate cnttok 3 << zalloc
+	'wsigs cntdef 3 << zalloc
+	'bkst cnttok 3 << zalloc
 	mapstrs
 	filecode
 	filedata
