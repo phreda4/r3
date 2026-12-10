@@ -52,6 +52,7 @@
 |LIN|	1
 |MAC|	2
 |RPI|	3
+|HAI|	4
 
 | metagen 1: the lines |META| are active (metabuild and metahelp set it). A lib that can't be compiled
 | alone, because it needs words that the program that uses it defines (a rimm backend), has there the

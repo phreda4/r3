@@ -261,6 +261,7 @@
 	here swap finsel over - | here ini cnt
 	0 pick3 pick2 + ! cmove | dsc
 |LIN|	here count cr>lf
+|HAI|	here count cr>lf
 	here SDL_SetClipboardText drop ;
 
 :cursordel

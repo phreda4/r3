@@ -328,6 +328,7 @@
 |WIN|	"|WIN|" =pre 1? ( drop 5 + ; ) drop | Compila para WINDOWS
 |LIN|	"|LIN|" =pre 1? ( drop 5 + ; ) drop | Compila para LINUX
 |MAC|	"|MAC|" =pre 1? ( drop 5 + ; ) drop | Compila para MAC
+|HAI|	"|HAI|" =pre 1? ( drop 5 + ; ) drop | Compila para HAIKU
 	>>crx ;
 	
 :wrd2token | str -- str'
@@ -406,6 +407,11 @@
 |LIN|	here mark "x-terminal-emulator -e bash -c '" ,s swap ,s "' &" ,s ,eol empty
 |LIN|	libc-system drop
 |LIN| ;
+
+|HAI|:sysnew
+|HAI|	here mark "x-terminal-emulator -e bash -c '" ,s swap ,s "' &" ,s ,eol empty
+|HAI|	libc-system drop
+|HAI| ;
 	
 |------------------------------------
 ::run&loadinfo | "" --
@@ -421,6 +427,7 @@
 |WIN|	"cmd /c r3d ""%s""" sprint
 |LIN|	"./r3lind ""%s""" sprint
 |MAC|	"./r3macd ""%s""" sprint
+|HAI|	"./r3haid ""%s""" sprint
 	sysnew 
 
 	| wait info files

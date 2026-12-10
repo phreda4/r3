@@ -100,6 +100,7 @@
 |LIN|	$1ff libc-mkdir drop
 |MAC|	$1ff libc-mkdir drop
 |RPI|	$1ff libc-mkdir drop
+|HAI|	$1ff libc-mkdir drop
 	;
 
 ::mkproj | creates repl/proj/<name> (each level, existing ones are ignored)

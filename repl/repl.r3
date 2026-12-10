@@ -24,6 +24,7 @@
 |---------------- utilidades de pantalla
 :layout | --
 |LIN|	.getterminfo
+|HAI|	.getterminfo
 	0 'sw ! cols 100 >=? ( 34 'sw ! ) drop ;
 
 |---------------- transcript
@@ -862,6 +863,7 @@
 |LIN|	"ls -1 repl/proj > mem/repl.ls 2>/dev/null"
 |MAC|	"ls -1 repl/proj > mem/repl.ls 2>/dev/null"
 |RPI|	"ls -1 repl/proj > mem/repl.ls 2>/dev/null"
+|HAI|	"ls -1 repl/proj > mem/repl.ls 2>/dev/null"
 	sys ;
 
 :cmd-proj | arg --
@@ -929,6 +931,7 @@
 |LIN|	"find r3 -iname ""*%s*.r3"" | sort > mem/repl.ls 2>/dev/null"
 |MAC|	"find r3 -iname ""*%s*.r3"" | sort > mem/repl.ls 2>/dev/null"
 |RPI|	"find r3 -iname ""*%s*.r3"" | sort > mem/repl.ls 2>/dev/null"
+|HAI|	"find r3 -iname ""*%s*.r3"" | sort > mem/repl.ls 2>/dev/null"
 	sprint sys
 	"mem/repl.ls" fsize 0? ( drop "no results" lnn ; ) drop
 	"mem/repl.ls" 8 14 showfile

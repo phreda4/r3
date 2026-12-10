@@ -91,6 +91,7 @@
 |WIN|	"r3/r3vm/codetank//*" ffirst
 |LIN|	"r3/r3vm/codetank" ffirst
 |MAC|	"r3/r3vm/codetank" ffirst
+|HAI|	"r3/r3vm/codetank" ffirst
 	( 1? addscript fnext ) drop
 	ssort ;
 

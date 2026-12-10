@@ -527,6 +527,7 @@
 	here pick2 pick2 cmove	| copia a here
 	nip 0 over here + c!		| cnt ; terminador
 |LIN|	here over cr>lf
+|HAI|	here over cr>lf
 	here swap copyclipboard ;
 
 :txtcut

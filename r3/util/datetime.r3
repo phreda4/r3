@@ -93,6 +93,7 @@
 	dup date.m ,2d "-" ,s 
 |LIN| dup	
 |MAC| dup
+|HAI| dup
 	date.d ,2d " " ,s
 |WIN|	@ 
 	dup time.h ,2d ":" ,s 
@@ -111,6 +112,7 @@
 |WIN|	swap 
 |LIN|	over
 |MAC|	over
+|HAI|	over
 	date.d 32 << or
 	swap
 |WIN|	@

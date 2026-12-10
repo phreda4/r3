@@ -174,12 +174,21 @@
 |WIN|	$94 =? ( "Divide by 0" .write )
 |WIN|	$1d =? ( "Illegal instruction" .write )
 |WIN|	$03 =? ( "Breakpoint" .write )
+
 |LIN|	$4 =? ( "Illegal instruction" .write )
 |LIN|	$6 =? ( "Abort" .write )
 |LIN|	$7 =? ( "Bus error (invalid memory)" .write )
 |LIN|	$8 =? ( "Divide by 0 / FP error" .write )
 |LIN|	$b =? ( "Invalid memory (segfault)" .write )
 |LIN|	$d =? ( "Broken pipe" .write )
+
+|HAI|	$4 =? ( "Illegal instruction" .write )
+|HAI|	$6 =? ( "Abort" .write )
+|HAI|	$7 =? ( "Bus error (invalid memory)" .write )
+|HAI|	$8 =? ( "Divide by 0 / FP error" .write )
+|HAI|	$b =? ( "Invalid memory (segfault)" .write )
+|HAI|	$d =? ( "Broken pipe" .write )
+
 |MAC|	$4 =? ( "Illegal instruction" .write )
 |MAC|	$6 =? ( "Abort" .write )
 |MAC|	$a =? ( "Bus error (invalid memory)" .write )
