@@ -393,6 +393,7 @@
 |LIN|	"./r3lin "
 |MAC|	"./r3mac "	
 |RPI|	"./r3rpi "	
+|HAI|	"./r3hai "
 	,s swap 34 ,c ,s 34 ,c 0 ,c 
 	dup sys 'here ! ;
 	

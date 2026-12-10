@@ -54,6 +54,7 @@
 |LIN|	"timeout 20 ./r3lin mem/repl.r3 > mem/repl.log 2>&1 < /dev/null"
 |MAC|	"./r3mac mem/repl.r3 > mem/repl.log 2>&1 < /dev/null"
 |RPI|	"./r3rpi mem/repl.r3 > mem/repl.log 2>&1 < /dev/null"
+|HAI|	"timeout 20 ./r3hai mem/repl.r3 > mem/repl.log 2>&1 < /dev/null"
 	,s 0 ,c
 	sys empty ;
 

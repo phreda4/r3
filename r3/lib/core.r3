@@ -11,6 +11,7 @@
 
 |LIN|	1000 * libc-usleep drop 
 |MAC|	1000 * libc-usleep drop 
+|HAI|	1000 * libc-usleep drop 
 	;
 
 |LIN| #te 0 0 
@@ -24,12 +25,13 @@
 
 |MAC|	4 'te libc-clock_gettime drop |4 constant CLOCK_MONOTONIC_RAW
 |MAC|	'te @+ 1000 * swap @ 1000000/ +
-	;
-		
+
+|HAI|	0 'te libc-clock_gettime drop |0 constant CLOCK_MONOTONIC_RAW
+|HAI|	'te @+ 1000 * swap @ 1000000/ + 
+	;		
 #aux	
 :32>64 32 << 32 >> ;
 	
-
 	
 ::load | 'from "filename" -- 'to ; read the whole file into memory at 'from; 'to = address after the last byte read ('from if it can't be opened), no 0 added
 |WIN|	$80000000 1 0 3 $8000000 0 CreateFile
@@ -53,17 +55,28 @@
 |WIN|	-1 =? ( 3drop ; )
 |WIN|	dup >r -rot 'aux 0 WriteFile drop
 |WIN|	r> CloseHandle 
+
 |LIN|	0? ( 3drop ; )
 |LIN|	$241 $1a4 libc-open 32>64 -? ( 3drop ; )
 |LIN|	dup >r
 |LIN|	-rot libc-write drop
 |LIN|	r> libc-close drop 
+
 |MAC|	0? ( 3drop ; )
 |MAC|	$1a4 libc-creat 32>64	| O_WRONLY|O_CREAT|O_TRUNC (no variadic open: Apple arm64 ABI)
 |MAC|	-? ( 3drop ; )
 |MAC|	dup >r
 |MAC|	-rot libc-write drop
 |MAC|	r> libc-close drop 
+
+| Haiku: O_CREAT is $200, O_TRUNC $400, O_APPEND $800 ( Linux: $40 $200 $400 ): save = WRONLY|CREAT|TRUNC $601, append = WRONLY|CREAT|APPEND $a01
+
+|HAI|	0? ( 3drop ; )
+|HAI|	$601 $1a4 libc-open 32>64 -? ( 3drop ; )
+|HAI|	dup >r
+|HAI|	-rot libc-write drop
+|HAI|	r> libc-close drop 
+
 	;
 
 ::append | 'from cnt "filename" -- ; append cnt bytes from 'from to a file (created if missing)
@@ -71,17 +84,25 @@
 |WIN|	-1 =? ( 3drop ; )
 |WIN|	dup >r -rot 'aux 0 WriteFile drop
 |WIN|	r> CloseHandle 
+
 |LIN|	0? ( 3drop ; )
 |LIN|	$441 $1a4 libc-open 32>64 -? ( 3drop ; )
 |LIN|	dup >r
 |LIN|	-rot libc-write drop
 |LIN|	r> libc-close drop 
+
 |MAC|	0? ( 3drop ; )
 |MAC|	dup 0 libc-access 32>64 -? ( over $1a4 libc-creat 32>64 libc-close drop ) drop
 |MAC|	$9 0 libc-open 32>64	| O_WRONLY|O_APPEND
 |MAC|	-? ( 3drop ; ) dup >r
 |MAC|	-rot libc-write drop
 |MAC|	r> libc-close drop 
+
+|HAI|	0? ( 3drop ; )
+|HAI|	$a01 $1a4 libc-open 32>64 -? ( 3drop ; )
+|HAI|	dup >r
+|HAI|	-rot libc-write drop
+|HAI|	r> libc-close drop 
 	;
 
 
@@ -106,18 +127,19 @@
 
 |LIN|#fileatrib * 160
 |MAC|#fileatrib * 160
-	
 
 ::fileisize | -- size ; size in bytes of the file of the last fileinfo
 |WIN|	'fileatrib 28 + @ dup 32 >>> swap 32 << or 
 |LIN|	'fileatrib 48 + @ 
 |MAC|	'fileatrib 96 + @ 
+|HAI|	'fileatrib 32 + @ 
 	;
 
 ::fileijul | -- jul ; julian day number of the last write date (UTC) of the file of the last fileinfo
 |WIN|	'fileatrib 20 + @ 864000000000 / 2305814 + 
 |LIN|	'fileatrib 88 + @ 86400 / 2440588 + 
 |MAC|	'fileatrib 48 + @ 86400 / 2440588 +
+|HAI|	'fileatrib 64 + @ 86400 / 2440588 + 
 	;	| julian day number from 1601-01-01 (JD 2305813.5)	
 		
 ::fileinfo | "file" -- 0=not exist ; load the information of a file (for fileisize, fileijul, file*time); 0 if it does not exist
@@ -132,13 +154,16 @@
 |WIN|	4 +	
 |LIN|	104 + 
 |MAC|	80 +
+|HAI|	96 + 
 	;
+	
 	
 ::filelastactime | -- 'time ; address of the last access time of the last fileinfo; use filetimeD
 	'fileatrib 
 |WIN|	12 +	
 |LIN|	72 + 
 |MAC|	32 +
+|HAI|	48 +
 	;
 	
 ::filelastwrtime | -- 'time ; address of the last write time of the last fileinfo; use filetimeD
@@ -146,6 +171,7 @@
 |WIN|	20 +	
 |LIN|	88 + 
 |MAC|	48 +
+|HAI|	64 +
 	;
 
 #sit 0 0
@@ -163,13 +189,16 @@
 |LIN| 19 +
 |RPI| 11 +
 |MAC| 21 +               | when _DARWIN_FEATURE_64_BIT_INODE is set !
+|HAI| 26 + 
 	;
+
 
 ::FDIR | adr -- 1/0 ; 1 if the directory entry is a directory
 |WIN| @ 4 >>
 |LIN| 18 + c@ 2 >>
 |RPI| 10 + c@ 2 >>
 |MAC| 20 + c@ 2 >>       | when _DARWIN_FEATURE_64_BIT_INODE is set !
+|HAI| drop 'st 16 + d@ $f000 and $4000 =? ( drop 1 ; ) drop 0 ; | S_IFMT and S_IFDIR (= is the compare of strings here)
 	1 and ;
 
 
@@ -179,8 +208,12 @@
 
 |LIN|:statent | ent -- ent/0 ; fill 'st for the entry
 |LIN|	0? ( ; ) dirfd over FNAME 'st 0 libc-fstatat drop ;
+
 |MAC|:statent | ent -- ent/0 ; fill 'st for the entry
 |MAC|	0? ( ; ) dirfd over FNAME 'st 0 libc-fstatat drop ;
+
+|HAI|:statent | ent -- ent/0 ; fill 'st for the entry. 
+|HAI|	0? ( ; ) dirp libc-dirfd over FNAME 'st 0 libc-fstatat drop ;
 
 | struct stat offsets: LIN x86_64 size 48 atime 72 mtime 88 ctime 104
 |                      MAC (64bit inode) atime 32 mtime 48 ctime 64 birth 80 size 96
@@ -189,56 +222,75 @@
 |WIN|	28 + d@+ 32 << swap d@ or 
 |LIN|	drop 'st 48 + @ 	
 |MAC|	drop 'st 96 + @ 
+|HAI|	drop 'st 32 + @ 
 	; | bytes
 	
 ::FCREADT | adr -- 'timedate ; creation date of a directory entry (Linux: status change date; only the current entry)
 |WIN|	4 + filetimeD	
 |LIN|	drop 'st 104 + libc-localtime 
 |MAC|	drop 'st 80 + libc-localtime 
+|HAI|	drop 'st 96 + libc-localtime 
 	;
 
 ::FLASTDT | adr -- 'timedate ; last access date of a directory entry (Linux/Mac: only the current entry)
 |WIN|	12 + filetimeD
 |LIN|	drop 'st 72 + libc-localtime 
 |MAC|	drop 'st 72 + libc-localtime
+|HAI|	drop 'st 48 + libc-localtime 
 	;
 
 ::FWRITEDT | adr -- 'timedate ; last write date of a directory entry (Linux/Mac: only the current entry)
 |WIN|	20 + filetimeD 
 |LIN|	drop 'st 88 + libc-localtime 
 |MAC|	drop 'st 48 + libc-localtime
+|HAI|	drop 'st 64 + libc-localtime 
 	;
 
 ::findata | -- adr ; address of the data of the directory search
 |WIN|	'fdd 
 |LIN|	'dirp
 |MAC|	'dirp
+|HAI|	'dirp
 	;
 
 ::ffirst | "path" -- entry/0 ; start a directory listing, returns the first entry or 0 if none; Windows needs "path//*", the other systems the plain path
 |WIN|	'fdd FindFirstFile
 |WIN|	-1 =? ( drop 0 ; ) 'hfind ! 'fdd 
+
 |LIN|	libc-opendir dup 'dirp ! 
 |LIN|	0? ( ; ) 
 |LIN|	dup libc-dirfd 'dirfd !
 |LIN|	libc-readdir statent 
+
 |MAC|	libc-opendir dup 'dirp ! 
 |MAC|	0? ( ; ) 
 |MAC|	dup libc-dirfd 'dirfd !
 |MAC|	libc-readdir statent 
+
+|HAI|	libc-opendir dup 'dirp ! 
+|HAI|	0? ( ; ) 
+|HAI|	dup libc-dirfd 'dirfd !
+|HAI|	libc-readdir statent 
 	;
 
 ::fnext | -- entry/0 ; next entry of the directory listing, 0 at the end
 |WIN|	hfind 'fdd FindNextFile
 |WIN|	1? ( drop 'fdd ; ) hfind FindClose 
+
 |LIN|	dirp 0? ( ; ) 
 |LIN|	libc-readdir
 |LIN|	0? ( drop dirp libc-closedir drop 0 'dirp ! 0 ; )
 |LIN|	statent 
+
 |MAC|	dirp 0? ( ; ) 
 |MAC|	libc-readdir
 |MAC|	0? ( drop dirp libc-closedir drop 0 'dirp ! 0 ; )
 |MAC|	statent 
+
+|HAI|	dirp 0? ( ; ) 
+|HAI|	libc-readdir
+|HAI|	0? ( drop dirp libc-closedir drop 0 'dirp ! 0 ; )
+|HAI|	statent 
 	;
 
 ::date.d | adr -- day ; day of the month (1..31) of a timedate (from filetimeD, sysdate, FWRITEDT ...)
@@ -287,6 +339,10 @@
 |MAC|	0 libc-time 'sit !
 |MAC|	'sit libc-localtime 
 |MAC|	dup 8 + d@ 16 << over 4 + d@ 8 << or swap d@ or 
+
+|HAI|	0 libc-time 'sit !
+|HAI|	'sit libc-localtime 
+|HAI|	dup 8 + d@ 16 << over 4 + d@ 8 << or swap d@ or 
 	;
 
 ::date | -- ymd ; current local date as year<<16 | month<<8 | day
@@ -298,16 +354,21 @@
 |LIN|	0 libc-time 'sit !
 |LIN|	'sit libc-localtime 
 |LIN|	dup 20 + d@ 1900 + 16 << over 16 + d@ 1+ 8 << or swap 12 + d@ or 
+
 |MAC|	0 libc-time 'sit !
 |MAC|	'sit libc-localtime 
 |MAC|	dup 20 + d@ 1900 + 16 << over 16 + d@ 1+ 8 << or swap 12 + d@ or 
 
+|HAI|	0 libc-time 'sit !
+|HAI|	'sit libc-localtime 
+|HAI|	dup 20 + d@ 1900 + 16 << over 16 + d@ 1+ 8 << or swap 12 + d@ or 
 	;
 
 ::sysdate | -- 'timedate ; current local date and time (read it with date.* and time.*; shared buffer)
 |WIN|	'sit GetLocalTime 'sit
 |LIN|	0 libc-time 'sit ! 'sit libc-localtime 
 |MAC|	0 libc-time 'sit ! 'sit libc-localtime 
+|HAI|	0 libc-time 'sit ! 'sit libc-localtime 
 	;
 
 ##sinfo * 104 | Windows STARTUPINFO structure used by sys, sysnew and sysdebug
@@ -316,16 +377,19 @@
 |WIN|:ininfo
 |WIN|	'sinfo 0 16 fill | 104/8=13+3=16 |	'pinfo 0 3 fill | 24/8=3 ^^ +3
 |WIN|	104 'sinfo d! ;
-		
-		
+				
 	
 ::sys | "" -- ; run a command line and wait for it to end
 |WIN|	ininfo
 |WIN|	0 swap 0 0 0 0 0 0 'sinfo 'pinfo CreateProcess drop
 |WIN|	pinfo -1 WaitForSingleObject
 |WIN|	'pinfo @+ CloseHandle @ CloseHandle
+
 |LIN|	libc-system drop 
+
 |MAC|	libc-system drop 
+
+|HAI|	libc-system drop 
 	;
 
 |WIN----
@@ -345,6 +409,8 @@
 |LIN|	libc-system drop 
 
 |MAC|	libc-system drop 
+
+|HAI|	libc-system drop 
 	;
 	
 
