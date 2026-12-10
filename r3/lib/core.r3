@@ -5,6 +5,7 @@
 |LIN| ^r3/lib/posix/posix.r3
 |WIN| ^r3/lib/win/kernel32.r3
 |MAC| ^r3/lib/mac/posix.r3
+|HAI| ^r3/lib/posix/posix.r3
 
 ::ms | ms -- ; sleep for ms milliseconds
 |WIN|	Sleep 
@@ -16,6 +17,7 @@
 
 |LIN| #te 0 0 
 |MAC| #te 0 0 
+|HAI| #te 0 0 
 
 ::msec | -- msec ; milliseconds counter (monotonic clock; Windows: since the system start)
 |WIN|	GetTickCount 
@@ -127,6 +129,7 @@
 
 |LIN|#fileatrib * 160
 |MAC|#fileatrib * 160
+|HAI|#fileatrib * 160
 
 ::fileisize | -- size ; size in bytes of the file of the last fileinfo
 |WIN|	'fileatrib 28 + @ dup 32 >>> swap 32 << or 
@@ -193,18 +196,20 @@
 	;
 
 
-::FDIR | adr -- 1/0 ; 1 if the directory entry is a directory
-|WIN| @ 4 >>
-|LIN| 18 + c@ 2 >>
-|RPI| 10 + c@ 2 >>
-|MAC| 20 + c@ 2 >>       | when _DARWIN_FEATURE_64_BIT_INODE is set !
-|HAI| drop 'st 16 + d@ $f000 and $4000 =? ( drop 1 ; ) drop 0 ; | S_IFMT and S_IFDIR (= is the compare of strings here)
-	1 and ;
 
 
 |WIN|	#fdd * 512 #hfind 
 |LIN|	#dirp #dirfd #st * 160 
 |MAC|	#dirp #dirfd #st * 160 
+|HAI|	#dirp #dirfd #st * 160 
+
+::FDIR | adr -- 1/0 ; 1 if the directory entry is a directory
+|WIN| @ 4 >>
+|LIN| 18 + c@ 2 >>
+|RPI| 10 + c@ 2 >>
+|MAC| 20 + c@ 2 >>       | when _DARWIN_FEATURE_64_BIT_INODE is set !
+|HAI| drop 'st 16 + d@ $f000 and $4000 =? ( drop 1 ; ) drop 0 ;
+	1 and ;
 
 |LIN|:statent | ent -- ent/0 ; fill 'st for the entry
 |LIN|	0? ( ; ) dirfd over FNAME 'st 0 libc-fstatat drop ;
