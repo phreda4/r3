@@ -44,8 +44,8 @@
 
 ::.getterminfo | --
 	1 $40087468 'flgs libc-ioctl | TIOCGWINSZ
-	flgs dup 16 >> $ffff and 1 - 'cols !
-	$ffff and 1 - 'rows ! ;
+	flgs dup 16 >> $ffff and 'cols !
+	$ffff and 'rows ! ;
 
 :.getrc rows 16 << cols or ;
 
@@ -70,8 +70,8 @@
 #tv 0 0
 #fds 0 0
 
-::kbhit
-	1 'fds 2dup ! 0 0 'tv libc-select ;
+::kbhit | -- n ; > 0 if there is input to read (0 on error; select returns a 32 bit int)
+	1 'fds 2dup ! 0 0 'tv libc-select 32 << 32 >> -? ( drop 0 ) ;
 
 ::inkey | -- key | 0 if no key
 	kbhit 0? ( ; ) drop

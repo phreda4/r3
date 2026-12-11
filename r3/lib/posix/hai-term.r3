@@ -107,8 +107,8 @@
 #tv 0 0
 #fds 0 0
 
-::kbhit
-    1 'fds 2dup ! 0 0 'tv libc-select ;
+::kbhit | -- n ; > 0 if there is input to read (0 on error; select returns a 32 bit int)
+    1 'fds 2dup ! 0 0 'tv libc-select 32 << 32 >> -? ( drop 0 ) ;
 
 ::inkey | -- key
     kbhit 0? ( ; ) drop

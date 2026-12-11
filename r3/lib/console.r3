@@ -99,8 +99,9 @@
 ::.cl | -- ; empty the output buffer without writing it
 	outbuf 'outbuf> ! ;	    
 
-::.type | str cnt -- ; add cnt bytes of str to the output buffer (it is flushed first if they do not fit)
-    endbuf outbuf> - >? ( .flush ) 
+::.type | str cnt -- ; add cnt bytes of str to the output buffer
+    endbuf outbuf> - >? ( .flush 
+		endbuf outbuf - >? ( type ; ) )
 	outbuf> rot pick2 cmove
     'outbuf> +! ;
 ::.emit | char -- ; add a byte to the output buffer (flushes when full)
@@ -115,7 +116,7 @@
 	$D800 >=? ( $DFFF <=? ( drop ; ) )	| fuera de rango
 	outbuf> utf8!+ endbuf <? ( 'outbuf> ! ; ) 'outbuf> ! .flush ;
 
-::.cr | -- ; add a new line (emits LF then CR)
+::.cr | -- ; add a new line (emits CR then LF)
 	$0a0d .wemit ;
 ::.sp | -- ; add a space
 	32 ..emit ;
@@ -123,7 +124,8 @@
 ::.write | str -- ; add the string str to the output buffer
 	count .type ;
 
-::.print | p p .. "" -- ; add formatted text to the output buffer (same format codes as ,print; no flush)
+::.print | p p .. "" -- ; add formatted text to the output buffer
+	|endbuf outbuf> - $1000 <? ( .flush ) drop
 	mark outbuf> 'here ! ,print here empty 
 	endbuf <? ( 'outbuf> ! ; ) 'outbuf> !
 	.flush ;
@@ -138,10 +140,11 @@
 ::.[p | p p .. "" -- ; add ESC [ and formatted text (control sequence)
 	.^[ .print ;
 
-::.nsp | n -- ; add n spaces (n >= 2: it uses the repeat sequence)
+::.nsp | n -- ; add n spaces
 	32  
-::.nch | n char -- ; add char repeated n times, with the terminal repeat sequence (n >= 2, one-byte chars only)
+::.nch | n char -- ; add char repeated n times
 	..emit 1- "%db" .[p ;
+	|swap ( 0 >? 1- over .emit ) 2drop ;
 	
 ::.ndel | n -- ; erase n characters from the cursor, the cursor does not move
 	"%dX" .[p ;
@@ -289,14 +292,14 @@
 ::.bgrgb | r g b -- ; set the background true color (each 0..255)
 	swap rot "48;2;%d;%d;%dm" .[p ;
 	
-::.fg32 | rgb -- ; set the foreground true color rrggbb
+::.fg32 | rgb -- ; set the foreground true color $rrggbb
 	"38;2;" .[w
 :rgb.emit
-	dup $ff and .d .write $3b .emit			| ;
-	dup 8 >> $ff and .d .write $3b .emit	| ;
-	16 >> $ff and .d .write $6d .emit ;		| m
+	dup 16 >> $ff and .d .write $3b .emit	| r ;
+	dup 8 >> $ff and .d .write $3b .emit	| g ;
+	$ff and .d .write $6d .emit ;			| b m
 
-::.bg32 | rgb -- ; set the background true color rrggbb
+::.bg32 | rgb -- ; set the background true color $rrggbb
 	"48;2;" .[w 
 	rgb.emit ;	
 
