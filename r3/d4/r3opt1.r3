@@ -113,6 +113,7 @@
 #pend * 256		| first pending line
 #pend2 * 256	| second pending line
 #pk 0
+#pkf 0			| 1 = the pending call is to a word with the arguments in registers ( callf )
 #dead 0			| 1 = unreachable code ( after jmp / ret ) until the next label
 #tmpl * 256
 
@@ -152,13 +153,22 @@
 	emitl ;
 
 |--- each kind of instruction
+:tailfix? | -- f ; call of a fast word , drops of the stack , ret
+	pk 1 <>? ( drop 0 ; ) drop
+	pkf 0? ( ; ) drop
+	rbd -? ( drop 1 ; ) drop 0 ;
+
 :i.ret | t --
+	tailfix? 1? ( 2drop flushadd emitjmp 1 'dead ! ; ) drop
 	pk 1 =? ( rbd 0? ( 3drop emitjmp 1 'dead ! ; ) drop ) drop
 	pk 5 =? ( rbd 0? ( 2drop emitjmp 'pend2 emit1 emit1 1 'dead ! ; ) drop ) drop
 	pflush flushadd emit1 1 'dead ! ;
 
 :i.call | t --
-	pflush flushadd 'pend strcpy 1 'pk ! ;
+	pflush flushadd 'pend strcpy 1 'pk ! 0 'pkf ! ;
+
+:i.callf | t -- ; "callf wN" : the same call , the callee does not read the stack
+	pflush flushadd "call w" 'pend strcpy 7 + 'pend strcat 1 'pk ! 1 'pkf ! ;
 
 :i.callx | t --
 	pflush flushadd 'pend strcpy 4 'pk ! ;
@@ -179,6 +189,7 @@
 
 :dispatch | t --
 	"ret" =pre 1? ( drop i.ret ; ) drop
+	"callf w" =pre 1? ( drop i.callf ; ) drop
 	"call w" =pre 1? ( drop i.call ; ) drop
 	"call rcx" =pre 1? ( drop i.callx ; ) drop
 	"jmp l_" =pre 1? ( drop i.jmpl ; ) drop
@@ -188,23 +199,85 @@
 	pflush emit1 ;
 
 |---------------------------------------------------------------
-::opt.ins | "instr" --
-	1 'nins +!
-	dead 1? ( 2drop ; ) drop
+|---------------------------------------------------------------
+| SYS in a row : the frame of a call to the system is
+|   mov r12,rsp ; and rsp,-16 ; call ... ; mov rsp,r12
+| the restore is held while the next lines do not use the stack ( rsp ) nor r12 ,
+| and if the next line starts a new frame it is not written: the stack
+| stays aligned and r12 keeps the original rsp
+|   rsa  1 = "mov rsp,r12" held , 2 = and "mov r12,rsp" held
+|   rsk  1 = inside the body of the fused SYS ( until its call )
+|---------------------------------------------------------------
+#rsa 0
+#rsk 0
+
+:ins1 | "instr" -- ; the normal path
 	"add rbp," =pre 1? ( drop 8 + parsemul 'rbd +! ; ) drop
 	"sub rbp," =pre 1? ( drop 8 + parsemul neg 'rbd +! ; ) drop
 	rewrite dispatch ;
 
+:rflush | -- ; the held lines are written
+	rsa 0? ( drop ; )
+	"mov rsp,r12" ins1
+	2 =? ( "mov r12,rsp" ins1 ) drop
+	0 'rsa ! 0 'rsk ! ;
+
+:simple? | "instr" -- f ; it does not use rsp , r12 , nor the flow
+	dup "rsp" findstri 1? ( 2drop 0 ; ) drop
+	dup "r12" findstri 1? ( 2drop 0 ; ) drop
+	"mov " =pre 1? ( 2drop 1 ; ) drop
+	"add " =pre 1? ( 2drop 1 ; ) drop
+	"sub " =pre 1? ( 2drop 1 ; ) drop
+	"and " =pre 1? ( 2drop 1 ; ) drop
+	"or " =pre 1? ( 2drop 1 ; ) drop
+	"xor " =pre 1? ( 2drop 1 ; ) drop
+	"imul " =pre 1? ( 2drop 1 ; ) drop
+	"shl " =pre 1? ( 2drop 1 ; ) drop
+	"shr " =pre 1? ( 2drop 1 ; ) drop
+	"sar " =pre 1? ( 2drop 1 ; ) drop
+	"cmp " =pre 1? ( 2drop 1 ; ) drop
+	"test " =pre 1? ( 2drop 1 ; ) drop
+	"neg " =pre 1? ( 2drop 1 ; ) drop
+	"not " =pre 1? ( 2drop 1 ; ) drop
+	"lea " =pre 1? ( 2drop 1 ; ) drop
+	"movsx" =pre 1? ( 2drop 1 ; ) drop
+	"cqo" =pre 1? ( 2drop 1 ; ) drop
+	"idiv " =pre 1? ( 2drop 1 ; ) drop
+	"shrd " =pre 1? ( 2drop 1 ; ) drop
+	"shld " =pre 1? ( 2drop 1 ; ) drop
+	drop 0 ;
+
+:rsa.in | "instr" -- ; a line while the restore is held
+	rsa 2 =? ( drop
+		dup "and rsp,-16" = 1? ( 2drop 1 'rsa ! 1 'rsk ! ; ) drop
+		rflush ins1 ; ) drop
+	rsk 1? ( drop				| the body of the SYS ( the arguments ) , the call ends it
+		"call qword[" =pre 1? ( drop 0 'rsk ! ins1 ; ) drop
+		"call rax" =pre 1? ( drop 0 'rsk ! ins1 ; ) drop
+		ins1 ; ) drop
+	dup "mov r12,rsp" = 1? ( 2drop 2 'rsa ! ; ) drop
+	dup "mov rsp,r12" = 1? ( 2drop ; ) drop		| the held one is enough
+	dup simple? 0? ( drop rflush ins1 ; ) drop
+	ins1 ;
+
+::opt.ins | "instr" --
+	1 'nins +!
+	dead 1? ( 2drop ; ) drop
+	rsa 0 <>? ( drop rsa.in ; ) drop
+	dup "mov rsp,r12" = 1? ( 2drop 1 'rsa ! 0 'rsk ! ; ) drop
+	ins1 ;
+
 ::opt.label | "label:" --
+	rflush
 	0 'dead !
 	pk 3 =? ( drop cclose ; ) drop
 	pflush flushadd emitl ;
 
 ::opt.reset | --
-	0 'rbd ! 0 'nins ! 0 'nout ! 0 'pk ! 0 'dead ! ;
+	0 'rsa ! 0 'rsk ! 0 'rbd ! 0 'nins ! 0 'nout ! 0 'pk ! 0 'dead ! ;
 
 ::opt.end | --
-	pflush flushadd ;
+	rflush pflush flushadd ;
 
 ::opt.flush | -- ; writes the pending lines ( before a comment )
-	pflush flushadd ;
+	rflush pflush flushadd ;

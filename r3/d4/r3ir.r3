@@ -74,13 +74,14 @@
 #crowp 0			| used bytes of the rows of the calls to the words
 #crow * 8192
 #eid 0 0 0 0 0 0 0 0		| id of each entry value
+#argr 0 3 4 5 6 7 0 0		| registers of the arguments and results of the fast words
 #pin * 4096			| register+1 where an entry value arrives ( 0 = none )
 
 :wm+ | r -- ; the word writes the register r
 	bit wmask or 'wmask ! ;
 
-:pinval | j -- v ; register+1 where the entry j arrives ( 0 = the allocator decides )
-	adapt 1? ( 2drop 0 ; ) drop
+:pinval | j -- v ; register+1 where the entry j arrives ( the fast words : the one of the arguments )
+	adapt 1? ( drop 'argr lget 1+ ; ) drop
 	'rin lget 1+ ;
 
 :nextent | -- k v
@@ -450,7 +451,6 @@
 #onf 0 #maxw 3 #failv -1 #nl 0 #sv2 0 #sslot 0 #sk2 0 #nt2 0 #vid 0 #vv2 0 #vbest 0 #ci3 0 #dlt 0
 #ltmp * 512		| 1 = value created by the spill code ( it is not spilled again )
 #tape2 * 196608
-#argr 0 3 4 5 6 7 0 0		| registers of the arguments and results of the fast words
 
 :lreg@ | id -- r
 	'lreg lget ;
@@ -1575,7 +1575,7 @@
 	cno 0? ( $2d crow,c ) drop
 	cno ( 1? 1- dup 'argr lget reg>cl crow,c ) drop
 	$7c crow,c
-	"call w" crow,s cw crow,h 0 crow,c
+	"callf w" crow,s cw crow,h 0 crow,c
 	cst 'crow + vop drop
 	nt 1- op@ 'rec ! f.mask rf@ cs $ffff and or f.mask rf!
 	1 f.call rf!
