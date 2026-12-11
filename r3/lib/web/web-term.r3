@@ -7,6 +7,9 @@
 |                           directo, no hay parseo del lado JS
 |   inkey ( -- key )        0 si no hay tecla, NO bloqueante
 |   rows/cols                dimensiones actuales
+|   .getterminfo, evtkey, evtmx evtmy evtmb evtmw evtmxy, .enable-mouse, .disable-mouse
+|                            mismas palabras que los otros backends (el mouse no esta
+|                            implementado: los valores quedan en 0)
 |
 | Todo lo Windows-especifico (GetStdHandle, SetConsoleMode, WriteFile,
 | ReadConsoleInput, AllocConsole..) desaparece -- se reemplaza por 3
@@ -18,13 +21,13 @@
 ##stdin ##stdout ##stderr | nombres por compatibilidad, sin uso real
 
 |------- Basic Output -------
-:type | str cnt --
+::type | str cnt --
 	js_write ;                 | import: env.js_write(ptr,len) -> term.write(bytes)
 
 ##rows ##cols
 #prevrc 0
 
-:getterminfo
+::.getterminfo | -- ; update rows cols
 	js_getcols js_getrows 'cols ! 'rows ! ;
 
 :getrc rows 16 << cols or ;
@@ -41,10 +44,20 @@
 | mismo formato que evtkey en win-term.r3 -- la traduccion de
 | secuencias ANSI ([UP] [F1] etc, ver tabla en console.r3) la hace
 | el shim JS a partir de term.onData(), no hace falta reparsear aca.
-::inkey js_inkey ;
+#lastkey 0
+::inkey | -- key | 0 if no key
+	js_inkey dup 'lastkey ! ;
+
+::evtkey | -- key ; the last key read by inkey
+	lastkey ;
+
+##evtmx ##evtmy ##evtmb ##evtmw
+::evtmxy evtmx evtmy ;
+::.enable-mouse ;	| no mouse in the browser terminal
+::.disable-mouse ;
 
 ::inevt | -- type
-	js_resized 1? ( getterminfo sizeex 0 ; )
+	js_resized 1? ( .getterminfo sizeex 0 ; )
 	inkey 0? ( drop 0 ; ) drop 1 ;
 
 ::getevt inevt ; | ver nota abajo -- SIN loop de espera real, ver Asyncify/tick

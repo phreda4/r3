@@ -73,8 +73,7 @@
 	.Reset .cls ;
 
 :resize? | --
-|LIN|	.getterminfo
-|HAI|	.getterminfo
+	.getterminfo
 	cols 400 min 20 max 
 	rows 120 min 10 max 
 	SH =? ( swap SW =? ( 2drop ; ) swap )

@@ -1167,7 +1167,7 @@ Clipboard access. Platform-specific implementation in `lib/win/` or `lib/posix/`
 
 Terminal I/O with ANSI escape sequences. Uses buffered output for performance. All `.` prefix words output to the console buffer.
 
-**Dependencies:** `^r3/lib/posix/lin-term.r3` |LIN|, `^r3/lib/win/win-term.r3` |WIN|, `^r3/lib/mac/mac-term.r3` |MAC|, `^r3/lib/mem.r3`, `^r3/lib/parse.r3`
+**Dependencies:** `^r3/lib/vtin.r3` |LIN| |MAC| |HAI| (it includes the backend of the system), `^r3/lib/win/win-term.r3` |WIN|, `^r3/lib/mem.r3`, `^r3/lib/parse.r3`
 
 #### Key Code Constants
 Named constants for ANSI/VT key sequences: `[ESC]`, `[ENTER]`, `[BACK]`, `[TAB]`, `[DEL]`, `[INS]`, `[UP]`, `[DN]`, `[RI]`, `[LE]`, `[PGUP]`, `[PGDN]`, `[HOME]`, `[END]`, `[F1]`..`[F12]`, `[SHIFT+*]` variants.
@@ -1969,8 +1969,9 @@ Windows terminal event handling — keyboard, mouse, resize.
 ##rows ##cols                terminal size
 
 ::.onresize ( 'callback -- )  'callback -
-::evtkey ( -- key )           read key event
-::evtkey2 ( -- key )          read key (alternate)
+::.getterminfo ( -- )         read terminal size (80x24 if there is no console)
+::kbhit ( -- n )              > 0 if there are input events waiting
+::evtkey ( -- key )           key of the last event (UTF-8 bytes, ESC sequences as in xterm)
 ##evtmx ##evtmy   mouse coords
 ##evtmb              mouse buttons
 ##evtmw              mouse wheel
@@ -1981,7 +1982,7 @@ Windows terminal event handling — keyboard, mouse, resize.
 
 ::.enable-mouse ( -- )        enable mouse reporting
 ::.disable-mouse ( -- )       disable mouse reporting
-::.free ( -- )                free/release console
+::.free ( -- )                restore the console modes (the console stays open)
 ::.reterm ( -- )              set console modes for ANSI/VT + window events
 ```
 
@@ -2136,19 +2137,41 @@ Linux terminal event handling.
 ::type ( str cnt -- )         write to stdout
 ::.reterm ( -- )              set terminal raw mode
 ::.free ( -- )                restore terminal
-::.getterminfo ( -- )         read terminal size
-::.onresize ( 'callback -- )  'callback -
-##rows ##cols                   terminal dimensions
-::kbhit ( -- 0/1 )            non-blocking key check
-::inkey ( -- key )            0 if no key pressed
+::kbhit ( -- n )              > 0 if there is input to read (0 on error)
+::os.read ( buf n -- len )    read up to n raw bytes from stdin (what kbhit says is waiting)
+::os.size ( -- rows cols )    size of the terminal, 0 if it cannot be read
+```
+
+The same 6 words are all that `mac/mac-term.r3` and `posix/hai-term.r3` define. Keys, mouse,
+size and resize are in `lib/vtin.r3`, which includes the backend of the system.
+
+---
+
+### vtin.r3
+
+Terminal input shared by Linux, macOS and Haiku: turns the bytes of stdin (VT/xterm) into keys
+and mouse events. It includes `lin-term`, `mac-term` or `hai-term` by the `|LIN|`, `|MAC|`, `|HAI|` tags.
+
+```
+##rows ##cols                 terminal dimensions
+::.getterminfo ( -- )         read the size (80x24 if the terminal does not tell)
+::.onresize ( 'callback -- )  call 'callback when the size changes (checked by inevt/inkey)
+::inkey ( -- key )            0 if no key; the mouse events only update evtmx evtmy evtmb evtmw
+::inevt ( -- type )           0 none, 1 key (evtkey), 2 mouse, 4 resize
+::getevt ( -- type )          wait for event
+::evtkey ( -- key )           key of the last event
 ##evtmx ##evtmy ##evtmb ##evtmw
 ::evtmxy ( -- x y )
-::inevt ( -- type )           0 if no event
-::getevt ( -- type )          wait for event
-::evtkey ( -- key )
 ::.enable-mouse ( -- )
 ::.disable-mouse ( -- )
+::vt.feed ( addr n -- )       add bytes to the pending input (tests)
+::vt.clear ( -- )             discard the pending input
 ```
+
+A key is the bytes of its sequence, first byte in the low byte (`$415b1b` = ESC [ A). Equivalent
+sequences (`ESC O A`, `ESC [ 1 ~`, `ESC [ 11 ~`, linux console `ESC [ [ A` ...) are translated to the codes of
+`[UP]`, `[HOME]`, `[F1]` ... Several keys in one read come out one by one. A lone ESC is the ESC key;
+an unfinished sequence waits for the rest and after 100 ms comes out byte by byte.
 
 ---
 

@@ -23,8 +23,7 @@
 
 |---------------- utilidades de pantalla
 :layout | --
-|LIN|	.getterminfo
-|HAI|	.getterminfo
+	.getterminfo
 	0 'sw ! cols 100 >=? ( 34 'sw ! ) drop ;
 
 |---------------- transcript

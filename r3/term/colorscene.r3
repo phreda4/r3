@@ -395,8 +395,7 @@
 	wrapsc 'scn ! msec 't0 ! 0 'fade ! initscene ;
 
 :resize 
-|LIN|	.getterminfo
-|HAI|	.getterminfo
+	.getterminfo
 	cols 320 min 20 max 'CW !
 	rows 1- 100 min 8 max 'CH !
 	CW 'PW ! CH 1 << 'PH !

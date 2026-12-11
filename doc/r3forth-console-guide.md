@@ -410,10 +410,17 @@ Tips taken from the examples in `r3/term`:
 
 ## 9. Platform notes
 
-- Source lines starting with `|LIN|`, `|WIN|`, `|MAC|`, `|RPI|` are compiled only on
+- Source lines starting with `|LIN|`, `|WIN|`, `|MAC|`, `|HAI|`, `|RPI|` are compiled only on
   that platform (see the include lines in `console.r3`).
-- `cols` and `rows` are available on every platform. `.getterminfo` (re-read the size
-  by hand) is exported only by the Linux backend, so guard calls with `|LIN|`.
+- `cols` and `rows` are available on every platform, and `.getterminfo` (re-read the size by
+  hand) too: no `|LIN|` guard is needed. If the terminal does not tell its size (no tty) they are 80x24.
+- Keys: on Linux, macOS and Haiku the input is parsed by `lib/vtin.r3`, so the same terminal
+  sequences give the same key code everywhere (`ESC O A` and `ESC [ A` are both `[UP]`; `ESC [ 1 ~`
+  and `ESC [ H` are both `[HOME]`). Several keys read at once (key repeat, paste) come out one by one.
+  On Windows the console is in VT mode too and delivers the same codes; accented letters arrive as UTF-8.
+- `inkey` never returns mouse sequences: read the mouse with `inevt` (type 2) and `evtmx evtmy evtmb evtmw`.
+- A lone `ESC` is the ESC key. It is read as such only if it is the last byte of what the terminal
+  sent in one write, which is how terminals send it.
 
 ---
 

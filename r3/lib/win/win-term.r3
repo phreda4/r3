@@ -1,5 +1,7 @@
 | terminal words windows
 | PHREDA 2021 - Updated 2025
+| The console is in VT mode (ENABLE_VIRTUAL_TERMINAL_INPUT/PROCESSING): keys arrive as the same
+| sequences as in the posix terminals, mouse and resize arrive as console events.
 
 ^r3/lib/mem.r3
 ^r3/lib/parse.r3
@@ -10,8 +12,10 @@
 ##stderr
 
 |------- Basic Output -------
+#nwr 0	| bytes written (WriteFile needs the pointer when it is not overlapped)
+
 ::type | str cnt --
-    stdout -rot 0 0 WriteFile drop ;
+    stdout -rot 'nwr 0 WriteFile drop ;
 
 ##rows ##cols
 #eventBuffer * 32
@@ -25,22 +29,12 @@
 |   WORD       wAttributes;16
 |   SMALL_RECT srWindow;16.16.16.16
 |   COORD      dwMaximumWindowSize;16.16
-:getterminfo | --
-    stdout 'eventBuffer GetConsoleScreenBufferInfo drop 
+::.getterminfo | -- ; update rows cols (80x24 if there is no console)
+    stdout 'eventBuffer GetConsoleScreenBufferInfo 
+	0? ( drop 80 'cols ! 24 'rows ! ; ) drop
     'eventBuffer 10 + @
     dup 32 >> $ffff and over $ffff and - 1+ 'cols !
     dup 48 >> $ffff and swap 16 >> $ffff and - 1+ 'rows ! ;
-
-#c1 ( $1b ) "[9999;9999H"
-#c2 ( $1b ) "[6n"
-:getterminfo2	| read size terminal with esc sequense
-	'c1 count type 
-	'c2 count type
-	stdin 'eventBuffer 32 'ne 0 ReadConsole
-	'eventBuffer 2 + 
-	getnro 1- 'rows ! 1+ | Skip ;
-	getnro 1- 'cols ! 
-	drop ;
 
 :getrc rows 16 << cols or ;
 
@@ -48,14 +42,13 @@
 #on-resize 0 | callback address
 
 ::.onresize | 'callback --
-    'on-resize ! ; | something the size is wrong at start
+    'on-resize !
+	.getterminfo getrc 'prevrc ! ;
 
-|:sizecalc
-|	'eventBuffer 4 + w@+ 'cols ! w@ 'rows ! ;
-	
-:sizeex
-	getrc prevrc =? ( drop ; ) 'prevrc ! 
-	on-resize 0? ( drop ; ) ex ; 
+:evtsize | -- type ; 4 (and the callback) only if the size changed
+	.getterminfo
+	getrc prevrc =? ( drop 0 ; ) 'prevrc !
+	on-resize 0? ( drop 4 ; ) ex 4 ;
 
 |------- Keyboard Input -------
 | INPUT_RECORD structure:
@@ -68,9 +61,45 @@
 |   WORD  wVirtualScanCode;| 12
 |   WCHAR/CHAR UnicodeChar;| 14
 |   DWORD dwControlKeyState;
+
+::kbhit | -- n ; > 0 if there are input events waiting
+	stdin 'ne GetNumberOfConsoleInputEvents ne ;
+
+:getEvent
+	stdin 'ne GetNumberOfConsoleInputEvents 
+    ne 0? ( ; ) drop
+    stdin 'eventBuffer 1 'ne ReadConsoleInput
+    eventBuffer $ffff and ;
+
+|--- UTF-16 (WCHAR of the key record) -> UTF-8 bytes, first byte in the low byte
+:u16>u8 | w -- key ; w >= $80, not a surrogate
+	$800 <? ( dup 6 >> $c0 or swap $3f and $80 or 8 << or ; )
+	dup 12 >> $e0 or
+	over 6 >> $3f and $80 or 8 << or
+	swap $3f and $80 or 16 << or ;
+
+:u16pair>u8 | hi lo -- key ; surrogate pair -> 4 bytes
+	$dc00 - swap $d800 - 10 << + $10000 +
+	dup 18 >> $f0 or
+	over 12 >> $3f and $80 or 8 << or
+	over 6 >> $3f and $80 or 16 << or
+	swap $3f and $80 or 24 << or ;
+
+:u16hi | hi -- key ; the low surrogate is in the next record
+	stdin 'ne GetNumberOfConsoleInputEvents 
+	ne 0? ( 2drop 0 ; ) drop
+	stdin 'eventBuffer 1 'ne ReadConsoleInput
+	'eventBuffer 14 + w@ u16pair>u8 ;
+
+:u16key | w -- key
+	$80 <? ( ; )
+	$d800 $dbff in? ( u16hi ; )
+	$dc00 $dfff in? ( drop 0 ; )
+	u16>u8 ;
+
 ::evtkey | -- key 
 	'eventBuffer dup 4 + c@ 0? ( nip ; ) drop
-	14 + c@ $1b <>? ( ; ) 
+	14 + w@ $1b <>? ( u16key ; ) 
 	56 << ( 8 >> 
 	    stdin 'ne GetNumberOfConsoleInputEvents 
 		ne 1? drop
@@ -78,23 +107,6 @@
 		'eventBuffer 14 + c@ 1? 56 << or ) drop
 	( $ff nand? 8 >> ) ;
 
-::evtkey2 | -- key | <-------- 
-	0 'eventBuffer !
-	stdin 'eventBuffer 32 'ne 0 ReadFile drop
-	eventBuffer ;
-
-:getEvent
-	stdin 'ne GetNumberOfConsoleInputEvents 
-    ne 0? ( ; ) drop
-    stdin 'eventBuffer 1 'ne ReadConsoleInput
-    eventBuffer $ffff and ;
-	
-:isDown? | -- flag
-    eventBuffer 4 + c@ ;
-
-:repeatCount | -- n
-    eventBuffer 6 + w@ ; 
-	
 ##evtmx ##evtmy
 ##evtmb
 ##evtmw
@@ -118,17 +130,10 @@
 	4 =? ( drop 'eventBuffer 8 + d@ 23 >> 1 or 'evtmw ! ; )
 	drop 'eventBuffer 8 + d@ 'evtmb ! ;
 
-:evtsize
-	( |4 =? ( sizecalc ) 
-		getEvent 2 >? drop | collect no use event
-		) drop 
-	getterminfo
-	sizeex ;
-
 ::inevt | -- type | check for event (no wait)
 	0 'evtmw !
 	getEvent
-    4 =? ( evtsize ; ) | Handle resize event
+    4 =? ( drop evtsize ; ) | Handle resize event
 	2 >? ( drop inevt ; ) 
 	2 =? ( evnmouse )
 	;	
@@ -158,20 +163,27 @@
 | DISABLE_NEWLINE_AUTO_RETURN 0x0008
 | ENABLE_LVB_GRID_WORLDWIDE 0x0010
 
-::.enable-mouse
+::.enable-mouse | the mouse events are always on (see .reterm)
 ::.disable-mouse
 	;
 	
 |------- Cleanup -------
-::.free | -- | free console
-	stdin $7 SetConsoleMode drop 
-	stdout $3 SetConsoleMode drop 
-	stdin FlushConsoleInputBuffer
-	FreeConsole ;
+#smin #smout #sok	| console modes before .reterm, sok = 1 if saved
+
+::.free | -- | restore the console modes (the console stays open)
+	sok 1? ( 
+		stdin smin SetConsoleMode drop 
+		stdout smout SetConsoleMode drop 
+		0 'sok ! ) drop
+	stdin FlushConsoleInputBuffer ;
 
 |------- Initialization -------
 ::.reterm  | Set console modes for ANSI/VT sequences and window events
-	stdin $298 SetConsoleMode drop | Enable WINDOW_INPUT
+	sok 0? ( 
+		stdin 'smin GetConsoleMode drop 
+		stdout 'smout GetConsoleMode drop
+		1 'sok ! ) drop
+	stdin $298 SetConsoleMode drop | VT input + mouse + window input
 	stdout $7 SetConsoleMode drop 
 	stdin FlushConsoleInputBuffer ;
 	
@@ -180,13 +192,10 @@
 	-10 GetStdHandle 'stdin ! | STD_INPUT_HANDLE
     -11 GetStdHandle 'stdout ! | STD_OUTPUT_HANDLE
     -12 GetStdHandle 'stderr ! | STD_ERROR_HANDLE
-|	stdin $7 SetConsoleMode drop 
-|	stdout $3 SetConsoleMode drop 
 	.reterm
-	|getterminfo2
     | Enable UTF-8 code page (65001)
     65001 SetConsoleOutputCP  | Output UTF-8
     65001 SetConsoleCP | Input UTF-8
-	getterminfo
+	.getterminfo
 	getrc 'prevrc ! 
 	;

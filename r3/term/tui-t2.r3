@@ -61,7 +61,7 @@
 :loadtimg | "" --
 	imgsurf 1? ( dup SDL_FreeSurface ) drop
 	IMG_Load 
-	dup $16562004 0 SDL_ConvertSurfaceFormat 'imgsurf ! 
+	dup $16162004 0 SDL_ConvertSurfaceFormat 'imgsurf ! 
 	SDL_FreeSurface	;
 	
 |--- pantalla 
