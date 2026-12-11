@@ -1,4 +1,4 @@
-| r3ir - forward symbolic pass -> tape of ops -> trivial allocator ( all the values in memory )
+| r3ir - forward symbolic pass -> tape of ops -> backward register allocator ( spills to a frame )
 | step 2 of the new r3comp2 ( same interface as r3vstk2: vs.tok vs.norm vs.reset vs.handled? ,sysfn )
 | PHREDA 2026
 |---------------------------------------------------------------
@@ -39,7 +39,6 @@
 #ve 0				| entry cells used
 #hv 0				| 1 = there may be VAR cells
 #nid 0				| ids of the values of the block
-#ni1 0
 #nt 0				| ops in the tape
 ##jt 0				| label of the jump of the condition ( set by the caller )
 
@@ -86,11 +85,9 @@
 
 :nextent | -- k v
 	ve min <? ( drop
-		nid 'ni1 !
-		ve pinval ni1 'pin lset
-		ni1 ve 'eid lset
-		1 've +! 1 'nid +!
-		0 ni1 ; ) drop
+		ve pinval nid 'pin lset
+		nid ve 'eid lset
+		0 nid 1 've +! 1 'nid +! ; ) drop
 	ffast 1? ( 1 'fbad ! ) drop			| a fast word that reads more than its inputs: wrong signature
 	ve 1 've +! 1 swap ;
 
@@ -189,20 +186,29 @@
 #tlo * 128
 #thi * 128
 #rp #pc #rclob #rout #rtpl #rcomm
-#tx #ty #ti #tc #tkk #tvv #pii #pi #nw #tp #no #po
+#tp #no #po
 #orr * 64
 
 :ik@ 'ik lget ;
 :iv@ 'iv lget ;
+:ikv@ | i -- k v
+	dup ik@ swap iv@ ;
 :iset | k v i --
 	3 << >a a> 'iv + ! a> 'ik + ! ;
 
+:ixchg | i j -- ; exchange the inputs i j
+	over ikv@ >r >r
+	dup ikv@ pick3 iset
+	nip r> r> rot iset ;
+
+:ci | i -- j ; input ( 0 = top ) -> its class in the row ( deepest first )
+	ni 1- swap - ;
 :cls | i -- c
-	ni 1- swap - 'tcl + c@ ;
+	ci 'tcl + c@ ;
 :clo | i -- v
-	ni 1- swap - 'tlo lget ;
+	ci 'tlo lget ;
 :chi | i -- v
-	ni 1- swap - 'thi lget ;
+	ci 'thi lget ;
 
 |--- parse a row
 :pbrace | -- ; pc is at {
@@ -233,15 +239,16 @@
 	pc 'rout ! skipbar
 	pc 'rtpl ! ;
 
+:row! | "row" -- ; parse the row
+	'rp ! parse.row ;
+
 :nextrow | --
 	rtpl ( c@+ 1? $5e =? ( drop 'rp ! ; ) drop ) drop 1- 'rp ! ;
 
 |--- the row fits ?
-:guard? | i -- f
+:guard? | i -- f ; a constant in the range of the class K
 	dup ik@ 2 <>? ( 2drop 0 ; ) drop
-	dup iv@ 'tvv !
-	dup clo tvv >? ( 2drop 0 ; ) drop
-	chi tvv <? ( drop 0 ; ) drop 1 ;
+	dup iv@ swap dup clo swap chi in? ( drop 1 ; ) drop 0 ;
 
 :rowok? | -- f
 	0 ( ni <?
@@ -250,17 +257,19 @@
 
 
 |--- template
+:pdig | -- i ; the digit of the placeholder
+	tp c@ $30 - 1 'tp +! ;
+
+:pw | c -- w ; suffix of width B W D ( 0 = none )
+	$42 =? ( drop 1 ; ) $57 =? ( drop 2 ; ) $44 =? ( drop 4 ; ) drop 0 ;
+
 :,narrow | i w --
-	'nw ! 'ti !
-	ti ik@ 0 =? ( drop ti iv@ nw ,regw ; )
-	drop ti iv@ nw immw ,d ;
+	over ik@ 0? ( drop swap iv@ swap ,regw ; ) drop
+	swap iv@ swap immw ,d ;
 
 :ph# | --
-	tp c@ $30 - 'pi ! 1 'tp +!
-	tp c@ $42 =? ( drop 1 'tp +! pi 1 ,narrow ; )
-	$57 =? ( drop 1 'tp +! pi 2 ,narrow ; )
-	$44 =? ( drop 1 'tp +! pi 4 ,narrow ; )
-	drop pi ik@ pi iv@ ,opn ;
+	pdig tp c@ pw 0? ( drop ikv@ ,opn ; )
+	1 'tp +! ,narrow ;
 
 :skipn | --
 	tp str>nro drop 'tp ! ;
@@ -269,17 +278,15 @@
 	$2b =? ( drop skipn ; ) $2d =? ( drop skipn ; ) drop ;
 
 :ph$ | --
-	tp c@ $30 - 'pi ! 1 'tp +!
-	pi ik@ 0 =? ( drop "cl" ,s skipsfx ; ) drop
-	pi iv@
-	tp c@ $2d =? ( drop tp str>nro swap 'tp ! + ,d ; )
+	pdig dup ik@ 0? ( 2drop "cl" ,s skipsfx ; ) drop
+	iv@
+	tp c@ $2d =? ( $2b nip )
 	$2b =? ( drop tp str>nro swap 'tp ! + ,d ; )
 	$26 =? ( drop 1 'tp +! tp str>nro swap 'tp ! and ,d ; )
 	drop ,d ;
 
 :ph% | --
-	tp c@ $30 - 'pi ! 1 'tp +!
-	pi 'orr lget ,reg ;
+	pdig 'orr lget ,reg ;
 
 :tpl1 | -- f
 	tp c@ 0? ( ; ) $5e =? ( drop 0 ; )
@@ -312,6 +319,8 @@
 :f.icl 22 ;	| class of each input ( raw char )
 :f.ocl 28 ;	| class of each output
 :f.call 34 ;	| 1 = a call ( the block moves rbp around it )
+:f.in | i -- n ; field of the kind of the input i ( the value is the next )
+	1 << 3 + ;
 
 :ins1 | "text" --
 	ib ,s ie opt.ins ;
@@ -343,11 +352,13 @@
 	0 rclob 'po !
 	( po c@ 1? $7c <>? lc>bit or 1 'po +! ) drop ;
 
+:mm+ | r -- ; the op uses the register r
+	+? ( bit mm or 'mm ! ; ) drop ;
+
 :t.out1 | c --
 	$2d =? ( drop ; )
 	dup no f.ocl + rf!
-	dup cl>reg +? ( dup bit mm or 'mm ! ) drop
-	drop
+	cl>reg mm+
 	nid no f.oid + rf!
 	0 nid vpush
 	1 'nid +! 1 'no +! ;
@@ -382,22 +393,19 @@
 	$4d =? ( drop 0? ( ; ) 3 =? ( drop 0 ; ) 2 =? ( drop big? ; ) drop 1 ; )
 	2drop 0 ;
 
-#ci2
 :canon1 | i --
-	'ci2 !
-	ci2 cls ci2 ik@ ci2 iv@ ldneed 0? ( drop ; ) drop
-	ci2 ik@ ci2 iv@ t.ld 'tx !
-	0 tx ci2 iset ;
+	dup cls over ikv@ ldneed 0? ( 2drop ; ) drop
+	dup ikv@ t.ld 0 swap rot iset ;
 
 :t.canon | -- ; every input that needs a register is a VAL ( load op )
 	0 ( ni <? dup canon1 1+ ) drop ;
 
 :t.meta | -- ; mask of the registers and classes of the inputs
 	0 ( ni <?
-		dup cls 'tc !
-		tc over f.icl + rf!
-		tc cl>reg +? ( dup bit mm or 'mm ! ) drop
-		tc $df and $4e =? ( over ik@ 2 <>? ( mm 2 or 'mm ! ) drop ) drop
+		dup cls
+		dup pick2 f.icl + rf!
+		dup cl>reg mm+
+		$df and $4e =? ( over ik@ 2 <>? ( mm 2 or 'mm ! ) drop ) drop
 		1+ ) drop
 	mm f.mask rf! wmask mm or 'wmask ! ;
 
@@ -407,8 +415,7 @@
 	clobmask 'mm !
 	rp f.row rf!  ni f.ni rf!  0 f.call rf!
 	0 ( ni <?
-		dup ik@ over 1 << 3 + rf!
-		dup iv@ over 1 << 4 + rf!
+		dup ikv@ pick2 f.in 1+ rf! over f.in rf!
 		1+ ) drop
 	t.outs no f.no rf!
 	t.meta ;
@@ -418,7 +425,7 @@
 |---------------------------------------------------------------
 :t.in | -- ; the inputs of the record to ik/iv
 	0 ( ni <?
-		dup 1 << 3 + rf@ over 1 << 4 + rf@ pick2 iset
+		dup f.in rf@ over f.in 1+ rf@ pick2 iset
 		1+ ) drop ;
 
 
@@ -429,7 +436,7 @@
 | each value gets its register at its last use ( the scan goes from the end of the block
 | to the start ). The registers that an op uses by class ( A C D S I ) or destroys ( clobbers )
 | are forbidden for the values that live across it. An input R takes the register of the output R.
-| if there is no register for a value, the block uses the trivial allocator ( homes ).
+| if there is no register for a value it is spilled ( PASS 2c ).
 |---------------------------------------------------------------
 #keepid -1		| id of the value that goes to rcx ( EX )
 #ldef * 4096
@@ -437,8 +444,8 @@
 #rbusy * 128
 #apool ( 3 6 7 11 10 4 5 1 2 0 )		| rbx r8 r9 r13 r12 rsi rdi rcx rdx rax
 #afail 0
-#af 0 #af0 0 #aid 0 #au 0 #adef 0 #ai 0 #bk 0 #bm 0 #om 0 #oid 0
-#ep 0 #dd 0 #did 0 #dr 0 #ou 0 #ok 0 #cu2 0 #cid 0 #cn 0 #rk2 0 #rr 0 #ad2 0
+#af 0 #af0 0 #aid 0 #au 0 #adef 0 #ai 0 #ob 0 #bm 0 #om 0 #oid 0
+#dd 0 #did 0 #dr 0 #ou 0 #ok 0 #cu2 0 #cid 0 #cn 0 #rk2 0 #ad2 0
 #perm 0 #used 0 #taken 0 #farg 0 0 0 0 0 0 0 0
 #onf 0 #maxw 3 #failv -1 #nl 0 #sv2 0 #sslot 0 #sk2 0 #nt2 0 #vid 0 #vv2 0 #vbest 0 #ci3 0 #dlt 0
 #ltmp * 512		| 1 = value created by the spill code ( it is not spilled again )
@@ -451,15 +458,15 @@
 	'lreg lset ;
 
 :tf@ | n k -- v ; field n of the op k
-	384 * 'tape + swap 3 << + @ ;
+	op@ lget ;
 :opmask | j -- m
 	f.mask swap tf@ ;
 :ink | i k -- kind
-	swap 1 << 3 + swap tf@ ;
+	swap f.in swap tf@ ;
 :inv | i k -- v
-	swap 1 << 4 + swap tf@ ;
+	swap f.in 1+ swap tf@ ;
 :inid | i k -- id|-1
-	over over ink 0? ( drop inv ; ) drop 2drop -1 ;
+	2dup ink 0? ( drop inv ; ) drop 2drop -1 ;
 :incl | i k -- c
 	swap f.icl + swap tf@ ;
 :oucl | j k -- c
@@ -469,12 +476,12 @@
 
 |--- intervals
 :scan1 | k --
-	'bk !
-	0 ( f.no bk tf@ <?
-		bk over bk ouid 'ldef lset
+	'ob !
+	0 ( f.no ob tf@ <?
+		ob over ob ouid 'ldef lset
 		1+ ) drop
-	0 ( f.ni bk tf@ <?
-		dup bk ink 0? ( bk pick2 bk inv 'lend lset ) drop
+	0 ( f.ni ob tf@ <?
+		dup ob ink 0? ( ob pick2 ob inv 'lend lset ) drop
 		1+ ) drop ;
 
 :scanend | i --
@@ -515,19 +522,25 @@
 :defex | m r -- m' ; r is allowed
 	+? ( bit nand ; ) drop ;
 
-:calcF | id u --
+:af+ | m -- ; forbidden registers
+	af or 'af ! ;
+
+:calcF | id u -- ; af = forbidden registers in the life of the value ( def .. use u )
 	'au ! dup 'aid ! 'ldef lget 'adef !
 	0 'af !
-	adef 1+ ( au <? dup opmask af or 'af ! 1+ ) drop
-	busymask af or 'af !
-	au nt <? ( aid au ownuse 'om ! au opmask om not and af or 'af ! ) drop
-	adef 0 >=? ( adef opmask aid adef defreg defex af or 'af ! ) drop
-	perm af or 'af ! ;
+	adef 1+ ( au <? dup opmask af+ 1+ ) drop
+	busymask af+
+	au nt <? ( au opmask aid au ownuse nand af+ ) drop
+	adef +? ( adef opmask aid adef defreg defex af+ ) drop
+	perm af+ ;
+
+:bm+ | r -- ; r>=0 to the mask bm
+	+? ( bit bm or 'bm ! ; ) drop ;
 
 #ox
 :outbits | k 'xt -- m ; registers ( j k -- r ) of the outputs of the op k
 	'ox ! 'ok ! 0 'bm !
-	0 ( f.no ok tf@ <? dup ok ox ex +? ( dup bit bm or 'bm ! ) drop 1+ ) drop
+	0 ( f.no ok tf@ <? dup ok ox ex bm+ 1+ ) drop
 	bm ;
 
 :outmask | k -- m ; registers of the outputs
@@ -551,19 +564,13 @@
 	0 ( f.ni cu2 tf@ <? dup cu2 inid cid =? ( 1 'cn +! ) drop 1+ ) drop
 	cn ;
 
-:rregout | k -- r ; register of the first output R
-	'rk2 ! -1 'rr !
-	0 ( f.no rk2 tf@ <?
-		dup rk2 oucl $52 =? ( rr -1 =? ( pick2 rk2 ouid lreg@ 'rr ! ) drop ) drop
-		1+ ) drop
-	rr ;
+:rregout | k -- r ; register of the first output R ( -1 = none )
+	'rk2 !
+	0 ( f.no rk2 tf@ <? dup rk2 oucl $52 =? ( drop rk2 ouid lreg@ ; ) drop 1+ ) drop -1 ;
 
-:firstR | k -- i ; first input ( from the top ) of class R
-	'rk2 ! -1 'rr !
-	0 ( f.ni rk2 tf@ <?
-		dup rk2 incl $52 =? ( rr -1 =? ( pick2 'rr ! ) drop ) drop
-		1+ ) drop
-	rr ;
+:firstR | k -- i ; first input ( from the top ) of class R ( -1 = none )
+	'rk2 !
+	0 ( f.ni rk2 tf@ <? dup rk2 incl $52 =? ( drop ; ) drop 1+ ) drop -1 ;
 
 :setreg | r id --
 	2dup lreg! over 'rbusy lset wm+ ;
@@ -608,7 +615,7 @@
 	'ai ! 'au ! 'aid !
 	aid au calcF
 	af 'af0 !
-	au outmask aid au ownuse au fixout and nand af or 'af !		| the outputs , except a fixed register that is input and output
+	au outmask aid au ownuse au fixout and nand af+		| the outputs , except a fixed register that is input and output
 	inpl
 	-1 =? ( drop ai au incl cl>reg p.try )
 	-1 =? ( drop aid adef defreg p.try )
@@ -628,8 +635,8 @@
 	p.try -1 =? ( drop aid adef defreg p.try )
 	asgn ;
 
-:endcell | i pref --
-	'ep ! kv@ swap 0 <>? ( 2drop ; ) drop ep asgend ;
+:endcell | i pref -- ; a VAL cell that goes out of the block
+	swap kv@ swap 0 <>? ( 3drop ; ) drop swap asgend ;
 
 #tdef 0			| 1 = the target state is known
 #tm 1			| window of the target state
@@ -649,20 +656,23 @@
 	0 ( vn <? dup endcell2 1+ ) drop ;
 
 :in.back | i --
-	dup bk inid 'oid !
+	dup ob inid 'oid !
 	oid -? ( 2drop ; ) drop
 	oid lreg@ +? ( 2drop ; ) drop
-	oid bk rot asguse ;
+	oid ob rot asguse ;
 
 :op.back | k --
-	'bk !
-	0 ( f.no bk tf@ <?
-		dup bk ouid 'oid !
-		oid lreg@ -? ( oid bk asgdead ) drop
+	'ob !
+	0 ( f.no ob tf@ <?
+		dup ob ouid 'oid !
+		oid lreg@ -? ( oid ob asgdead ) drop
 		1+ ) drop
-	0 ( f.no bk tf@ <? dup bk ouid rel 1+ ) drop
-	0 ( f.ni bk tf@ <? dup in.back 1+ ) drop ;
+	0 ( f.no ob tf@ <? dup ob ouid rel 1+ ) drop
+	0 ( f.ni ob tf@ <? dup in.back 1+ ) drop ;
 
+|---------------------------------------------------------------
+| PASS 2c : spill of a value ( the tape is copied to tape2 with the store and the reloads , and back )
+|---------------------------------------------------------------
 :op2@ | i -- adr
 	384 * 'tape2 + ;
 :t2@ | n k -- v
@@ -693,9 +703,9 @@
 	nl -? ( nid 'nl ! 1 'nid +! 1 nl 'ltmp + c! sslot nl n.ld ) drop nl ;
 
 :patch.in | i -- ; the inputs of the copy that are the spilled value use the reload
-	dup 1 << 3 + nt2 1- t2@ 0 <>? ( 2drop ; ) drop
-	dup 1 << 4 + nt2 1- t2@ sv2 <>? ( 2drop ; ) drop
-	nl swap 1 << 4 + nt2 1- t2! ;
+	dup f.in nt2 1- t2@ 0 <>? ( 2drop ; ) drop
+	dup f.in 1+ nt2 1- t2@ sv2 <>? ( 2drop ; ) drop
+	nl swap f.in 1+ nt2 1- t2! ;
 
 :spill.op | k --
 	'sk2 !
@@ -711,7 +721,7 @@
 :spill.cell | i -- ; a cell that goes out of the block: in the window takes the reload , in the memory part it stays in its slot
 	dup 'ci3 ! kv@ swap 0 <>? ( 2drop ; ) drop
 	sv2 <>? ( drop ; ) drop
-	ci3 vn 1- swap - tmax >=? ( drop 7 sslot ci3 kv! ; ) drop
+	ci3 vix tmax >=? ( drop 7 sslot ci3 kv! ; ) drop
 	0 nl.get ci3 kv! ;
 
 :spill.end | --
@@ -748,9 +758,9 @@
 		1+ ) drop 0 ;
 
 |---------------------------------------------------------------
-| PASS 2b : emission with the registers
+| PASS 2d : emission with the registers
 |---------------------------------------------------------------
-#oreg #rin #ri #rc #rk #rv #lr #lk #lv #cj #cf #cl2
+#oreg #rir #ri #rc #rk #rv #lr #lk #lv
 
 :,movrr | d s -- ; mov reg,reg
 	ib "mov " ,s swap ,reg "," ,s ,reg ie opt.ins ;
@@ -766,24 +776,21 @@
 	lk 2 =? ( lv flg or 0? ( 2drop ib "xor " ,s lr dup ,reg "," ,s ,reg ie opt.ins ; ) drop ) drop
 	ib "mov " ,s lr ,reg "," ,s lk lv ,srcn ie opt.ins ;
 
-:toF | i f --
-	'ty ! 'ti !
-	ty ti ik@ ti iv@ ldx
-	0 ty ti iset ;
+:toF | i r -- ; the input i to the register r
+	dup pick2 ikv@ ldx
+	0 swap rot iset ;
 
-:chkrin | i --
-	dup cls $52 <>? ( 2drop ; ) drop
-	rin -1 <>? ( 2drop ; ) drop
-	'rin ! ;
+:inR | -- i ; the first input R ( -1 = none )
+	0 ( ni <? dup cls $52 =? ( drop ; ) drop 1+ ) drop -1 ;
+
+:outR | -- r ; the register of the first output R ( -1 = none )
+	0 ( no <? dup f.ocl + rf@ $52 =? ( drop f.oid + rf@ lreg@ ; ) drop 1+ ) drop -1 ;
 
 :calcrin | --
-	-1 'rin !
-	0 ( ni <? dup chkrin 1+ ) drop
-	-1 'oreg !
-	0 ( no <? dup f.ocl + rf@ $52 =? ( oreg -1 =? ( pick2 f.oid + rf@ lreg@ 'oreg ! ) drop ) drop 1+ ) drop ;
+	inR 'rir ! outR 'oreg ! ;
 
 :rtg | i -- r ; target register of an input R
-	rin =? ( drop oreg -? ( drop 9 ) ; ) drop
+	rir =? ( drop oreg -? ( drop 9 ) ; ) drop
 	oreg -? ( drop 8 ; ) drop 9 ;
 
 :resolve2 | i --
@@ -795,18 +802,15 @@
 	drop
 	rk 0 =? ( drop 0 rv lreg@ ri iset ; ) drop ;
 
-:o2.one | j --
+:o2.one | j -- ; register of the output j ( the fixed one of its class or the one of its value )
 	dup f.ocl + rf@ cl>reg
 	-? ( drop dup f.oid + rf@ lreg@ )
-	over 'orr lset
-	drop ;
+	swap 'orr lset ;
 
-:o2.copy | j --
-	'cj ! cj f.ocl + rf@ cl>reg 'cf !
-	cf -? ( drop ; ) drop
-	cj f.oid + rf@ lreg@ 'cl2 !
-	cl2 cf =? ( drop ; ) drop
-	cl2 cf ,movrr ;
+:o2.copy | j -- ; an output of fixed class goes to the register of its value
+	dup f.ocl + rf@ cl>reg -? ( 2drop ; )
+	swap f.oid + rf@ lreg@
+	over =? ( 2drop ; ) swap ,movrr ;
 
 :callop? | -- f ; a call in a block with slots
 	nspill 0? ( drop 0 ; ) drop
@@ -817,7 +821,7 @@
 
 :emit2.op | k --
 	op@ 'rec !
-	f.row rf@ 'rp ! parse.row
+	f.row rf@ row!
 	f.no rf@ 'no !
 	t.in calcrin
 	0 ( ni <? dup resolve2 1+ ) drop
@@ -840,7 +844,7 @@
 |---------------------------------------------------------------
 #pd 0 0 0 0 0 0 0 0
 #ps 0 0 0 0 0 0 0 0
-#np 0 #pi 0 #pdv 0 #pb 0 #pe 0
+#np 0 #pi 0 #pdv 0 #pe 0
 
 :pd@ | i -- d
 	'pd lget ;
@@ -849,26 +853,24 @@
 :pm.add | d s --
 	np 'ps lset np 'pd lset 1 'np +! ;
 
-:pm.reads? | j -- ; the pair j ( pending , not pi ) reads the destination of pi
-	dup pi =? ( 2drop ; ) drop
-	dup pd@ -? ( 2drop ; ) drop
-	ps@ pdv =? ( 1 'pb ! ) drop ;
+:pm.reads? | j -- f ; the pair j ( pending , not pi ) reads the destination of pi
+	pi =? ( drop 0 ; )
+	dup pd@ -? ( 2drop 0 ; ) drop
+	ps@ pdv eq? ;
 
-:pm.busy? | i -- f
-	'pi ! pi pd@ 'pdv ! 0 'pb !
-	0 ( np <? dup pm.reads? 1+ ) drop
-	pb ;
+:pm.busy? | i -- f ; the destination of the pair i is still read
+	dup 'pi ! pd@ 'pdv !
+	0 ( np <? dup pm.reads? 1? ( 2drop 1 ; ) drop 1+ ) drop 0 ;
 
 :pm.try | i -- f
 	dup pd@ -? ( 2drop 0 ; ) drop
-	dup pm.busy? 1? ( 2drop 0 ; ) drop
-	drop
+	pm.busy? 1? ( drop 0 ; ) drop
 	pi pd@ pi ps@ ,movrr
 	pi pd@ wm+
 	-1 pi 'pd lset 1 ;
 
-:pm.any? | -- f
-	0 'pb ! 0 ( np <? dup pd@ +? ( 1 'pb ! ) drop 1+ ) drop pb ;
+:pm.any? | -- f ; a pair is pending
+	0 ( np <? dup pd@ +? ( 2drop 1 ; ) drop 1+ ) drop 0 ;
 
 :pm.pass | -- f
 	0 'pe ! 0 ( np <? dup pm.try pe or 'pe ! 1+ ) drop pe ;
@@ -887,14 +889,12 @@
 |---------------------------------------------------------------
 | ENTRY OF THE BLOCK
 |---------------------------------------------------------------
-#pj #pv
-
 :fresh | -- r
 	0 ( 10 <? dup 'apool + c@ dup bit used taken or and 0? ( drop nip ; ) 2drop 1+ ) drop 0 ;
 
 :fin.default | -- ; the inputs of the word arrive in the registers of the policy
 	0 ( min <? dup 'argr lget dup wm+ over 'rin lset 1+ ) drop
-	0 ( min <? dup 'rin lget over 'farg lset 1+ ) drop
+	'farg 'rin min move
 	0 'adapt ! ;
 
 :fin.dead | j -- ; an input that nobody uses: any free register
@@ -905,16 +905,13 @@
 	0 ( min <? dup 'eid lget lreg@ dup pick2 'rin lset
 		+? ( dup bit used or 'used ! ) drop 1+ ) drop
 	0 ( min <? dup fin.dead 1+ ) drop
-	0 ( min <? dup 'rin lget over 'farg lset 1+ ) drop
+	'farg 'rin min move
 	used wmask or 'wmask !
 	0 'adapt ! ;
 
 :prol.pair | j -- ; the entry j goes from its register of the state to the one of the allocator
-	'pj !
-	pj 'eid lget lreg@ 'pv !
-	pv -? ( drop ; ) drop
-	pv pj 'rin lget =? ( drop ; ) drop
-	pv pj 'rin lget pm.add ;
+	dup 'eid lget lreg@ -? ( 2drop ; )
+	swap 'rin lget over =? ( 2drop ; ) pm.add ;
 
 :prol.reg | --
 	0 'np !
@@ -931,7 +928,7 @@
 | packed: 1<<24 | m<<20 | reg0 | reg1<<4 | reg2<<8 | reg3<<12      0 = not defined
 |---------------------------------------------------------------
 ##lstate 0
-#pk #uv #li #lk #deadf
+#pk #uv #li #lkd #deadf
 
 :lst@ | idx -- v
 	lstate lget ;
@@ -958,12 +955,10 @@
 	1 'min ! 0 'rin ! ;
 
 :ent.fromT | -- ; the entry of the next block is the target state
-	tm 'min !
-	0 ( 8 <? dup 'tr lget over 'rin lset 1+ ) drop ;
+	tm 'min ! 'rin 'tr 8 move ;
 
 :entry>T | -- ; the target is the state of the entry
-	min 'tm !
-	0 ( 8 <? dup 'rin lget over 'tr lset 1+ ) drop ;
+	min 'tm ! 'tr 'rin 8 move ;
 
 :lt.set | idx -- ; the target is the state of the label idx ( if it is defined )
 	dup 'tlab ! lst@ 0? ( drop 0 'tdef ! ; ) unpackst 1 'tdef ! ;
@@ -976,23 +971,24 @@
 :state.same? | -- f ; the entry has the state of the target
 	tdef 0? ( drop 0 ; ) drop
 	min tm <>? ( drop 0 ; ) drop
-	1 'pb !
-	0 ( tm <? dup 'rin lget over 'tr lget <>? ( 0 'pb ! ) drop 1+ ) drop
-	pb ;
+	0 ( tm <? dup 'rin lget over 'tr lget <>? ( 2drop 0 ; ) drop 1+ ) drop 1 ;
 
 |---------------------------------------------------------------
 | EXIT OF THE BLOCK : the cells go to the target state
 |---------------------------------------------------------------
 #nn #ne #isret #fnin #fnout #sm #so #sn #sgv
 ##wsigs 0
-#si #sk #sv #hi #hz #nstg #dp #cr #wp #wk #wv #ws #tv
+#si #sk #sv #hi #hz #nstg #dp #cr
+
+:ndep | idx -- p ; index of the exit cell -> position from the top ( p < tm is the window )
+	nn 1- swap - ;
 
 :slot | idx -- ; the place in memory of the V cell idx : [rbp+8*(min-ne+idx+1)]
 	"qword[rbp" ,s ne - min + 1+ 3 << ,off "]" ,s ;
 
 | the entry cell is already in its final place in memory
 :inplace? | idx -- f
-	dup nn 1- swap - tm <? ( 2drop 0 ; ) drop
+	dup ndep tm <? ( 2drop 0 ; ) drop
 	dup kv@ swap 1 <>? ( 3drop 0 ; ) drop
 	swap ne swap - 1 - eq? ;
 
@@ -1002,9 +998,9 @@
 	ne swap - 1 - 'hz !
 	hz nn >=? ( drop 0 ; ) drop
 	hz -? ( drop 0 ; ) drop
-	hz nn 1- swap - tm <? ( drop 0 ; ) drop
+	hz ndep tm <? ( drop 0 ; ) drop
 	hz inplace? 1? ( drop 0 ; ) drop
-	hi nn 1- swap - tm <? ( drop 1 ; ) drop
+	hi ndep tm <? ( drop 1 ; ) drop
 	hz hi <? ( drop 1 ; ) drop 0 ;
 
 :stage1 | idx -- ; entry cell that would be overwritten: staged ( r11 or its stage home )
@@ -1021,8 +1017,8 @@
 	5 si si kv! ;
 
 :storeM | idx -- ; a cell of the memory part of the target
-	dup nn 1- swap - tm <? ( 2drop ; ) drop
-	dup inplace? 1? ( drop drop ; ) drop
+	dup ndep tm <? ( 2drop ; ) drop
+	dup inplace? 1? ( 2drop ; ) drop
 	dup 'si ! kv@ 'sv ! 'sk !
 	sk 2 eq? sv imm32? and 1? ( drop
 		ib "mov " ,s si slot "," ,s sv ,cte ie opt.ins ; ) drop
@@ -1033,19 +1029,15 @@
 
 :wcell | p -- k v ; the cell at the position p ( an entry of memory if it is below the V cells )
 	nn >=? ( nn - ne + 1 swap ; )
-	nn 1- swap - kv@ ;
+	ndep kv@ ;
 
 :win.A | p -- ; a value in a register goes to its register of the window
-	'wp ! wp wcell 'wv ! 'wk !
-	wk 0 <>? ( drop ; ) drop
-	wv lreg@ 'ws !
-	ws wp 'tr lget =? ( drop ; ) drop
-	wp 'tr lget ws pm.add ;
+	dup wcell swap 0 <>? ( 3drop ; ) drop lreg@
+	swap 'tr lget over =? ( 2drop ; ) swap pm.add ;
 
 :win.B | p -- ; the rest of the cells ( constant , memory ) load their register of the window
-	'wp ! wp wcell 'wv ! 'wk !
-	wk 0? ( drop ; ) drop
-	wp 'tr lget dup wm+ wk wv ldx ;
+	dup wcell swap 0? ( 3drop ; ) swap
+	rot 'tr lget dup wm+ -rot ldx ;
 
 :keep.A | -- ; the value of EX goes to rcx
 	keepid -? ( drop ; )
@@ -1066,7 +1058,7 @@
 |--- definition of the state of a label from the first exit that arrives
 :cand | p -- r ; the register of the value of the position p
 	nn >=? ( drop -1 ; )
-	nn 1- swap - kv@ swap 0 <>? ( 2drop -1 ; ) drop lreg@ ;
+	ndep kv@ swap 0 <>? ( 2drop -1 ; ) drop lreg@ ;
 
 :usedreg | i --
 	kv@ swap 0 <>? ( 2drop ; ) drop
@@ -1075,9 +1067,9 @@
 :defw1 | p --
 	'dp !
 	dp cand 'cr !
-	cr +? ( 1 cr << taken and 1? ( -1 'cr ! ) drop ) drop
+	cr +? ( bit taken and 1? ( -1 'cr ! ) ) drop
 	cr -? ( fresh 'cr ! ) drop
-	1 cr << taken or 'taken !
+	cr bit taken or 'taken !
 	cr wm+
 	cr dp 'tr lset ;
 
@@ -1093,7 +1085,7 @@
 
 :mat.scale | v -- id ; the scaled cell ( id , shift ) is computed now
 	dup $ffffffff and swap 32 >>
-	"RK||R|shl #1,$0" 'rp ! parse.row
+	"RK||R|shl #1,$0" row!
 	2 swap 0 iset
 	0 swap 1 iset
 	t.rec vpop nip ;
@@ -1138,10 +1130,10 @@
 	'deadf ! ;
 
 ::vs.lpre | idx kind -- ; before the label: the state of the label ( defined here if it is the first )
-	'lk ! 'li !
+	'lkd ! 'li !
 	deadf 1? ( drop nreset
 		li lst@ 0? ( canon.pack li lst! ) drop ; ) drop
-	lk 2 =? ( drop canon.set canon.pack li lst! exit.run ; ) drop
+	lkd 2 =? ( drop canon.set canon.pack li lst! exit.run ; ) drop
 	li lt.set exit.run ;
 
 ::vs.lpost | idx kind -- ; after the label: the entry of the block is the state of the label
@@ -1152,8 +1144,7 @@
 #tli
 
 ::vs.exitto | idx -- ; jump to the label idx ( the closing of a loop )
-	lpass 0? ( drop lt.set exit.run ent.canon ; ) drop
-	deadf 1? ( drop lt.set exit.run ent.canon ; ) drop
+	lpass 0 eq? deadf or 1? ( drop lt.set exit.run ent.canon ; ) drop
 	'tli ! 0 'tdef ! -1 'tlab !
 	exit.run packst tli bkst lset ent.canon ;
 
@@ -1163,7 +1154,7 @@
 ::vs.fast | nin nout -- ; the word that starts is a fast word
 	'fnout ! 'fnin ! 1 'ffast ! 0 'fbad ! $300 'wmask !
 	fnin 'min ! 1 'adapt !
-	0 ( 8 <? 0 over 'rin lset 1+ ) drop
+	'rin 0 8 fill
 	0 ( fnout <? dup 'argr lget wm+ 1+ ) drop ;
 
 ::vs.nofast | --
@@ -1171,8 +1162,7 @@
 
 ::vs.ret | -- ; the ; of the word
 	ffast 0? ( drop vs.norm ; ) drop
-	fnout 'tm !
-	0 ( fnout <? dup 'argr lget over 'tr lset 1+ ) drop
+	fnout 'tm ! 'tr 'argr fnout move
 	1 'tdef ! -1 'tlab ! 1 'isret !
 	exit.run 0 'isret ! ent.canon ;
 
@@ -1194,7 +1184,7 @@
 |---------------------------------------------------------------
 | SHUFFLES  ( no code )
 |---------------------------------------------------------------
-#ak #av #bk #bv #ck #cv #sw #lmn
+#ak #av #bk #bv #sw #lmn
 
 :vxchg | d1 d2 -- ; exchange the cells at the depths d1 d2 ( 0 = top )
 	vix swap vix
@@ -1229,15 +1219,12 @@
 	0 ( ni <? vpop pick2 iset 1+ ) drop ;
 
 :pushback | --
-	ni ( 1? 1- dup ik@ over iv@ vpush ) drop ;
+	ni ( 1? 1- dup ikv@ vpush ) drop ;
 
 :swapin | -- ; the constant to the top
 	1 ik@ 2 <>? ( drop ; ) drop
 	0 ik@ 2 =? ( drop ; ) drop
-	0 'pii ! pii ik@ 'tkk ! pii iv@ 'tvv !
-	1 'pi !
-	pi ik@ pi iv@ pii iset
-	tkk tvv pi iset ;
+	0 1 ixchg ;
 
 
 |---------------------------------------------------------------
@@ -1245,9 +1232,8 @@
 |---------------------------------------------------------------
 :var2val | i --
 	dup kv@ swap 4 <>? ( 3drop ; ) drop
-	'tv !
-	"H||n|mov %0,#0" 'rp ! parse.row
-	4 tv 0 iset
+	"H||n|mov %0,#0" row!
+	4 swap 0 iset
 	t.rec
 	vpop pick2 kv! drop ;
 
@@ -1259,7 +1245,7 @@
 
 
 ::vop | "rows" -- f
-	vars? 'rp ! parse.row
+	vars? row!
 	popin
 	rcomm 1? ( swapin ) drop
 	( rp c@ 1?
@@ -1279,7 +1265,7 @@
 	1 vtop 'av ! 'ak ! ;
 
 :cte2? | -- f
-	ak 2 =? ( drop bk 2 =? ( drop 1 ; ) drop 0 ; ) drop 0 ;
+	ak 2 eq? bk 2 eq? and ;
 
 :comm | -- ; the constant to the right
 	ak 2 <>? ( drop ; ) drop
@@ -1295,23 +1281,20 @@
 :pop2 vpop 2drop vpop 2drop ;
 
 |--- SCALED cells ( kind 8 ): x<<1 x<<2 x<<3 , the value is id | shift<<32 ; they are fused by the + in a lea
-#lsv #lbv #lbk #lxv #lxk
 :learow | sh -- "row"
 	1 =? ( drop "rM||n|lea %0,[#0+#1*2]" ; )
 	2 =? ( drop "rM||n|lea %0,[#0+#1*4]" ; )
 	drop "rM||n|lea %0,[#0+#1*8]" ;
 
-:lea.go | bk bv sv -- f ; base + index*scale
-	'lsv ! 'lbv ! 'lbk !
-	lsv 32 >> learow 'rp ! parse.row
-	lbk lbv 0 iset
-	0 lsv $ffffffff and 1 iset
-	t.rec 1 ;
+:lea.go | k v sv -- f ; base + index*scale
+	dup 32 >> learow row!
+	$ffffffff and 0 swap 1 iset
+	0 iset t.rec 1 ;
 
 :lea.add | -- f
 	ak 8 eq? bk 8 eq? and 1? ( drop vs.matall "~RG||R|add #1,#0" vop ; ) drop
-	bk 8 eq? 1? ( drop vpop nip 'lsv ! vpop 'lbv ! 'lbk ! lbk lbv lsv lea.go ; ) drop
-	vpop 'lbv ! 'lbk ! vpop nip 'lsv ! lbk lbv lsv lea.go ;
+	bk 8 eq? 1? ( drop vpop nip vpop rot lea.go ; ) drop
+	vpop vpop nip lea.go ;
 
 :fold2? | 'op -- f ; NOS and TOS constants: the result is a constant
 	peek2 cte2? 0? ( nip ; ) drop
@@ -1343,10 +1326,8 @@
 	drop 0 ;
 
 :mul.lea | row -- f ; x*3 x*5 x*9 in a lea
-	'rp ! parse.row
-	vpop 2drop vpop 'lxv ! 'lxk !
-	lxk lxv 0 iset
-	t.rec 1 ;
+	row!
+	vpop 2drop vpop 0 iset t.rec 1 ;
 
 :v.mul
 	[ * ; ] fold2? 1? ( ; ) drop
@@ -1371,21 +1352,16 @@
 	ib lmn ,s " l_" ,s jt ,h ie opt.ins
 	ent.fromT 1 ;
 
-#lrow #rlb #rrg
+#rlb #rrg
 
 :vcond2 | "row" "jcc" -- f
-	'lmn ! 'lrow !
-	vpop 'bv ! 'bk !
-	0 vtop 'av ! 'ak !
-	lrow 'rp ! parse.row
-	bk bv 0 iset ak av 1 iset
+	'lmn ! row!
+	vpop 0 iset 0 vtop 1 iset
 	t.rec vjump ;
 
 :vcond1 | "jcc" -- f
-	'lmn !
-	0 vtop 'av ! 'ak !
-	"r||-|test #0,#0" 'rp ! parse.row
-	ak av 0 iset
+	'lmn ! "r||-|test #0,#0" row!
+	0 vtop 0 iset
 	t.rec vjump ;
 
 :v.lt "rG||-|cmp #1,#0" "jge" vcond2 ;
@@ -1425,8 +1401,7 @@
 	'sw ! 'rlb ! 'rrg !
 	0 vtop 'av ! 3 =? ( drop
 		rlb vop drop
-		vpop 'bv ! 'bk !
-		3 av sw lbl+ vpush bk bv vpush 1 ; ) drop
+		vpop 3 av sw lbl+ vpush vpush 1 ; ) drop
 	rrg vop ;
 
 :v.fp8 "R||Rn|mov %1,qword[#0];add #0,8" "M||n|mov %0,qword[#0]" 8 vloadp ;
@@ -1454,16 +1429,13 @@
 :v.ex | -- f
 	0 vtop 'bv ! 3 =? ( drop vpop 2drop vs.norm ib "call " ,s bv ,lbl ie opt.ins 1 ; ) drop
 	"H||C|mov %0,#0" vop drop
-	vpop 'bv ! drop
-	bv 'keepid !
+	vpop nip 'keepid !
 	vs.norm
 	"test rcx,rcx" ins1 "jz @f" ins1 "call rcx" ins1 "@@:" ins1 1 ;
 
 :v.in | -- f
-	vpop 'cv ! 'ck ! vpop 'bv ! 'bk !
-	0 vtop 'av ! 'ak !
-	"rGG||-|mov r11,#2;sub r11,#1;mov r10,#0;sub r10,#1;cmp r11,r10" 'rp ! parse.row
-	ck cv 0 iset bk bv 1 iset ak av 2 iset
+	"rGG||-|mov r11,#2;sub r11,#1;mov r10,#0;sub r10,#1;cmp r11,r10" row!
+	vpop 0 iset vpop 1 iset 0 vtop 2 iset
 	t.rec "ja" 'lmn ! vjump ;
 
 |---------------------------------------------------------------
@@ -1614,7 +1586,7 @@
 | << with a constant 1 2 3 on a value: scaled cell , no code until it is used
 |---------------------------------------------------------------
 :sh13? | n -- f
-	1 =? ( drop 1 ; ) 2 =? ( drop 1 ; ) 3 =? ( drop 1 ; ) drop 0 ;
+	1 3 in? ( drop 1 ; ) drop 0 ;
 
 :v.shlx | -- f
 	peek2
@@ -1629,31 +1601,34 @@
 | data stack above the frame ( the op is a call )
 |---------------------------------------------------------------
 ##sysw 0			| 1 = SYS/LOADLIB/GETPROC as ops also in Windows ( not tested by the author )
-#fvar #fvv #sn
+#fvar #fvv #nsa
 
 :sysn | -- n
 	vtk $ff and 130 - ;
 
+:oss | win other -- x ; by the target
+	osgen 0? ( 2drop ; ) drop nip ;
+
+:fv | x0 x1 -- x ; x1 if the function is a variable
+	fvar 1? ( drop nip ; ) 2drop ;
+
 :osmax | -- n ; arguments of the SYS in registers ( with the function the op has at most 6 inputs )
-	osgen 0? ( drop 4 ; ) drop 5 ;
+	4 5 oss ;
 
 :libops? | -- f
-	osgen 0? ( drop sysw ; ) drop 1 ;
+	sysw 1 oss ;
 
 :sysops? | -- f
-	sysn osmax >? ( drop 0 ; ) drop
-	osgen 0? ( drop sysw ; ) drop 1 ;
+	sysn osmax >? ( drop 0 ; ) drop libops? ;
 
 ::vs.sysok | tok -- f ; this SYS/LOADLIB/GETPROC token is an op of the tape
 	$ff and
 	128 <? ( drop 0 ; )
 	130 <? ( drop libops? ; )
-	130 - osmax >? ( drop 0 ; ) drop
-	osgen 0? ( drop sysw ; ) drop 1 ;
+	130 - osmax >? ( drop 0 ; ) drop libops? ;
 
 :sys.cls | k -- c ; class of the argument k
-	osgen 0? ( drop "CDEF" + c@ ; ) drop
-	"ISDCEF" + c@ ;
+	"CDEF" "ISDCEF" oss + c@ ;
 
 :sysfin | -- f
 	nt 1- op@ 'rec ! f.mask rf@ $fff or f.mask rf! 1 f.call rf!
@@ -1664,29 +1639,24 @@
 	0 vtop 'fvv ! 4 eq? 'fvar !
 	fvar 1? ( 3 fvv vn 1- kv! ) drop
 	crowp 'cst !
-	sysn 'sn !
-	0 ( sn <? dup sys.cls crow,c 1+ ) drop
-	fvar 1? ( $4d crow,c ) drop
-	fvar 0? ( $41 crow,c ) drop
+	sysn 'nsa !
+	0 ( nsa <? dup sys.cls crow,c 1+ ) drop
+	$41 $4d fv crow,c
 	$7c crow,c $7c crow,c $41 crow,c $7c crow,c
 	"mov r12,rsp;and rsp,-16;" crow,s
-	osgen 0? ( "sub rsp,32;" crow,s ) drop
-	"call " crow,s
-	fvar 1? ( "qword[#0]" crow,s ) drop
-	fvar 0? ( "rax" crow,s ) drop
+	"sub rsp,32;call " "call " oss crow,s
+	"rax" "qword[#0]" fv crow,s
 	";mov rsp,r12" crow,s 0 crow,c
 	cst 'crow + vop drop
 	sysfin ;
 
 :v.loadlib | -- f
 	libops? 0? ( drop 0 ; ) drop
-	osgen 0? ( drop "B||A|cinvoke64 LoadLibraryA,rbx" vop drop sysfin ; ) drop
-	"I||A|mov rsi,2;acall dlopen" vop drop sysfin ;
+	"B||A|cinvoke64 LoadLibraryA,rbx" "I||A|mov rsi,2;acall dlopen" oss vop drop sysfin ;
 
 :v.getproc | -- f
 	libops? 0? ( drop 0 ; ) drop
-	osgen 0? ( drop "BS||A|cinvoke64 GetProcAddress,rbx,rsi" vop drop sysfin ; ) drop
-	"IS||A|acall dlsym" vop drop sysfin ;
+	"BS||A|cinvoke64 GetProcAddress,rbx,rsi" "IS||A|acall dlsym" oss vop drop sysfin ;
 
 #vw
 'v.l0 'v.l1 'v.call 'v.l3 'v.l4 'v.l3 'v.l6 		| .lits .lit .word .wadr .var .vadr .str
