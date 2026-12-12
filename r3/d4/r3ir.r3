@@ -142,7 +142,7 @@
 	"qword[rbp+" ,s spb nspill + 1+ + 3 << ,d "]" ,s ;
 
 :,cte | v --
-	dup 32 << 32 >> <>? ( "$" ,s ,h ; ) ,d ;
+	dup 32 << 32 >> <>? ( "0x" ,s ,h ; ) ,d ;
 
 :,lbl | v --		| value = offset<<34 | class<<32 | index
 	dup 32 >>> $3 and 'lpre nth ,s
@@ -1431,7 +1431,7 @@
 	"H||C|mov %0,#0" vop drop
 	vpop nip 'keepid !
 	vs.norm
-	"test rcx,rcx" ins1 "jz @f" ins1 "call rcx" ins1 "@@:" ins1 1 ;
+	"call rcx" ins1 1 ;
 
 :v.in | -- f
 	"rGG||-|mov r11,#2;sub r11,#1;mov r10,#0;sub r10,#1;cmp r11,r10" row!

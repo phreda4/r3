@@ -18,7 +18,7 @@
 |
 | peephole window ( the lines are written when the next one is known ):
 |   call wN , ret                 ->  jmp wN                  tail call
-|   call rcx , @@: , ret          ->  jmp rcx , @@: , ret     tail EX ( 0 goes to the ret )
+|   call rcx , ret                ->  jmp rcx                 tail EX
 |   jcc A , jmp B , A:            ->  jncc B , A:
 |   after jmp / ret until the next label: dead code, not written
 |---------------------------------------------------------------
@@ -107,7 +107,7 @@
 
 |---------------------------------------------------------------
 | PEEPHOLE : pending lines
-|   pk  0 none  1 call wN  2 jcc  3 jcc,jmp  4 call rcx  5 call rcx,@@:
+|   pk  0 none  1 call wN  2 jcc  3 jcc,jmp  4 call rcx  6 shl reg,n
 |   rbp must be canonical ( rbd = 0 ) to join the lines
 |---------------------------------------------------------------
 #pend * 256		| first pending line
@@ -120,7 +120,7 @@
 :pflush | -- ; the pending lines go to the output as they are
 	pk 0? ( drop ; )
 	'pend emit1
-	3 =? ( 'pend2 emit1 ) 5 =? ( 'pend2 emit1 ) drop
+	3 =? ( 'pend2 emit1 ) drop
 	0 'pk ! ;
 
 :emitjmp | -- ; the pending call becomes jmp
@@ -161,7 +161,7 @@
 :i.ret | t --
 	tailfix? 1? ( 2drop flushadd emitjmp 1 'dead ! ; ) drop
 	pk 1 =? ( rbd 0? ( 3drop emitjmp 1 'dead ! ; ) drop ) drop
-	pk 5 =? ( rbd 0? ( 2drop emitjmp 'pend2 emit1 emit1 1 'dead ! ; ) drop ) drop
+	pk 4 =? ( rbd 0? ( 3drop emitjmp 1 'dead ! ; ) drop ) drop
 	pflush flushadd emit1 1 'dead ! ;
 
 :i.call | t --
@@ -180,12 +180,31 @@
 	pk 2 =? ( rbd 0? ( 2drop 'pend2 strcpy 3 'pk ! 1 'dead ! ; ) drop ) drop
 	pflush flushadd emit1 1 'dead ! ;
 
+#shp 0 #shn 0
+
+:shl.pre | t -- ; tmpl = "shl reg," of the line , shp = its comma , shn = its length
+	dup 44 findchar dup 'shp ! over - 1+ dup 'shn !
+	'tmpl -rot cmove
+	0 'tmpl shn + c! ;
+
+:putnum | n adr -- ; n 0..99
+	over 10 <? ( drop swap $30 + over c! 0 swap 1+ c! ; ) drop
+	over 10 / $30 + over c! swap 10 mod $30 + over 1+ c! 0 swap 2 + c! ;
+
+:shl.add? | n -- f ; the pending shift of the same register takes n more
+	pk 6 <>? ( 2drop 0 ; ) drop
+	'pend 'tmpl =pre 0? ( 3drop 0 ; ) 2drop
+	'pend shn + str>nro nip over + nip
+	dup 63 >? ( 2drop 0 ; ) drop
+	'pend shn + putnum 1 ;
+
+:i.shl | t -- ; shl reg,n  shl reg,m  ->  shl reg,n+m
+	dup shl.pre
+	shp 1+ str>nro swap c@ 0? ( drop shl.add? 1? ( 2drop ; ) drop pflush 'pend strcpy 6 'pk ! ; )
+	2drop pflush emit1 ;
+
 :i.jmp | t --
 	pflush flushadd emit1 1 'dead ! ;
-
-:i.lab | t -- ; label of the code ( @@: )
-	pk 4 =? ( drop 'pend2 strcpy 5 'pk ! ; ) drop
-	pflush flushadd emit1 ;
 
 :dispatch | t --
 	"ret" =pre 1? ( drop i.ret ; ) drop
@@ -194,7 +213,7 @@
 	"call rcx" =pre 1? ( drop i.callx ; ) drop
 	"jmp l_" =pre 1? ( drop i.jmpl ; ) drop
 	"jmp " =pre 1? ( drop i.jmp ; ) drop
-	":" =pos 1? ( drop i.lab ; ) drop
+	"shl " =pre 1? ( drop i.shl ; ) drop
 	dup c@ $6a =? ( drop i.jcc ; ) drop
 	pflush emit1 ;
 
@@ -260,24 +279,45 @@
 	dup simple? 0? ( drop rflush ins1 ; ) drop
 	ins1 ;
 
+|---------------------------------------------------------------
+| a label that is only reached by jumps ( after ret / jmp ) and that is followed by jmp
+| is an alias of the target :  label l_8 at l_5
+|---------------------------------------------------------------
+#plb 0
+#plab * 64
+
+:plb.out | -- ; the held label goes out
+	plb 0? ( drop ; ) drop
+	'plab emitl 0 'plb ! 0 'dead ! ;
+
+:plb.alias? | t -- t f ; t = "jmp l_X"
+	dup 4 + 'plab swap =pre nip 1? ( drop 0 ; ) drop
+	'plab count + 1- 0 swap c!
+	"label " ,s 'plab ,s " at " ,s dup 4 + ,s o.nl
+	0 'plb ! 1 'nout +! 1 ;
+
 ::opt.ins | "instr" --
 	1 'nins +!
+	plb 1? ( drop
+		"jmp l_" =pre 1? ( drop plb.alias? 1? ( 2drop ; ) drop ) drop
+		plb.out 0 ) drop
 	dead 1? ( 2drop ; ) drop
 	rsa 0 <>? ( drop rsa.in ; ) drop
 	dup "mov rsp,r12" = 1? ( 2drop 1 'rsa ! 0 'rsk ! ; ) drop
 	ins1 ;
 
 ::opt.label | "label:" --
-	rflush
+	rflush plb.out
+	dead 1? ( drop pk 0? ( drop dup "l_" =pre 1? ( 2drop 'plab strcpy 1 'plb ! ; ) drop ) ) drop
 	0 'dead !
 	pk 3 =? ( drop cclose ; ) drop
 	pflush flushadd emitl ;
 
 ::opt.reset | --
-	0 'rsa ! 0 'rsk ! 0 'rbd ! 0 'nins ! 0 'nout ! 0 'pk ! 0 'dead ! ;
+	0 'rsa ! 0 'rsk ! 0 'rbd ! 0 'nins ! 0 'nout ! 0 'pk ! 0 'dead ! 0 'plb ! ;
 
 ::opt.end | --
-	rflush pflush flushadd ;
+	plb.out rflush pflush flushadd ;
 
 ::opt.flush | -- ; writes the pending lines ( before a comment )
-	rflush pflush flushadd ;
+	plb.out rflush pflush flushadd ;

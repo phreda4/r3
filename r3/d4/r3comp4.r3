@@ -29,17 +29,17 @@
 #fragwin
 "LOADLIB" "cinvoke64 LoadLibraryA,rax"
 "GETPROC" "cinvoke64 GetProcAddress,qword[rbp],rax;sub rbp,8"
-"SYS0" "mov r12,rsp;and rsp,-16;sub RSP,$20;CALL ^;mov rsp,r12"
-"SYS1" "mov r12,rsp;and rsp,-16;sub RSP,$20;mov rcx,[rbp];call ^;sub rbp,8;mov rsp,r12"
-"SYS2" "mov r12,rsp;and rsp,-16;sub RSP,$20;mov rdx,[rbp];mov rcx,[rbp-1*8];call ^;sub rbp,8*2;mov rsp,r12"
-"SYS3" "mov r12,rsp;and rsp,-16;sub RSP,$20;mov r8,[rbp];mov rdx,[rbp-1*8];mov rcx,[rbp-2*8];call ^;sub rbp,8*3;mov rsp,r12"
-"SYS4" "mov r12,rsp;and rsp,-16;sub RSP,$20;mov r9,[rbp];mov r8,[rbp-1*8];mov rdx,[rbp-2*8];mov rcx,[rbp-3*8];call ^;sub rbp,8*4;mov rsp,r12"
-"SYS5" "mov r12,rsp;and rsp,-16;sub RSP,$30;mov rcx,[rbp];mov [rsp+$20],rcx;mov r9,[rbp-1*8];mov r8,[rbp-2*8];mov rdx,[rbp-3*8];mov rcx,[rbp-4*8];call ^;sub rbp,8*5;mov rsp,r12"
-"SYS6" "mov r12,rsp;and rsp,-16;sub RSP,$30;mov rdx,[rbp];mov [rsp+$28],rdx;mov rcx,[rbp-1*8];mov [rsp+$20],rcx;mov r9,[rbp-2*8];mov r8,[rbp-3*8];mov rdx,[rbp-4*8];mov rcx,[rbp-5*8];call ^;sub rbp,8*6;mov rsp,r12"
-"SYS7" "mov r12,rsp;and rsp,-16;sub RSP,$40;mov rcx,[rbp];mov [rsp+$30],rcx;mov rcx,[rbp-1*8];mov [rsp+$28],rcx;mov rcx,[rbp-2*8];mov [rsp+$20],rcx;mov r9,[rbp-3*8];mov r8,[rbp-4*8];mov rdx,[rbp-5*8];mov rcx,[rbp-6*8];call ^;sub rbp,8*7;mov rsp,r12"
-"SYS8" "mov r12,rsp;and rsp,-16;sub RSP,$40;mov rcx,[rbp];mov [rsp+$38],rcx;mov rcx,[rbp-1*8];mov [rsp+$30],rcx;mov rcx,[rbp-2*8];mov [rsp+$28],rcx;mov rcx,[rbp-3*8];mov [rsp+$20],rcx;mov r9,[rbp-4*8];mov r8,[rbp-5*8];mov rdx,[rbp-6*8];mov rcx,[rbp-7*8];call ^;sub rbp,8*8;mov rsp,r12"
-"SYS9" "mov r12,rsp;and rsp,-16;sub RSP,$50;mov rcx,[rbp];mov [rsp+$40],rcx;mov rcx,[rbp-1*8];mov [rsp+$38],rcx;mov rcx,[rbp-2*8];mov [rsp+$30],rcx;mov rcx,[rbp-3*8];mov [rsp+$28],rcx;mov rcx,[rbp-4*8];mov [rsp+$20],rcx;mov r9,[rbp-5*8];mov r8,[rbp-6*8];mov rdx,[rbp-7*8];mov rcx,[rbp-8*8];call ^;sub rbp,8*9;mov rsp,r12"
-"SYS10" "mov r12,rsp;and rsp,-16;sub RSP,$50;mov rcx,[rbp];mov [rsp+$48],rcx;mov rcx,[rbp-1*8];mov [rsp+$40],rcx;mov rcx,[rbp-2*8];mov [rsp+$38],rcx;mov rcx,[rbp-3*8];mov [rsp+$30],rcx;mov rcx,[rbp-4*8];mov [rsp+$28],rcx;mov rcx,[rbp-5*8];mov [rsp+$20],rcx;mov r9,[rbp-6*8];mov r8,[rbp-7*8];mov rdx,[rbp-8*8];mov rcx,[rbp-9*8];call ^;sub rbp,8*10;mov rsp,r12"
+"SYS0" "mov r12,rsp;and rsp,-16;sub RSP,0x20;CALL ^;mov rsp,r12"
+"SYS1" "mov r12,rsp;and rsp,-16;sub RSP,0x20;mov rcx,[rbp];call ^;sub rbp,8;mov rsp,r12"
+"SYS2" "mov r12,rsp;and rsp,-16;sub RSP,0x20;mov rdx,[rbp];mov rcx,[rbp-1*8];call ^;sub rbp,8*2;mov rsp,r12"
+"SYS3" "mov r12,rsp;and rsp,-16;sub RSP,0x20;mov r8,[rbp];mov rdx,[rbp-1*8];mov rcx,[rbp-2*8];call ^;sub rbp,8*3;mov rsp,r12"
+"SYS4" "mov r12,rsp;and rsp,-16;sub RSP,0x20;mov r9,[rbp];mov r8,[rbp-1*8];mov rdx,[rbp-2*8];mov rcx,[rbp-3*8];call ^;sub rbp,8*4;mov rsp,r12"
+"SYS5" "mov r12,rsp;and rsp,-16;sub RSP,0x30;mov rcx,[rbp];mov [rsp+0x20],rcx;mov r9,[rbp-1*8];mov r8,[rbp-2*8];mov rdx,[rbp-3*8];mov rcx,[rbp-4*8];call ^;sub rbp,8*5;mov rsp,r12"
+"SYS6" "mov r12,rsp;and rsp,-16;sub RSP,0x30;mov rdx,[rbp];mov [rsp+0x28],rdx;mov rcx,[rbp-1*8];mov [rsp+0x20],rcx;mov r9,[rbp-2*8];mov r8,[rbp-3*8];mov rdx,[rbp-4*8];mov rcx,[rbp-5*8];call ^;sub rbp,8*6;mov rsp,r12"
+"SYS7" "mov r12,rsp;and rsp,-16;sub RSP,0x40;mov rcx,[rbp];mov [rsp+0x30],rcx;mov rcx,[rbp-1*8];mov [rsp+0x28],rcx;mov rcx,[rbp-2*8];mov [rsp+0x20],rcx;mov r9,[rbp-3*8];mov r8,[rbp-4*8];mov rdx,[rbp-5*8];mov rcx,[rbp-6*8];call ^;sub rbp,8*7;mov rsp,r12"
+"SYS8" "mov r12,rsp;and rsp,-16;sub RSP,0x40;mov rcx,[rbp];mov [rsp+0x38],rcx;mov rcx,[rbp-1*8];mov [rsp+0x30],rcx;mov rcx,[rbp-2*8];mov [rsp+0x28],rcx;mov rcx,[rbp-3*8];mov [rsp+0x20],rcx;mov r9,[rbp-4*8];mov r8,[rbp-5*8];mov rdx,[rbp-6*8];mov rcx,[rbp-7*8];call ^;sub rbp,8*8;mov rsp,r12"
+"SYS9" "mov r12,rsp;and rsp,-16;sub RSP,0x50;mov rcx,[rbp];mov [rsp+0x40],rcx;mov rcx,[rbp-1*8];mov [rsp+0x38],rcx;mov rcx,[rbp-2*8];mov [rsp+0x30],rcx;mov rcx,[rbp-3*8];mov [rsp+0x28],rcx;mov rcx,[rbp-4*8];mov [rsp+0x20],rcx;mov r9,[rbp-5*8];mov r8,[rbp-6*8];mov rdx,[rbp-7*8];mov rcx,[rbp-8*8];call ^;sub rbp,8*9;mov rsp,r12"
+"SYS10" "mov r12,rsp;and rsp,-16;sub RSP,0x50;mov rcx,[rbp];mov [rsp+0x48],rcx;mov rcx,[rbp-1*8];mov [rsp+0x40],rcx;mov rcx,[rbp-2*8];mov [rsp+0x38],rcx;mov rcx,[rbp-3*8];mov [rsp+0x30],rcx;mov rcx,[rbp-4*8];mov [rsp+0x28],rcx;mov rcx,[rbp-5*8];mov [rsp+0x20],rcx;mov r9,[rbp-6*8];mov r8,[rbp-7*8];mov rdx,[rbp-8*8];mov rcx,[rbp-9*8];call ^;sub rbp,8*10;mov rsp,r12"
 ( 0 )
 
 #fraglin
@@ -110,7 +110,7 @@
 	ib ( c@+ 1? ,asmc ) 2drop ie opt.ins ;
 
 :,num | n -- ; decimal if it is an int32, else hex
-	dup 32 << 32 >> <>? ( "$" ,s ,h ; ) ,d ;
+	dup 32 << 32 >> <>? ( "0x" ,s ,h ; ) ,d ;
 
 |---------------------------------------------------------------
 | TOKENS
