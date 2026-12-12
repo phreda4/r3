@@ -6,7 +6,7 @@
 
 ::type 1 -rot libc-write drop ;
 
-#sterm * 64		| termios structure copy (0=no copy)
+#sterm * 64		| termios structure copy
 #flgs
 
 |#define F_DUPFD 0 /* Duplicate file descriptor */
@@ -21,33 +21,29 @@
 |#define OFF_LINE   16  // 1 byte
 |#define OFF_CC     17  // 32 bytes
 |------- Initialization -------
-::.reterm | --
-	sterm 0? ( 0 'sterm libc-tcgetattr ) drop
-	'sterm >a here >b |'stermc >b
-	da@+ $FFFFFACD and db!+	| set32(raw, OFF_IFLAG, get32(raw, OFF_IFLAG) & 0xFFFFFACD);
-    da@+ $FFFFFFFE and db!+	| set32(raw, OFF_OFLAG, get32(raw, OFF_OFLAG) & 0xFFFFFFFE);
-    da@+ $30 or db!+		| set32(raw, OFF_CFLAG, get32(raw, OFF_CFLAG) | 0x30);
-	da@+ $FFFF7FF4 and db!+	| set32(raw, OFF_LFLAG, get32(raw, OFF_LFLAG) & 0xFFFF7FF4);	
-|	ca@ cb!+ | line
-|	a@+ b!+ a@+ b!+ a@+ b!+ a@ b!
+#twork * 64	| work copy of the termios (the memory at here is not used)
+#sok 0			| 1 = sterm has the original termios
 
+::.reterm | -- ; raw mode (the original termios is saved the first time)
+	ab[
+	sok 0? ( 0 'sterm libc-tcgetattr 1 'sok ! ) drop
+	'sterm >a 'twork >b
+	da@+ $FFFFFACD and db!+	| iflag: no BRKINT ISTRIP ICRNL IXON ..
+	da@+ $FFFFFFFE and db!+	| oflag: no OPOST
+	da@+ $30 or db!+		| cflag: CS8
+	da@+ $FFFF7FF4 and db!+	| lflag: no ISIG ICANON ECHO IEXTEN
 	ca@+ cb!+ | line
-	b> a> 43 cmove | c_cc[32] + padding + c_ispeed + c_ospeed	
-    
-    here 17 + >b | cc[32]
-    $7f b> 2 + c!
-    1 b> 5 + c!
-    0 b> 6 + c!
-	0 0 here libc-tcsetattr 
-	;
+	b> a> 43 cmove | c_cc[32] + padding + c_ispeed + c_ospeed
+	$7f 'twork 19 + c!	| cc[2]  VERASE
+	1 'twork 22 + c!	| cc[5]  VTIME = 1 (0.1 s)
+	0 'twork 23 + c!	| cc[6]  VMIN = 0
+	0 0 'twork libc-tcsetattr 
+	]ba ;
 
-#showc ( $1B $5B $3f $32 $35 $68 )
-::.free | --
-	'showc 6 type
-	|0 2 flgs libc-fcntl drop  ??
-	0 0 'sterm libc-tcsetattr 
-	0 'sterm !
-	;
+::os.free | -- ; restore the termios saved by .reterm (nothing if there is none)
+	sok 0? ( drop ; ) drop
+	0 0 'sterm libc-tcsetattr
+	0 'sok ! ;
 
 |------- Console Information -------
 ::os.size | -- rows cols

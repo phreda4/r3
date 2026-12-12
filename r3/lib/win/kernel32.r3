@@ -62,6 +62,8 @@
 
 #s-SetConsoleOutputCP 
 #s-SetConsoleCP 
+#s-GetConsoleOutputCP 
+#s-GetConsoleCP 
 
 #s-SetDllDirectory
 #s-SetCurrentDirectory
@@ -144,6 +146,8 @@
 
 ::SetConsoleOutputCP s-SetConsoleOutputCP sys1 drop ;
 ::SetConsoleCP s-SetConsoleCP sys1 drop ;
+::GetConsoleOutputCP s-GetConsoleOutputCP sys0 ;
+::GetConsoleCP s-GetConsoleCP sys0 ;
 
 |::GetConsoleCursorInfo s-GetConsoleCursorInfo sys2 drop ;
 
@@ -224,6 +228,8 @@
 
 	dup "SetConsoleOutputCP" GETPROC 's-SetConsoleOutputCP !
 	dup "SetConsoleCP" GETPROC 's-SetConsoleCP !
+	dup "GetConsoleOutputCP" GETPROC 's-GetConsoleOutputCP !
+	dup "GetConsoleCP" GETPROC 's-GetConsoleCP !
 
 	dup "GlobalAlloc" getproc 's-GlobalAlloc !
 	dup "GlobalLock" getproc 's-GlobalLock !

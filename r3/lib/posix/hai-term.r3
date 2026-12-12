@@ -44,10 +44,8 @@
   ;
 
 
-#showc ( $1B $5B $3f $32 $35 $68 )
-
-::.free | --
-    'showc 6 type
+::os.free | -- ; restore the termios saved by .reterm (nothing if there is none)
+    sok 0? ( drop ; ) drop
     | Restaurar los 30 bytes originales
     0 1 'sterm libc-tcsetattr
     0 'sok !

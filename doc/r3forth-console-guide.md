@@ -23,8 +23,11 @@
 - While the program runs the terminal is in **raw mode**: no echo, no line buffering,
   and Ctrl+C does not stop the program (it arrives as key `$03`). Always give the user
   a way out (usually ESC).
-- Finish with `.free`. It restores the terminal and shows the cursor. It does **not** flush the
-  output buffer: end with `.flush` (or `.println`, `getch`) or the last text is lost.
+- Finish with `.free`. It writes the pending output, turns the mouse off, leaves the alternate
+  screen, resets colors and attributes, shows the cursor and restores the original terminal
+  modes. It can be called more than once (the second call does nothing) and `.reterm` puts the
+  raw mode back (for example after running another program with `r3run`).
+- If the program is killed or crashes the terminal stays in raw mode; `reset` (or `stty sane`) fixes it.
 - `cols` and `rows` hold the terminal size (see [Resize](#6-events-mouse-and-resize)).
 
 ---
@@ -174,7 +177,7 @@ Word names are not case sensitive (`.Reset` = `.reset`).
 | Reset | `.Reset` |
 
 Colors and attributes **stay active** until changed. Call `.Reset` before leaving a
-colored region, and before `.free`.
+colored region (`.free` resets them at the end).
 
 ```forth
 .Redl "error" .write .Reset
@@ -397,9 +400,9 @@ Tips taken from the examples in `r3/term`:
 | `.write` with `%d` in the text | prints the `%d` literally | use `.print` |
 | `.fprintln` | `word not found` | the names are `.fwrite`, `.fprint`, `.println` |
 | Args in reading order for `.print` | values swapped | push them in reverse order |
-| Forgetting `.flush` before a long wait, `ms` or `.free` | text does not appear, or is lost at exit | flush, or use `.println` / `getch` |
+| Forgetting `.flush` before a long wait or `ms` | text does not appear | flush, or use `.println` / `getch` |
 | `.cls` in every frame | flicker | `.home` and overwrite |
-| Forgetting `.Reset` | the terminal keeps the color after the program ends | `.Reset` before `.free` |
+| Forgetting `.Reset` | the colors stay until the program ends | `.Reset` before leaving a colored region (`.free` also resets) |
 | `inevt` loop without a free exit test | loop runs once | `( running 1? drop ... )` |
 | `.onresize` missing (Linux) | no event `4`, `cols`/`rows` never change | `[ ; ] .onresize` |
 | No ESC handling | cannot exit (Ctrl+C is a key in raw mode) | always test `[esc]` |

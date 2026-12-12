@@ -15,7 +15,6 @@
 | Several keys in one read (key repeat, paste) are returned one by one.
 | A lone ESC is the ESC key; an unfinished sequence (ESC [ 1, half of a UTF-8 char)
 | waits for the rest, and after 100 ms is returned byte by byte.
-
 |LIN| ^r3/lib/posix/lin-term.r3
 |MAC| ^r3/lib/mac/mac-term.r3
 |HAI| ^r3/lib/posix/hai-term.r3
@@ -221,15 +220,16 @@
 #disable_sgr ( $1B $5B $3F $31 $30 $30 $36 $6C )
 #disable_1002 ( $1B $5B $3F $31 $30 $30 $33 $6C ) |>>3
 
-::.enable-mouse
+#mouseon 0	| 1 = mouse reporting requested (.free turns it off)
+
+::.enable-mouse | -- ; ask the terminal for mouse events (once)
+	mouseon 1? ( drop ; ) drop
 	'enable_1002 8 type
 	'enable_sgr 8 type 
-	;
+	1 'mouseon ! ;
 
-::.disable-mouse
+::.disable-mouse | -- ; stop the mouse events (only if they were enabled)
+	mouseon 0? ( drop ; ) drop
 	'disable_sgr 8 type
 	'disable_1002 8 type
-	;
-
-:
-	.getterminfo ;
+	0 'mouseon ! ;

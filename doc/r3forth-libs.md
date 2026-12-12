@@ -805,6 +805,7 @@ Standard background: `.BBlack` `.BRed` `.BGreen` `.BYellow` `.BBlue` `.BMagenta`
 ::getch ( -- key )          flush the output and wait for a key, returns its code (see [ESC], [UP] ...)
 ::waitesc ( -- )            wait until the ESC key is pressed
 ::waitkey ( -- )            wait until any key is pressed
+::.free ( -- )              restore the terminal: flush, mouse off, leave the alternate screen, reset colors, show the cursor, original modes (can be called twice)
 ##pad                       128-byte input scratch buffer
 ::.input ( -- )             read a line of text into pad (echo, UTF-8, up to 120 bytes); Enter accepts, ESC cancels leaving pad empty
 ::.printe ( p p .. "" -- )  like .print but each ^ is sent as ESC (to write control sequences)
@@ -1546,7 +1547,7 @@ Windows terminal event handling — keyboard, mouse, resize.
 
 ::.enable-mouse ( -- )        enable mouse reporting
 ::.disable-mouse ( -- )       disable mouse reporting
-::.free ( -- )                restore the console modes (the console stays open)
+::os.free ( -- )             restore the console modes and code pages saved by .reterm (the console stays open; `.free` of console.r3 calls it)
 ::.reterm ( -- )              set console modes for ANSI/VT + window events
 ```
 
@@ -1699,8 +1700,8 @@ Linux terminal event handling.
 
 ```
 ::type ( str cnt -- )         write to stdout
-::.reterm ( -- )              set terminal raw mode
-::.free ( -- )                restore terminal
+::.reterm ( -- )              set terminal raw mode (saves the original termios the first time; keeps A and B)
+::os.free ( -- )             restore the termios saved by .reterm (nothing if there is none; `.free` of console.r3 calls it)
 ::kbhit ( -- n )              > 0 if there is input to read (0 on error)
 ::os.read ( buf n -- len )    read up to n raw bytes from stdin (what kbhit says is waiting)
 ::os.size ( -- rows cols )    size of the terminal, 0 if it cannot be read

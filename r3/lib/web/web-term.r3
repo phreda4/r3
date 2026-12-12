@@ -63,7 +63,7 @@
 ::getevt inevt ; | ver nota abajo -- SIN loop de espera real, ver Asyncify/tick
 
 |------- Cleanup / Init -------
-::.free ;    | no aplica, no hay consola real que liberar
+::os.free ;  | no aplica, no hay consola real que liberar (console.r3 define .free)
 ::.reterm ;  | no aplica, no hay modos de consola que setear
 
 :

@@ -201,10 +201,12 @@
 	"4 q" .[w ;
 
 |------- Screen Buffer Control -------
+#altscr 0	| 1 = in the alternate screen (.free leaves it)
+
 ::.alsb | -- ; switch to the alternate screen buffer and flush
-	"?1049h" .[w .flush ;
+	"?1049h" .[w 1 'altscr ! .flush ;
 ::.masb | -- ; go back to the main screen buffer and flush
-	"?1049l" .[w .flush ;
+	"?1049l" .[w 0 'altscr ! .flush ;
 
 ::.scrolloff | rows -- ; limit the scrolling region to lines 1..rows
 	"1;%dr" .[p ;
@@ -390,6 +392,13 @@
 	
 ::strcpybuf | 'mem -- ; copy the output buffer (with a final 0) to 'mem and empty it
 	0 .emit outbuf swap strcpy .cl ;
+
+::.free | -- ; restore the terminal: flush the output, mouse off, leave the alternate screen, reset colors, show the cursor, original modes
+	.flush
+	.disable-mouse
+	altscr 1? ( .masb ) drop
+	.Reset .showc .flush
+	os.free ;
 	
 |------------------------------
 ::r3run | "" -- ; run the program "" with the r3 executable of the system and wait for it to end

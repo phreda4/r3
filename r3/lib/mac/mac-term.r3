@@ -21,22 +21,22 @@
 |#define OFF_LINE   16  // 1 byte
 |#define OFF_CC     17  // 32 bytes
 |------- Initialization -------
-::.reterm | --
-	sterm 0? ( 0 'sterm libc-tcgetattr ) drop
-	0 here libc-tcgetattr		| raw = current settings
-	here libc-cfmakeraw		| no echo/canon/ISIG/OPOST/IXON.., CS8
-	0 here 48 + c!			| c_cc[VMIN=16] = 0
-	1 here 49 + c!			| c_cc[VTIME=17] = 1 (0.1 s)
-	0 0 here libc-tcsetattr 
+#twork * 80	| work termios (the memory at here is not used)
+#sok 0			| 1 = sterm has the original termios
+
+::.reterm | -- ; raw mode (the original termios is saved the first time)
+	sok 0? ( 0 'sterm libc-tcgetattr 1 'sok ! ) drop
+	0 'twork libc-tcgetattr		| raw = current settings
+	'twork libc-cfmakeraw		| no echo/canon/ISIG/OPOST/IXON.., CS8
+	0 'twork 48 + c!			| c_cc[VMIN=16] = 0
+	1 'twork 49 + c!			| c_cc[VTIME=17] = 1 (0.1 s)
+	0 0 'twork libc-tcsetattr 
 	;
 
-#showc ( $1B $5B $3f $32 $35 $68 )
-::.free | --
-	'showc 6 type
-	|0 2 flgs libc-fcntl drop  ??
-	0 0 'sterm libc-tcsetattr 
-	0 'sterm !
-	;
+::os.free | -- ; restore the termios saved by .reterm (nothing if there is none)
+	sok 0? ( drop ; ) drop
+	0 0 'sterm libc-tcsetattr
+	0 'sok ! ;
 
 |------- Console Information -------
 ::os.size | -- rows cols

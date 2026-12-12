@@ -168,23 +168,29 @@
 	;
 	
 |------- Cleanup -------
-#smin #smout #sok	| console modes before .reterm, sok = 1 if saved
+#smin #smout #scp #socp #sok	| console modes and code pages before .reterm, sok = 1 if saved
 
-::.free | -- | restore the console modes (the console stays open)
+::os.free | -- | restore the console modes and code pages (the console stays open)
 	sok 1? ( 
 		stdin smin SetConsoleMode drop 
 		stdout smout SetConsoleMode drop 
+		scp SetConsoleCP
+		socp SetConsoleOutputCP
 		0 'sok ! ) drop
 	stdin FlushConsoleInputBuffer ;
 
 |------- Initialization -------
-::.reterm  | Set console modes for ANSI/VT sequences and window events
+::.reterm  | Set console modes for ANSI/VT sequences, UTF-8 and window events
 	sok 0? ( 
 		stdin 'smin GetConsoleMode drop 
 		stdout 'smout GetConsoleMode drop
+		GetConsoleCP 'scp !
+		GetConsoleOutputCP 'socp !
 		1 'sok ! ) drop
 	stdin $298 SetConsoleMode drop | VT input + mouse + window input
 	stdout $7 SetConsoleMode drop 
+	65001 SetConsoleOutputCP  | Output UTF-8
+	65001 SetConsoleCP | Input UTF-8
 	stdin FlushConsoleInputBuffer ;
 	
 : 
@@ -193,9 +199,6 @@
     -11 GetStdHandle 'stdout ! | STD_OUTPUT_HANDLE
     -12 GetStdHandle 'stderr ! | STD_ERROR_HANDLE
 	.reterm
-    | Enable UTF-8 code page (65001)
-    65001 SetConsoleOutputCP  | Output UTF-8
-    65001 SetConsoleCP | Input UTF-8
 	.getterminfo
 	getrc 'prevrc ! 
 	;
