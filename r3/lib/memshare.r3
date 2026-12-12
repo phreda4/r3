@@ -41,7 +41,14 @@
 	
 ::endSharev | 'varshare --
 |WIN|	@+ UnmapViewOfFile swap @ CloseHandle
-|LIN|	dup 8 + @+ swap @ libc-munmap 8 + @ libc-close
-|MAC|	dup 8 + @+ swap @ libc-munmap 8 + @ libc-close
-|HAI|	dup 8 + @+ swap @ libc-munmap 8 + @ libc-close
+|LIN|	dup @ over 16 + @ libc-munmap drop 8 + @ libc-close drop	| munmap(map,size) close(fd)
+|MAC|	dup @ over 16 + @ libc-munmap drop 8 + @ libc-close drop	| munmap(map,size) close(fd)
+|HAI|	dup @ over 16 + @ libc-munmap drop 8 + @ libc-close drop	| munmap(map,size) close(fd)
+	;
+
+::unlinkshare | 'varshare -- ; remove the object (the name is free for the next session)
+|LIN|	24 + shm_unlink
+|MAC|	24 + shm_unlink
+|HAI|	24 + shm_unlink
+|WIN|	drop
 	;

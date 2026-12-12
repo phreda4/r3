@@ -4,19 +4,49 @@
 |^r3/lib/console.r3
 |^r3/lib/trace.r3
  
-#vshare 0 0 4096 "/debug.mem"	| vm state
-#bshare 0 0 64 "/bp.mem"		| breakpoint
-#dshare 0 0 0 "/data.mem" 		| memdata
-#cshare 0 0 0 "/code.mem" 		| codedata
+| the names have room (* 48) to get the session token (see sessnames)
+#vshare 0 0 4096 "/debug.mem" * 48	| vm state
+#bshare 0 0 64 "/bp.mem" * 48		| breakpoint
+#dshare 0 0 0 "/data.mem" * 48 		| memdata
+#cshare 0 0 0 "/code.mem" * 48 		| codedata
 
-::*>end		$fe vshare ! ;
-::*>stop	$0 vshare ! ;
-::*>play	$1 vshare ! ;
-::*>step	$2 vshare ! ;
-::*>stepo	$3 vshare ! ; | 4 is the loop
-::*>stepu	$5 vshare ! ;
+|--- PROTOCOL: every word has one writer (see r3d.cpp)
+| vmINFO  (only here) : cmd(8) | seq(16)<<8 | debugger beat(40)<<24
+| vmSTATE (only vm)   : mode(8) | error(24)<<8 | vm beat(16)<<32 | ack seq(16)<<48
+#cmdseq 0
+#cmdbits 0
 
-::vmSTATE	vshare @ ;
+:putcmd | --
+	msec $ffffffffff and 1 or 24 << cmdbits or vshare 8 + ! ;
+
+::*>beat putcmd ;				| I am alive (the vm leaves if this stops)
+
+:cmd! | cmd --
+	1 'cmdseq +! cmdseq $ffff and 8 << or 'cmdbits ! putcmd ;
+
+::*>end		$fe cmd! ;
+::*>stop	$0 cmd! ;			| also clears the error
+::*>play	$1 cmd! ;
+::*>step	$2 cmd! ;
+::*>stepo	$3 cmd! ; | 4 is the loop
+::*>stepu	$5 cmd! ;
+
+::vmSTATE	vshare @ $ffffffff and ;	| mode | error<<8
+::vmACK		vshare @ 48 >>> ;
+::vmBEAT	vshare @ 32 >> $ffff and ;
+
+::*>ack? | -- f ; the vm read the last command
+	vmACK cmdseq $ffff and =? ( drop 1 ; ) drop 0 ;
+
+::*>wait | n -- ok ; wait for the ack, n*5 ms
+	( 1? 1- *>ack? 1? ( 2drop 1 ; ) drop *>beat 5 ms ) drop 0 ;
+
+#lastvb -1
+#lastvt 0
+::vmalive? | -- f ; 0 if the vm beat did not change for 2 sec
+	vmBEAT lastvb <>? ( 'lastvb ! msec 'lastvt ! 1 ; ) drop
+	msec lastvt - 2000 <? ( drop 1 ; ) drop 0 ;
+
 ::vmINFO	vshare 1 3 << + @ ;
 ::vmIP		vshare 2 3 << + @ ;
 ::vmTOS		vshare 3 3 << + @ ;
@@ -414,29 +444,48 @@
 |HAI| ;
 	
 |------------------------------------
+##dbgfail 0		| 0 ok | 1 compile error (error.log) | 2 r3d did not start (timeout or Esc)
+#sess * 32
+
+| names of the shared objects with the session token: nothing of an old r3d can touch them
+:sessnames
+	msec $ffffff and "%h" sprint 'sess strcpy
+	'sess "/debug.%s.mem" sprint 'vshare 24 + strcpy
+	'sess "/bp.%s.mem" sprint 'bshare 24 + strcpy
+	'sess "/data.%s.mem" sprint 'dshare 24 + strcpy
+	'sess "/code.%s.mem" sprint 'cshare 24 + strcpy ;
+
+:waitinfo | -- ok ; r3d writes r3dicc.mem when ready (about 15 sec)
+	75 ( 1? 1-
+		"mem/r3dicc.mem" filexist 1? ( 2drop 1 ; ) drop
+		"error.log" filexist 1? ( 2drop 0 ; ) drop
+		inkey [esc] =? ( 2drop 0 ; ) drop
+		200 ms ) drop 0 ;
+
 ::run&loadinfo | "" --
+	0 'dbgfail !
 	| ini loockup 
 	buildtokenstr
+	sessnames
 	
 	| delete info files
 	"mem/r3code.mem" delete
 	"mem/r3dicc.mem" delete 
+	"error.log" delete
 	
-	| start debug
-	|'filename 
-|WIN|	"cmd /c r3d ""%s""" sprint
-|LIN|	"./r3lind ""%s""" sprint
-|MAC|	"./r3macd ""%s""" sprint
-|HAI|	"./r3haid ""%s""" sprint
+	| start debug (the token is argv[2])
+	'sess swap		| %s takes the top first: file, then token
+|WIN|	"cmd /c r3d ""%s"" %s" sprint
+|LIN|	"./r3lind ""%s"" %s" sprint
+|MAC|	"./r3macd ""%s"" %s" sprint
+|HAI|	"./r3haid ""%s"" %s" sprint
 	sysnew 
 
 	| wait info files
-	"mem/r3dicc.mem"  
-	( dup filexist 0? drop 
-		inkey [esc] <>? drop
-		200 ms ) 
-	2drop 
-
+	waitinfo 0? ( drop
+		"error.log" filexist 1? ( drop 1 'dbgfail ! ; ) drop
+		2 'dbgfail ! ; ) drop
+	
 	here dup "mem/r3code.mem" load 'here !
 	w@+ 'cntdicc ! w@+ 'localdicc ! 
 	d@+ 'boot !
@@ -469,19 +518,24 @@
 |------------------------------------
 ::debugend
 |----- end all	
-	*>end
+	bshare 0 over d! drop	| no breakpoint stays in the vm (clearbp is defined below)
+	*>end 40 *>wait drop
 
 	'cshare endsharev
 	'dshare endsharev
 	'bshare endsharev
 	'vshare endsharev
+	| the names are free (r3d does not remove them, we may be the last one)
+	'cshare unlinkshare
+	'dshare unlinkshare
+	'bshare unlinkshare
+	'vshare unlinkshare
 	;
 	
 |------------------------------------
-::stoponerror
-	-1 vshare 2 3 << + +! ||-1 vmIP +!
+::stoponerror | -- code
 	vmState 8 >>
-	0 vshare !
+	*>stop 20 *>wait drop	| clears the error in the vm (the vm already moved ip)
 	;
 
 |---- BREAKPOINT
@@ -491,6 +545,7 @@
 	bshare 0 over d! 'bplist> ! ;
 	
 ::addbp | bp --
+	bplist> bshare - 2 >> 14 >? ( 2drop ; ) drop	| bp.mem has 16 ints
 	bplist> d!+ 0 over d! 'bplist> ! ;
 	
 ::bplist | -- bs

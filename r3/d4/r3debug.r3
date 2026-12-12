@@ -13,6 +13,9 @@
 
 #errorst 0
 
+:ackw | -- ; wait for the vm to read the last command (200 ms max)
+	40 *>wait drop ;
+
 |--- for show in code
 #codenow -1
 
@@ -197,6 +200,8 @@
 |MAC|	$d =? ( "Broken pipe" .write )
 	$100 =? ( "Stack underflow" .write )
 	$200 =? ( "Stack overflow" .write )
+	$300 =? ( "Return stack overflow" .write )
+	$400 =? ( "Return stack underflow" .write )
 	drop ;
 
 :runtimerror
@@ -209,20 +214,24 @@
 	.cl fGr "+ " .write fMu "program ended" .write
 	'statusline strcpybuf ;
 
+#ended 0
+
 :checkerror
 	vmState 
 	$fe <? ( drop ; ) 
-	|$fe =? ( drop exit ; ) 
+	$fe =? ( drop			| the program ended (once)
+		ended 1? ( drop ; ) drop
+		1 'ended ! runtimeend ; )
 	drop
 	runtimerror	;
 	
 :stepout
 	vmIP memtokn
 	$ff and
-	$86 =? ( drop *>stepu ; ) | word; ->jmp
-	$23 =? ( drop *>step ; )
+	$86 =? ( drop *>stepu ackw ; ) | word; ->jmp
+	$23 =? ( drop *>step ackw ; )
 	drop
-	*>stepo
+	*>stepo ackw
 	;
 
 |-------- sidebar (registers, stacks, breakpoints, watch)
@@ -248,7 +257,8 @@
 	fmt ex .write fcr ;
 
 :dtackcnt | -- cnt
-	vmNOS mdatastack - 3 >> ;
+	vmNOS mdatastack - 3 >>
+	-? ( drop 0 ; ) 252 >? ( drop 0 ; ) ;
 
 :.datastack
 	dtackcnt 0? ( drop fDi "(empty)" .lw ; ) drop
@@ -262,7 +272,8 @@
 		
 |------------- RETURN STACK
 :rstackcnt | -- cnt
-	mretstack vmRTOS - 3 >> 1- ;
+	mretstack vmRTOS - 3 >> 1-
+	-? ( drop 0 ; ) 252 >? ( drop 0 ; ) ;
 
 | ret>ftoken: valor de la pila R -> ftoken del CALL/EX que lo apilo (0 si no es direccion)
 | vmIP es indice de token (1..n); la direccion de retorno apunta al token siguiente al CALL
@@ -342,6 +353,7 @@
 	bg3 fhome fw .ndel
 	fTx .rev " DEBUG " .write .nrev .sp 'topline .write 
 	cols 35 - .col fMu "IP:" .write fTx 8 vmIP .nh
+	vmState $fe <? ( vmalive? 0? ( fRd " no response" .write ) drop ) drop
 	;
 
 :drawfoot
@@ -379,32 +391,63 @@
 |	.showc
 	.flush ;
 
+|--- the vm runs in another process: never wait for it without a limit
+:busy? | -- f ; the vm is playing or stepping
+	vmState 1 <? ( drop 0 ; ) 5 >? ( drop 0 ; ) drop 1 ;
+
+:idlewait | -- ; until the vm stops (about 0.5 sec)
+	100 ( 1? 1-
+		busy? 0? ( 2drop ; ) drop
+		*>beat 5 ms ) drop ;
+
+:inlib? | -- f ; ip is not in the source we are showing
+	ftokenIP 0? ( ; )
+	48 >> $ff and codenow <>? ( drop 1 ; ) drop 0 ;
+
+:stepland
+	*>stepo ackw idlewait ;
+
+| land in src (limited: the vm can be inside a call that does not return)
+:landinsrc
+	20 ( 1? 1-
+		inlib? 0? ( 2drop ; ) drop
+		inkey [esc] =? ( 2drop ; ) drop
+		stepland ) drop ;
+
+#stopn 0
+
+:stopreq
+	stopn 0? ( *>stop ) drop
+	1 'stopn ! ;
+
+| until stop or error, returns the state
+:runloop | -- state
+	0 'stopn !
+	( vmState 1 =? drop
+		*>beat
+		inkey 1 127 in? ( stopreq ) drop	| any key
+		stopn 1? ( 1 'stopn +! ) drop
+		playshow
+		checkerror
+		stopn 400 >? ( drop 0 ; )	| the vm does not answer the stop: give up
+		drop
+		10 ms
+		) ;
+
 | play only in the source
 :playmode
 	0 'statusline c!
 	ftokenIP 48 >> $ff and 'codenow !
-	*>play
-| wait for play
-	( vmState 0? drop ) drop
-	
-| until stop or error
-	( vmState 1 =? drop
-		inkey
-		1 127 in? ( *>stop ) | any key
-		drop
-		playshow
-		checkerror
-		)
+	*>play 100 *>wait drop	| wait the ack, not a state: it can be 1 for a moment only
+	runloop
 	$ff >? (
 		ftokenIP
 		dup 48 >> $ff and showcode
 		24 >> $ffff and fuente + tuipos!
-		runtimerror )
+		runtimerror
+		drop tuR! ; )
 	drop
-|	*>stop ; land in src
-	( ftokenIP 1? | 0=break
-		48 >> $ff and codenow <>?
-		*>stepo drop ) drop
+	landinsrc
 	tuR! | redraw
 	;
 
@@ -412,9 +455,11 @@
 	fuente> fuente - | pos in src
 	findtoken
 	ftoken>token
+	inbp? 1? ( 2drop playmode ; ) drop	| already a breakpoint: it stays
 	dup addBP
 	playmode
-	delBP
+	| delBP wants the address in the list (it got the token and the debugger died)
+	inbp? 1? ( nip delBP ; ) 2drop
 	;
 	
 |------- keys
@@ -448,15 +493,16 @@
 	$4C =? ( 'helpdlg onTui ) 
 	$4D =? ( panelMemSize 7 xor 'panelMemSize ! )  | M memory panel
 	$4E =? ( stepout )		| N step over (next)`
-	$4F =? ( *>stepu )		| O step out
+	$4F =? ( *>stepu ackw )	| O step out
 	$51 =? ( tuiexit ) 		| Q uit
 	$52 =? ( playmode )		| R un
-	$53 =? ( *>step )		| S
+	$53 =? ( *>step ackw )	| S
 	drop
 	;
 
 |-----------------
 :maindb
+	*>beat
 	teclado
 	cls0
 	drawscreen
@@ -467,11 +513,19 @@
 	checkerror
 	;
 
+:failmsg
+	cls0
+	dbgfail 1 =? ( "compile error:" .println here dup "error.log" load 0 swap c! .println )
+	2 =? ( "r3d did not start (timeout or Esc)" .println )
+	drop
+	"press a key" .println getch drop ;
+
 :main
 	'filename "mem/menu.mem" load drop
 	|"r3/d4/test2.r3" 'filename strcpy
 
 	'filename run&loadinfo
+	dbgfail 1? ( drop failmsg ; ) drop
 	'filename makemapdebug
 	
 	|dataini
