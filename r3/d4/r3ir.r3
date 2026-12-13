@@ -141,7 +141,7 @@
 :,stg | k -- ; scratch cell k of the data stack, above the frame of the spills ( only in the tail of a block )
 	"qword[rbp+" ,s spb nspill + 1+ + 3 << ,d "]" ,s ;
 
-:,cte | v --
+::,num | n -- ; decimal if it is an int32, else hex
 	dup 32 << 32 >> <>? ( "0x" ,s ,h ; ) ,d ;
 
 :,lbl | v --		| value = offset<<34 | class<<32 | index
@@ -158,7 +158,7 @@
 :,opn | k v --
 	swap 0? ( drop ,reg ; )
 	1 =? ( drop ,ent ; )
-	2 =? ( drop ,cte ; )
+	2 =? ( drop ,num ; )
 	4 =? ( drop "qword[" ,s ,lbl "]" ,s ; )
 	5 =? ( drop ,stg ; )
 	7 =? ( drop ,slot ; )
@@ -715,8 +715,11 @@
 	nl +? ( 0 ( f.ni sk2 tf@ <? dup patch.in 1+ ) drop ) drop
 	0 ( f.no sk2 tf@ <? dup sk2 ouid sv2 =? ( sslot sv2 n.st ) drop 1+ ) drop ;
 
+:wmax | -- n ; cells of the window of a label ( the fast words keep all their cells in registers )
+	ffast 1? ( drop 6 ; ) drop maxw ;
+
 :tmax | -- n ; cells of the window of the exit ( the label that is not defined yet has at most maxw )
-	tdef 1? ( drop tm ; ) drop maxw ;
+	tdef 1? ( drop tm ; ) drop wmax ;
 
 :spill.cell | i -- ; a cell that goes out of the block: in the window takes the reload , in the memory part it stays in its slot
 	dup 'ci3 ! kv@ swap 0 <>? ( 2drop ; ) drop
@@ -936,17 +939,17 @@
 	lstate lset ;
 
 :packst | -- v
-	1 24 << tm 20 << or 'pk !
+	1 28 << tm 24 << or 'pk !	| cell i : 4 bits at 4*i ( up to 6 ) , tm at bit 24 , a mark at 28
 	0 ( tm <? dup 'tr lget over 2 << << pk or 'pk ! 1+ ) drop
 	pk ;
 
 :unpackst | v --
 	'uv !
-	uv 20 >> 7 and 'tm !
-	0 ( 4 <? dup 2 << uv swap >> 15 and over 'tr lset 1+ ) drop ;
+	uv 24 >> 7 and 'tm !
+	0 ( 6 <? dup 2 << uv swap >> 15 and over 'tr lset 1+ ) drop ;
 
 :canon.pack | -- v
-	1 24 << 1 20 << or ;
+	1 28 << 1 24 << or ;
 
 :canon.set | -- ; the target is the canonical state ( m=1 , rax )
 	1 'tm ! 0 'tr ! 1 'tdef ! -1 'tlab ! wmask 1 or 'wmask ! ;
@@ -1021,7 +1024,7 @@
 	dup inplace? 1? ( 2drop ; ) drop
 	dup 'si ! kv@ 'sv ! 'sk !
 	sk 2 eq? sv imm32? and 1? ( drop
-		ib "mov " ,s si slot "," ,s sv ,cte ie opt.ins ; ) drop
+		ib "mov " ,s si slot "," ,s sv ,num ie opt.ins ; ) drop
 	sk 0? ( drop
 		ib "mov " ,s si slot "," ,s sk sv ,srcn ie opt.ins ; ) drop
 	ib "mov r10," ,s sk sv ,srcn ie opt.ins
@@ -1074,7 +1077,7 @@
 	cr dp 'tr lset ;
 
 :defstate | --
-	nn maxw >? ( drop maxw ) 0? ( drop 1 ) 'tm !
+	nn wmax >? ( drop wmax ) 0? ( drop 1 ) 'tm !
 	0 'used ! 0 'taken !
 	0 ( nn <? dup usedreg 1+ ) drop
 	0 ( tm <? dup defw1 1+ ) drop

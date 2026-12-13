@@ -1,8 +1,8 @@
 | r3 compiler 4 ir - plain.r3 to assembler text (fasm)
-| r3comp + rax first (r3vstk3), !+ @+ over labels, SYS with r12 (no stack slot for rsp)
+| r3comp + rax first, !+ @+ over labels, SYS with r12 (no stack slot for rsp)
 | PHREDA 2026
 |---------------------------------------------------------------
-| the base words are made by r3vstk (virtual stack + descriptors) and r3opt1 (rbp folding)
+| the base words are made by r3ir (symbolic pass + register allocator) and r3opt1 (peephole)
 | fragments here: only the words of the system (LOADLIB GETPROC SYS0..SYS10)
 | input : mem/plain.r3 (made by r3plain.r3)
 | output: asm/code.asm asm/data.asm asm/set.asm (see asm/r3fasm*.asm)
@@ -109,9 +109,6 @@
 :,asm | "a;b;c" -- ; each instruction goes to the optimizer
 	ib ( c@+ 1? ,asmc ) 2drop ie opt.ins ;
 
-:,num | n -- ; decimal if it is an int32, else hex
-	dup 32 << 32 >> <>? ( "0x" ,s ,h ; ) ,d ;
-
 |---------------------------------------------------------------
 | TOKENS
 |---------------------------------------------------------------
@@ -209,12 +206,12 @@
 :wstart | -- ; entry state of the word
 	gff 1? ( drop gfn gfo vs.fast ; ) drop vs.nofast ;
 
+
 :genword | nro --
 	opt.flush dup nro>dic @ dic>name ,rem
 	dup cntdef 1- =? ( "INICIO:" opt.label ) drop
 	vs.norm ib dup ,wlab ":" ,s ie opt.label
 	vs.reset wstart
-	dup markword
 	dup nro>dic toklen
 	( 1? 1- swap
 		dup 'tcur !
@@ -231,7 +228,7 @@
 :scantaken | --
 	0 ( cnttok <? dup 3 << tok + @ tk1 1+ ) drop ;
 
-:fastw? | w -- f ; a word with its inputs and outputs in registers ( sets gfn gfo gfl )
+:fastw? | w -- f ; a word with its inputs and outputs in registers ( sets gfn gfo )
 	dup 1 wf? 1? ( 2drop 0 ; ) drop
 	dup nro>dic @ $60 and 1? ( 2drop 0 ; ) drop		| recursive or with anonymous words
 	dup cntdef 1- =? ( 2drop 0 ; ) drop
@@ -395,8 +392,8 @@
 	dup $ff and
 	0 =? ( drop 40 >>> src + str>anro nip ditemn ; )
 	1 =? ( drop tks ditemn ; )
+	5 =? ( drop 3 )
 	3 =? ( drop tkv ditemw ; )
-	5 =? ( drop tkv ditemw ; )
 	6 =? ( drop ssrc ditems ; )
 	8 =? ( 2drop 1 'dsz ! ; )
 	9 =? ( 2drop 8 'dsz ! ; )
@@ -484,7 +481,7 @@
 	fileset
 	cnttok cntdef "words:%d tokens:%d" .println
 	nout nins "instructions: %d -> %d" .println
-	irfail irok "blocks: %d in registers, %d trivial" .println
+	irfail irok "blocks: %d in registers, %d failed" .println
 	irwin irlab "label states: %d defined, %d with a window of registers" .println
 	ircall irfw "fast words: %d , calls in registers: %d" .println ;
 
