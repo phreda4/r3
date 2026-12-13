@@ -44,8 +44,8 @@
 
 |-------------------------------------------
 |-------------------------------- includes
-| Target of the generated code: lines |WIN| |LIN| |MAC| |RPI| are active only for the target.
-| osgen 0 WIN, 1 LIN, 2 MAC, 3 RPI. External variable: set it before r3load to compile
+| Target of the generated code: lines |WIN| |LIN| |MAC| |RPI| |HAI| are active only for the target.
+| osgen 0 WIN, 1 LIN, 2 MAC, 3 RPI, 4 HAI (Haiku). External variable: set it before r3load to compile
 | for another system. The default is the system where this compiler runs.
 ##osgen
 |WIN|	0
@@ -65,6 +65,7 @@
 	"LIN|" =pre 1? ( drop osgen 1 =? ( drop 4 + ; ) ) drop | Compila para LINUX
 	"MAC|" =pre 1? ( drop osgen 2 =? ( drop 4 + ; ) ) drop | Compila para MAC
 	"RPI|" =pre 1? ( drop osgen 3 =? ( drop 4 + ; ) ) drop | Compila para RPI
+	"HAI|" =pre 1? ( drop osgen 4 =? ( drop 4 + ; ) ) drop | Compila para HAIKU
 	"META|" =pre 1? ( drop metagen 1 =? ( drop 5 + ; ) ) drop	| Compila las libs (metabuild, metahelp)
 	"MEM" =pre 1? ( drop				| MEM 640
 		4 +

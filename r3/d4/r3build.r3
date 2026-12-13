@@ -11,7 +11,7 @@
 #bfile * 1024		| source file
 #msg * 128			| last message
 
-#osn "WIN" "LIN" "MAC" "RPI"
+#osn "WIN" "LIN" "MAC" "RPI" "HAI"
 
 |---- info of the loaded code
 #ncode #ndata #nrec #nanon #nshort
@@ -220,7 +220,8 @@
 	0 'bo.target "Windows (WIN)" tuRadio
 	1 'bo.target "Linux   (LIN)" tuRadio
 	2 'bo.target "Mac     (MAC)" tuRadio
-	3 'bo.target "RPi     (RPI)" tuRadio ;
+	3 'bo.target "RPi     (RPI)" tuRadio
+	4 'bo.target "Haiku   (HAI)" tuRadio ;
 
 :panelInline
 	.wborde tuWin $1 " Inline " .wtitle
@@ -293,7 +294,7 @@
 	1 flxS foot
 	36 flxO
 	flxpush
-	6 flxN panelTarget
+	7 flxN panelTarget
 	7 flxN panelInline
 	6 flxN panelBudget
 	5 flxN panelActions

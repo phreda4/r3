@@ -15,7 +15,7 @@
 ^r3/d4/r3token.r3
 ^r3/d4/r3plainopt.r3
 
-#osnames "WIN" "LIN" "MAC" "RPI"
+#osnames "WIN" "LIN" "MAC" "RPI" "HAI"
 
 |----------------------------------------
 :dataw | n -- n
@@ -257,7 +257,7 @@
 	"| " ,s 'filename ,s ,cr
 	"| r3 optimizer" ,s ,cr
 	inlinelenmax "| inlinelenmax %d" ,print ,cr
-	'osnames osgen $3 and 2 << + "| target %s" ,print ,cr
+	'osnames osgen $7 and 2 << + "| target %s" ,print ,cr
 	
 	generate
 	optovf 1? ( drop empty "ERROR: optimizer buffer overflow (word too long or too many big literals), plain.r3 not saved" .println ; ) drop
@@ -284,7 +284,7 @@
 :loadopts | -- ; mem/build.mem: osgen inlinelenmax inlinebudget fmtunroll (written by r3build)
 	'optbuf "mem/build.mem" load 'optbuf -
 	16 <? ( drop ; )
-	'optbuf @ $3 and 'osgen !
+	'optbuf @ $7 and 'osgen !
 	'optbuf 8 + @ 0 max 99 min 'inlinelenmax !
 	32 <? ( drop ; ) drop
 	'optbuf 16 + @ 1 max 16 min 'inlinebudget !
@@ -298,10 +298,10 @@
 	"Make plain.r3" .println
 	|--- generation parameters: set by r3build in mem/build.mem
 	|--- (or uncomment to change by hand)
-	|1 'osgen !			| target: 0 WIN, 1 LIN, 2 MAC, 3 RPI (default: this system)
+	|1 'osgen !			| target: 0 WIN, 1 LIN, 2 MAC, 3 RPI, 4 HAI (default: this system)
 	|7 'inlinelenmax !	| max tokens of a word to inline (default 7, 0 = no inline)
 	loadopts
-	'osnames osgen $3 and 2 << + "target: %s" .println
+	'osnames osgen $7 and 2 << + "target: %s" .println
 	inlinelenmax "inline: %d" .println
 	inlinebudget "inline budget: x%d" .println
 	fmtunroll "unroll formats: %d" .println

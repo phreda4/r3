@@ -21,7 +21,7 @@
 ^r3/d4/r3ir.r3
 
 #filename "mem/plain.r3"
-#osnames "WIN" "LIN" "MAC" "RPI"
+#osnames "WIN" "LIN" "MAC" "RPI" "HAI"
 
 |---------------------------------------------------------------
 | FRAGMENTS of the system words (names as in r3base)
@@ -451,7 +451,7 @@
 :targetplain
 	src "| target " findstr 0? ( drop ; )
 	9 + 0
-	( 4 <?
+	( 5 <?
 		over over 2 << 'osnames + =pre
 		1? ( pick2 'osgen ! ) 2drop
 		1+ ) 2drop ;
@@ -468,6 +468,7 @@
 
 :compiling..
 	targetplain
+	osgen 4 =? ( 1 'opt.noalias ! ) drop		| Haiku: nasm , without the alias of labels
 	selos 'osfrag ! buildtab
 	checktab
 	'lbl cnttok zalloc
@@ -488,7 +489,7 @@
 :
 	.reset
 	"r3 compiler 4 ir" .println
-	'osnames osgen $3 and 2 << + "target: %s" .println
+	'osnames osgen $7 and 2 << + "target: %s" .println
 	'filename r3load
 	error 1? ( .println drop ; ) drop
 	compiling..

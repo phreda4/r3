@@ -283,6 +283,7 @@
 | a label that is only reached by jumps ( after ret / jmp ) and that is followed by jmp
 | is an alias of the target :  label l_8 at l_5
 |---------------------------------------------------------------
+##opt.noalias 0		| 1 = the target does not have the alias ( nasm ) : Haiku
 #plb 0
 #plab * 64
 
@@ -308,7 +309,7 @@
 
 ::opt.label | "label:" --
 	rflush plb.out
-	dead 1? ( drop pk 0? ( drop dup "l_" =pre 1? ( 2drop 'plab strcpy 1 'plb ! ; ) drop ) ) drop
+	dead 1? ( drop pk 0? ( drop opt.noalias 0? ( drop dup "l_" =pre 1? ( 2drop 'plab strcpy 1 'plb ! ; ) drop ) ) ) drop
 	0 'dead !
 	pk 3 =? ( drop cclose ; ) drop
 	pflush flushadd emitl ;
