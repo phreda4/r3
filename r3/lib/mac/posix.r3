@@ -116,14 +116,18 @@
 ::libc-dirfd sys-dirfd sys1 ;
 ::libc-fstatat sys-fstatat sys4 ;
 ::libc-clock_gettime sys-clock_gettime sys2 ;
-::libc-fcntl sys-fcntl sys3 ;
+| fcntl and shm_open are variadic, same padding as libc-ioctl
+::libc-fcntl | fd cmd arg -- r
+	dup dup dup dup dup dup sys-fcntl sys9 ;
 ::libc-time sys-time sys1 ;
 ::libc-localtime sys-localtime sys1 ;
 ::libc-tcgetattr sys-tcgetattr sys2 drop ;
 ::libc-tcsetattr sys-tcsetattr sys3 drop ;
 ::libc-system sys-system sys1 ;
 ::libc-select sys-select sys5 ;
-::libc-ioctl sys-ioctl sys3 drop ;
+| ioctl is variadic: Apple arm64 reads argp from the stack (9th argument), x86-64 from the 3rd: argp fills 3rd..9th
+::libc-ioctl | fd req argp --
+	dup dup dup dup dup dup sys-ioctl sys9 drop ;
 ::libc-stat sys-stat sys2 ;
 ::libc-access sys-access sys2 ;
 ::libc-setlocale sys-setlocale sys2 ;
@@ -156,7 +160,8 @@
 ::libc-getservbyport sys-getservbyport sys2 ;
 ::libc-gethostname sys-gethostname sys2 ;
 
-::shm_open sys-shm_open sys3 ;
+::shm_open | name flags mode -- fd
+	dup dup dup dup dup dup sys-shm_open sys9 ;
 ::shm_unlink sys-shm_unlink sys1 drop ;
 ::msync sys-msync sys3 drop ;
 

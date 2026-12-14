@@ -240,7 +240,7 @@
 ::FLASTDT | adr -- 'timedate ; last access date of a directory entry (Linux/Mac: only the current entry)
 |WIN|	12 + filetimeD
 |LIN|	drop 'st 72 + libc-localtime 
-|MAC|	drop 'st 72 + libc-localtime
+|MAC|	drop 'st 32 + libc-localtime
 |HAI|	drop 'st 48 + libc-localtime 
 	;
 

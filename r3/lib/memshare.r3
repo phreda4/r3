@@ -15,13 +15,13 @@
 |WIN|	-1 0 4 0 pick4 16 + @+ swap CreateFileMappingA
 
 |LIN|	dup 24 + $42 $1b6 shm_open			| $42 OCREATE|RW
-|LIN|	dup over 16 + @ libc-ftruncate drop
+|LIN|	dup pick2 16 + @ libc-ftruncate drop
 
 |MAC|	dup 24 + $202 $1b6 shm_open			| $202 OCREATE|RW (macOS flags)
-|MAC|	dup over 16 + @ libc-ftruncate drop | <<<< ??
+|MAC|	dup pick2 16 + @ libc-ftruncate drop | <<<< ??
 
 |HAI|	dup 24 + $42 $1b6 shm_open			| $42 OCREATE|RW
-|HAI|	dup over 16 + @ libc-ftruncate drop
+|HAI|	dup pick2 16 + @ libc-ftruncate drop
 	;
 
 |$F001F |FILE_MAP_ALL_ACCESS	

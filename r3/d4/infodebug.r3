@@ -6,7 +6,7 @@
  
 | the names have room (* 48) to get the session token (see sessnames)
 #vshare 0 0 4096 "/debug.mem" * 48	| vm state
-#bshare 0 0 64 "/bp.mem" * 48		| breakpoint
+#bshare 0 0 1024 "/bp.mem" * 48		| breakpoint (256 ints)
 #dshare 0 0 0 "/data.mem" * 48 		| memdata
 #cshare 0 0 0 "/code.mem" * 48 		| codedata
 
@@ -30,6 +30,7 @@
 ::*>step	$2 cmd! ;
 ::*>stepo	$3 cmd! ; | 4 is the loop
 ::*>stepu	$5 cmd! ;
+::*>restart	$6 cmd! ;		| data memory and vm as at the start
 
 ::vmSTATE	vshare @ $ffffffff and ;	| mode | error<<8
 ::vmACK		vshare @ 48 >>> ;
@@ -206,8 +207,8 @@
 	
 ##cntdicc ##localdicc
 #boot
-#memc #memd
-#memdsize #memcsize
+#memc ##memd
+##memdsize #memcsize
 #memcode #memdata
 ##mdatastack ##mretstack
 ##cntinc ##strinc | includes in order
@@ -228,6 +229,18 @@
 |---- view dicc
 ::dicc>name | nd -- str
 	40 >> $ffff and realdicc cntdicc 3 << + + ; | name word
+
+|---- token -> definition that contains it
+| ftoken=(inc<<48)|(cnt<<40)|(pos<<24)|(xc<<12)|yc
+:ftkey | ftoken -- key ; (inc<<16)|pos
+	dup 48 >> $ff and 16 << swap 24 >> $ffff and or ;
+
+#tkw
+::tok>dicc | ftoken -- n ; dicc index of the definition that has the token (-1 if none)
+	ftkey 'tkw !
+	-1 0 ( codedicc> codedicc - 3 >> <?
+		dup 3 << codedicc + @ ftkey tkw >? ( 2drop ; ) drop
+		nip dup 1+ ) drop ;
 
 
 #xc #yc #state 0 #tokenc
@@ -545,7 +558,7 @@
 	bshare 0 over d! 'bplist> ! ;
 	
 ::addbp | bp --
-	bplist> bshare - 2 >> 14 >? ( 2drop ; ) drop	| bp.mem has 16 ints
+	bplist> bshare - 2 >> 250 >? ( 2drop ; ) drop	| bp.mem has 256 ints
 	bplist> d!+ 0 over d! 'bplist> ! ;
 	
 ::bplist | -- bs

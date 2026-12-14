@@ -56,7 +56,6 @@
 :
 	.reterm
 | Set locale to UTF-8
-	"en_US.UTF-8" "LC_ALL" libc-setlocale drop
-	"en_US.UTF-8" "LC_CTYPE" libc-setlocale drop
+	0 "en_US.UTF-8" libc-setlocale drop	| 0 = LC_ALL
 	;
 	

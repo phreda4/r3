@@ -20,12 +20,18 @@
 #codenow -1
 
 :helpdlg
-	"r3DBG Help" 50 12 tuDlg
+	"r3DBG Help" 50 19 tuDlg
 	fcr
 	"R run   runto C ursor" .cw
 	"S step  N over  O out" .cw
 	"B break point / Watch" .cw
 	"M viewmem" .cw
+	fcr
+	"V vars  [ ] select  E edit" .cw
+	"W watch  G goto mem  A all" .cw
+	"T walk the return stack" .cw
+	"D enable/disable bp  . next bp" .cw
+	"X restart the program" .cw
 	fcr
 	"ctrl+K Help   ctrl+Q Quit   " .cw
 	fcr
@@ -49,15 +55,113 @@
 	fTx 'filename .write
 	'topline strcpybuf ;
 
+|------------- BREAKPOINTS: master list (kept in mem/dbg.bp), the vm gets the enabled ones
+| entry = token | (enabled<<24)
+#bpm * 1024
+#nbpm 0
+#bph 0			| hash of the main file name
+
+:bpm@ | i -- e
+	2 << 'bpm + d@ ;
+:bpm! | e i --
+	2 << 'bpm + d! ;
+
+:bpfind | tok -- tok i|-1
+	0 ( nbpm <?
+		dup bpm@ $ffffff and pick2 =? ( drop ; ) drop
+		1+ ) drop -1 ;
+
+:bpput | e --
+	nbpm 250 <? ( bpm! 1 'nbpm +! ; ) 2drop ;
+
+:bpadd | tok --
+	$1000000 or bpput ;
+
+:bpdel | i --
+	1+ ( nbpm <?
+		dup bpm@ over 1- bpm! 1+ ) drop
+	-1 'nbpm +! ;
+
+:syncbp | -- ; the vm list: enabled breakpoints
+	clearbp
+	0 ( nbpm <?
+		dup bpm@ $1000000 and? ( dup $ffffff and addbp ) drop
+		1+ ) drop ;
+
+|--- file: records of 5 qwords = main hash | include hash | line | col | enabled
+:hashstr | str -- h
+	5381 swap ( c@+ $ff and 1? rot dup 5 << + + swap ) 2drop ;
+
+:incname | inc -- str
+	cntinc <? ( strinc swap n>>0 ; ) drop 'filename ;
+
+#rft #rwp #obuf #bpend #lp
+
+:bprec | e -- ; append the record of the entry e at rwp
+	dup $ffffff and token>ftoken @ 'rft !
+	rwp
+	bph swap !+
+	rft 48 >> $ff and incname hashstr swap !+
+	rft $fff and swap !+
+	rft 12 >> $fff and swap !+
+	swap 24 >> 1 and swap !+
+	'rwp ! ;
+
+:savebps
+	here dup "mem/dbg.bp" load 'bpend !
+	here 65536 + dup 'rwp ! 'obuf !
+	here ( bpend <?				| the records of other programs stay
+		dup @ bph <>? ( drop dup rwp swap 5 move 40 'rwp +! 0 ) drop
+		40 + ) drop
+	0 ( nbpm <?
+		dup bpm@ bprec
+		1+ ) drop
+	obuf rwp obuf - "mem/dbg.bp" save ;
+
+:matchrec | ft -- f ; the token of the record at lp?
+	dup $fff and lp 16 + @ <>? ( 2drop 0 ; ) drop
+	dup 12 >> $fff and lp 24 + @ <>? ( 2drop 0 ; ) drop
+	48 >> $ff and incname hashstr lp 8 + @ =? ( drop 1 ; ) drop 0 ;
+
+:findrec | p -- tok|0
+	'lp !
+	0 ( codesrc> codesrc - 3 >> <?
+		dup 3 << codesrc + @ matchrec 1? ( drop 1+ ; ) drop
+		1+ ) drop 0 ;
+
+:loadbps
+	0 'nbpm !
+	'filename hashstr 'bph !
+	here dup "mem/dbg.bp" load 'bpend !
+	here ( bpend <?
+		dup @ bph =? ( drop dup findrec 1? ( over 32 + @ 24 << or bpput 0 ) )
+		drop
+		40 + ) drop
+	syncbp ;
+
+:bptoggle | tok --
+	bpfind 0 <? ( drop bpadd syncbp savebps ; )
+	nip bpdel syncbp savebps ;
+
+:bpflip | tok --
+	bpfind -? ( 2drop ; )
+	nip dup bpm@ $1000000 xor swap bpm! syncbp savebps ;
+
+
 | ftoken=(inc<<48)|(cnt<<40)|(pos<<24)|(xc<<12)|yc
+:showbp1 | e --
+	$1000000 and 1? ( drop 1 .bc 7 .fc ; ) drop
+	8 .bc 7 .fc ;
+
 :showbreakpoint
-	1 .bc 7 .fc
-	bplist ( d@+ 1? token>ftoken @
+	0 ( nbpm <?
+		dup bpm@ dup showbp1 $ffffff and token>ftoken @
 		dup 48 >>> codenow =? ( over tokenCursor ) 2drop
-		) 2drop ;
+		1+ ) drop ;
 
 |-------------------------------------
 #lastIP -1
+#curframe -1		| return stack entry shown in the source (-1 = the IP)
 
 :ftokenIP
 	vmIP 0? ( ; ) | check limits CODE
@@ -67,6 +171,7 @@
 	vmIP 0? ( drop ; ) | check limits CODE
 	lastIP =? ( drop ; )
 	dup 'lastIP !
+	-1 'curframe !
 	1- 3 << codesrc + @
 	dup 48 >> $ff and showcode
 	dup 24 >> $ffff and fuente + tuipos!
@@ -153,12 +258,18 @@
 	( dup @ 24 >> $ffff and
 		pick2 >? drop 8 - ) drop ;
 
-:breakpoint
+:cursortoken | -- token|0 ; 0 if the cursor is not on a token of this source
 	fuente> fuente - | pos in src
 	findtoken
-	ftoken>token
-	inbp? 0? ( drop addBP ; )
-	nip delBP ;
+	codesrc <? ( drop 0 ; )
+	dup @ 48 >> $ff and codenow <>? ( 2drop 0 ; ) drop
+	ftoken>token ;
+
+:breakpoint		| B: add / remove
+	cursortoken 0? ( drop ; ) bptoggle ;
+
+:breakpointflip	| D: enable / disable
+	cursortoken 0? ( drop ; ) bpflip ;
 
 |---------
 :slnormal
@@ -252,6 +363,102 @@
 	'.f =? ( drop "fix" ; )
 	drop "bin" ;
 
+|------------- VARIABLES (data words of the program)
+#panelVarSize 0
+#varsel 0
+#vartop 0
+#varall 0		| 0 = variables of the main file, 1 = all
+#nvars 0
+#vars * 16384		| dicc index of each shown variable (d)
+#pinned * 16384	| 1 = in the watch, one byte per dicc entry
+#wn 0
+
+:dmem | n -- off ; data offset of the dicc entry n
+	ndicc@ 8 >> $ffffffff and ;
+
+:dnext | n -- off ; where the data of the entry n ends
+	1+ ( cntdicc <?
+		dup ndicc@ dup $10 and 1? ( drop nip 8 >> $ffffffff and ; ) 2drop
+		1+ ) drop memd ;
+
+:dsize | n -- size
+	dup dnext swap dmem -
+	1 <? ( drop 8 ) ;
+
+:varidx | k -- n
+	2 << 'vars + d@ ;
+
+:addvar | n --
+	nvars 4096 >=? ( 2drop ; )
+	2 << 'vars + d! 1 'nvars +! ;
+
+:varstart | -- n
+	varall 1? ( drop 0 ; ) drop localdicc ;
+
+:buildvars
+	0 'nvars !
+	varstart ( cntdicc <?
+		dup ndicc@ $10 and 1? ( drop dup addvar 0 ) drop
+		1+ ) drop ;
+
+#pa #pm
+:prcnt | addr max -- cnt ; printable chars
+	'pm ! 'pa !
+	0 ( pm <?
+		pa over + c@ $ff and 32 <? ( drop ; ) 126 >? ( drop ; ) drop
+		1+ ) ;
+
+:isstr? | addr size -- f
+	4 <? ( 2drop 0 ; )
+	16 min prcnt 3 <? ( drop 0 ; ) drop 1 ;
+
+:.strprev | addr size --
+	16 min 2dup prcnt nip
+	$22 .emit .type $22 .emit ;
+
+:rdval | addr size -- val
+	8 >=? ( drop @ ; )
+	4 >=? ( drop d@ $ffffffff and ; )
+	2 >=? ( drop w@ $ffff and ; )
+	drop c@ $ff and ;
+
+:.varval | addr size --
+	2dup isstr? 1? ( drop .strprev ; ) drop
+	2dup rdval fmt ex .write
+	8 >? ( fDi " +" .write dup .d .write )
+	2drop ;
+
+:varok? | n -- f ; the data is inside the shared memory
+	dmem memdsize 16 - <? ( drop 1 ; ) drop 0 ;
+
+:varline | k --
+	dup varsel =? ( .rev ) drop
+	varidx
+	dup ndicc@ dicc>name count 14 min .type
+	.nrev
+	fx 16 + .col fBl
+	dup varok? 0? ( 2drop fDi "?" .write ; ) drop
+	dup dsize swap dmem dataini + swap .varval ;
+
+:varmodestr | -- str
+	varall 1? ( drop "all" ; ) drop "main" ;
+
+:panelVars
+	bg1 .wfill
+	fhome fw .ndel
+	fPr " Variables " .write fTx
+	nvars varsel 1+ "%d/%d " sprint .write
+	fDi varmodestr "[%s]" sprint .write fcr
+	nvars 0? ( drop fDi " (no variables)" .write ; ) drop
+	vartop fh 1- clamp0 ( 1? 1- swap
+		nvars <? ( dup varline )
+		fcr 1+ swap ) 2drop ;
+
+:varPanel
+	panelVarSize 0? ( drop ; ) flxS
+	panelVars ;
+
+
 |------------- DATA STACK
 :stk. | val --
 	fmt ex .write fcr ;
@@ -289,18 +496,28 @@
 :.rtok | ftoken -- ; escribe el texto del token (como tokenCursor)
 	dup 24 >> $ffff and
 	over 48 >> $ff and inc2src +
-	swap 40 >> $ff and fw min .type ;
+	swap 40 >> $ff and 14 min .type ;
 
+:.rframe | ftoken -- ; caller:line callee
+	dup tok>dicc -? ( drop .rtok ; )
+	ndicc@ dicc>name count 12 min .type
+	dup $fff and 1+ ":%d " sprint .write
+	.rtok ;
+
+#rk
 :rstk. | val --
-	dup ret>ftoken 1? ( nip fTx .rtok fcr fMu ; ) 
+	dup ret>ftoken 1? ( nip
+		rk curframe =? ( .rev ) drop
+		fTx .rframe .nrev fcr fMu ; )
 	drop stk. ;
 
 :.retstack
 	rstackcnt 0? ( drop fDi "(empty)" .lw ; ) drop
-	fMu
+	fMu 0 'rk !
 	vmRTOS ( mretstack 8 - vmRTOS 64 + min <?
 		dup rstackoff + 8 - @
 		rstk.
+		1 'rk +!
 		8 + ) drop ;
 
 :sec | "" -- ; titulo de seccion (sigue en la linea)
@@ -319,16 +536,35 @@
 	.retstack	
 	fcr ;
 
+:bpmark | e -- str
+	$1000000 and 1? ( drop "* " ; ) drop "- " ;
+
+:.bprow | i -- ; * word:line token
+	bpm@ dup bpmark fPr .write fTx
+	$ffffff and token>ftoken @ .rframe fcr ;
+
 :bpsec
 	" Breakpoints" sec fcr
-	fMu bplist ( d@+ 1?
-		"$%h" sprint .lw
-		) 2drop
+	nbpm 0? ( drop fDi "(none)" .lw ; ) drop
+	0 ( nbpm <?
+		dup .bprow
+		1+ ) drop
 	fcr ;
+
+:.watchline | n --
+	1 'wn +!
+	fMu dup ndicc@ dicc>name count 10 min .type
+	fx 11 + .col fTx
+	dup varok? 0? ( 2drop fDi "?" .write fcr ; ) drop
+	dup dsize swap dmem dataini + swap .varval fcr ;
 
 :watchsec
 	" Watch" sec fcr
-	fDi "(none)" .lw ;
+	0 'wn !
+	0 ( cntdicc 16384 min <?
+		dup 'pinned + c@ 1? ( drop dup .watchline 0 ) drop
+		1+ ) drop
+	wn 0? ( drop fDi "(none)" .lw ; ) drop ;
 
 :drawside
 	bg0
@@ -374,6 +610,7 @@
 	drawfoot
 
 	memoryPanel
+	varPanel
 	drawside
 	
 	flxRest
@@ -452,9 +689,7 @@
 	;
 
 :runtocursor
-	fuente> fuente - | pos in src
-	findtoken
-	ftoken>token
+	cursortoken 0? ( drop ; )
 	inbp? 1? ( 2drop playmode ; ) drop	| already a breakpoint: it stays
 	dup addBP
 	playmode
@@ -462,6 +697,98 @@
 	inbp? 1? ( nip delBP ; ) 2drop
 	;
 	
+|------- variables: keys
+:varmove | d --
+	nvars 0? ( 2drop ; ) drop
+	varsel + 0 max nvars 1- min
+	dup 'varsel !
+	vartop <? ( dup 'vartop ! )
+	vartop 6 + >? ( dup 6 - 'vartop ! )
+	drop ;
+
+:varmemgo
+	nvars 0? ( drop ; ) drop
+	varsel varidx dmem dataini + 'lmem !
+	panelMemSize 0? ( drop 7 'panelMemSize ! ; ) drop ;
+
+:varalltoggle
+	varall 1 xor 'varall !
+	buildvars 0 'varsel ! 0 'vartop ! ;
+
+:varwatch
+	nvars 0? ( drop ; ) drop
+	varsel varidx 16384 <? ( dup 'pinned + dup c@ 1 xor swap c! ) drop ;
+
+#editn 0
+#editbuf * 64
+
+:varstore | val n --
+	dup dsize swap dmem dataini + swap
+	8 >=? ( drop ! ; )
+	4 >=? ( drop d! ; )
+	2 >=? ( drop w! ; )
+	drop c! ;
+
+:applyedit
+	'editbuf c@ 0? ( drop ; ) drop
+	'editbuf str>nro nip editn varstore ;
+
+:editdlg
+	"Set value" 44 5 tuDlg
+		1 flxN fhome
+		editn ndicc@ dicc>name fDi .lw
+		flxRest
+		'editbuf 60 tuInputLine
+	tuDlgEnd
+	tuX? 1? ( drop applyedit tuiexit ; ) drop
+	uikey [esc] =? ( tuiexit ) drop ;
+
+:varedit
+	nvars 0? ( drop ; ) drop
+	busy? 1? ( drop ; ) drop		| only with the vm stopped
+	varsel varidx dup varok? 0? ( 2drop ; ) drop
+	dup dsize over dmem dataini + swap isstr? 1? ( 2drop ; ) drop	| a string is not a number
+	dup 'editn !
+	dup dsize swap dmem dataini + swap rdval .d 'editbuf strcpy
+	'editdlg onTui
+	tuR! ;
+
+|------- return stack: walk the frames
+:gotoftoken | ftoken --
+	dup 48 >> $ff and showcode
+	dup 24 >> $ffff and fuente + tuipos!
+	tokenCursor ;
+
+:retval | k -- v
+	3 << vmRTOS + rstackoff + 8 - @ ;
+
+:framenext
+	curframe 1+
+	( rstackcnt <?
+		dup retval ret>ftoken 1? ( swap 'curframe ! gotoftoken ; ) drop
+		1+ ) drop
+	-1 'curframe ! -1 'lastIP ! ;
+
+|------- breakpoints: go to the next one
+#bgb #bga
+:bpgo
+	nbpm 0? ( drop ; ) drop
+	$7fffffff dup 'bga ! 'bgb !
+	cursortoken
+	0 ( nbpm <?
+		dup bpm@ $ffffff and
+		dup bga min 'bga !
+		pick2 >? ( dup bgb min 'bgb ! )
+		drop 1+ ) drop drop
+	bgb $7fffffff =? ( drop bga )
+	token>ftoken @ gotoftoken ;
+
+|------- restart: data memory and vm as at the start (the world outside the vm is not reset)
+:restartvm
+	*>restart 100 *>wait drop
+	-1 'lastIP ! -1 'curframe ! 0 'ended !
+	slnormal tuR! ;
+
 |------- keys
 :keyext
 	[SHIFT+DN] =? ( memdn )
@@ -485,6 +812,7 @@
 	tueKeyMove
 	$7f >? ( keyext ; )
 	32 <? ( keyctrl ; )
+	$2E =? ( bpgo )			| . next breakpoint (before toUpp: it only works for letters)
 	
 	toUpp
 	$42 =? ( breakpoint )	| B breakpoint
@@ -494,6 +822,16 @@
 	$4D =? ( panelMemSize 7 xor 'panelMemSize ! )  | M memory panel
 	$4E =? ( stepout )		| N step over (next)`
 	$4F =? ( *>stepu ackw )	| O step out
+	$56 =? ( panelVarSize 8 xor 'panelVarSize ! )	| V variables panel
+	$5B =? ( -1 varmove )		| [ previous variable
+	$5D =? ( 1 varmove )		| ] next variable
+	$47 =? ( varmemgo )		| G variable in the memory panel
+	$45 =? ( varedit )		| E edit the variable
+	$57 =? ( varwatch )		| W watch
+	$41 =? ( varalltoggle )	| A all variables / main file
+	$54 =? ( framenext )		| T walk the return stack
+	$44 =? ( breakpointflip )	| D enable / disable the breakpoint
+	$58 =? ( restartvm )		| X restart
 	$51 =? ( tuiexit ) 		| Q uit
 	$52 =? ( playmode )		| R un
 	$53 =? ( *>step ackw )	| S
@@ -527,12 +865,13 @@
 	'filename run&loadinfo
 	dbgfail 1? ( drop failmsg ; ) drop
 	'filename makemapdebug
+	buildvars
 	
 	|dataini
 	localdicc ndicc@ 8 >> $ffffff and dataini + | primer dato?
 	'lmem !	| panelmem
 	
-	clearbp			| breakpoints
+	loadbps			| breakpoints (mem/dbg.bp)
 	cntinc showcode
 	slnormal
 	.blockc .flush

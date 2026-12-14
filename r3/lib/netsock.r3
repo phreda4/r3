@@ -54,16 +54,16 @@
 | ============================================
 ::socket-create |( family type protocol -- sock )
 |WIN| ws2-socket
-|LIN| libc-socket 
-|MAC| libc-socket 
+|LIN| libc-socket 32 << 32 >>
+|MAC| libc-socket 32 << 32 >>
 	;
 
 | ============================================
 | Abstracción: establecer no-bloqueante
 | ============================================
 ::socket-set-nonblock |( sock -- result )
-|LIN| F_SETFL O_NONBLOCK libc-fcntl
-|MAC| F_SETFL O_NONBLOCK libc-fcntl
+|LIN| F_SETFL O_NONBLOCK libc-fcntl 32 << 32 >>
+|MAC| F_SETFL O_NONBLOCK libc-fcntl 32 << 32 >>
 |WIN| 1 here ! $8004667E here ws2-ioctlsocket
 	;
 
@@ -74,8 +74,8 @@
 	1 here ! | Preparar valor (1) 	| setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &value, sizeof(int))
 	SOL_SOCKET SO_REUSEADDR here 4 
 |WIN| ws2-setsockopt
-|LIN| libc-setsockopt
-|MAC| libc-setsockopt
+|LIN| libc-setsockopt 32 << 32 >>
+|MAC| libc-setsockopt 32 << 32 >>
 	;
 
 | ============================================
@@ -83,26 +83,26 @@
 | ============================================
 ::socket-bind |( sock addr port -- result )
 |WIN| ws2-bind
-|LIN| libc-bind 
-|MAC| libc-bind 
+|LIN| libc-bind 32 << 32 >>
+|MAC| libc-bind 32 << 32 >>
 	;
 
 ::socket-listen |( sock backlog -- result )
 |WIN| ws2-listen
-|LIN| libc-listen 
-|MAC| libc-listen 
+|LIN| libc-listen 32 << 32 >>
+|MAC| libc-listen 32 << 32 >>
 	;
 	
 ::socket-accept |( sock addr addrlen -- newsock )
 |WIN| ws2-accept
-|LIN| libc-accept 
-|MAC| libc-accept
+|LIN| libc-accept 32 << 32 >>
+|MAC| libc-accept 32 << 32 >>
 	;
 
 ::socket-connect |( sock addr addrlen -- result )
 |WIN| ws2-connect
-|LIN| libc-connect 
-|MAC| libc-connect 
+|LIN| libc-connect 32 << 32 >>
+|MAC| libc-connect 32 << 32 >>
 	;
 
 ::socket-send |( sock data len flags -- bytes_sent )
@@ -121,8 +121,8 @@
 | Abstracción: cerrar socket
 | ============================================
 ::socket-close |( sock -- result )
-|LIN| libc-close
-|MAC| libc-close
+|LIN| libc-close 32 << 32 >>
+|MAC| libc-close 32 << 32 >>
 |WIN| ws2-closesocket
 	;
 
@@ -137,6 +137,7 @@
 
 ::net-htons |( port -- network_port )
 |LIN| libc-htons
+|MAC| libc-htons
 |WIN| ws2-htons
 	;
 
