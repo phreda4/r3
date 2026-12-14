@@ -108,26 +108,18 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 	( c@+ 1? achar ) 2drop ;
 
 |---- Draw lines
-#vl ( $e2 $94 $82 $1b $5b $42 $8 0 )
-#vd	( $e2 $95 $91 $1b $5b $42 $8 0 )  ||v<
+:vbar | x h "c" -- ; write "c" h times going down in column x, the column is set on every row
+	swap ( 1? 1- over .write "B" .[w pick2 .col ) 3drop ;
 
-::.vline | h -- ; vertical line of h rows with a light box character (the cursor goes down)
-	'vl .rep ;
+::.vline | x h -- ; vertical line of h rows in column x from the cursor row (the cursor goes down)
+	"│" vbar ;
 ::.hline | w -- ; horizontal line of w columns with a light box character
 	"─" .rep ;
 	
-::.vlined | h -- ; vertical double line of h rows
-	'vd .rep ;
+::.vlined | x h -- ; vertical double line of h rows in column x from the cursor row
+	"║" vbar ;
 ::.hlined | w -- ; horizontal double line of w columns
 	"═" .rep ;
-
-#vl2 ( $e2 $94 $82 $1b $5b $42 0 )
-#vd2 ( $e2 $95 $91 $1b $5b $42 0 )  ||v<
-
-::.vline2 | h -- ; variant of .vline used when the box touches the last screen column
-	'vl2 .rep ;
-::.vlined2 | h -- ; variant of .vlined used when the box touches the last screen column
-	'vd2 .rep ;
 
 ::.boxl | x y w h -- ; box of light lines at x y of w by h cells
 	3 <? ( 4drop ; ) swap
@@ -135,10 +127,9 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 	2over .at
 	"┌" .write over 2 - "─" .rep "┐" .write
 	2 - 2swap 1+ | w h x y
-	2dup .at pick2 .vline
+	2dup .at over pick3 .vline
 	"└" .write pick3 2 - "─" .rep "┘" .write 
-	>r rot + 1- cols =? ( r> .at .vline2 ; )
-	r> .at .vline ;
+	>r rot + 1- r> over swap .at swap .vline ;
 
 ::.boxc | x y w h -- ; box of light lines with rounded corners
 	3 <? ( 4drop ; ) swap
@@ -146,10 +137,9 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 	2over .at
 	"╭" .write over 2 - "─" .rep "╮" .write
 	2 - 2swap 1+ | w h x y
-	2dup .at pick2 .vline
+	2dup .at over pick3 .vline
 	"╰" .write pick3 2 - "─" .rep "╯" .write 
-	>r rot + 1- cols =? ( r> .at .vline2 ; )
-	r> .at .vline ;
+	>r rot + 1- r> over swap .at swap .vline ;
 
 ::.boxd | x y w h -- ; box of double lines
 	3 <? ( 4drop ; ) swap
@@ -157,10 +147,9 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 	2over .at
 	"╔" .write over 2 - "═" .rep "╗" .write
 	2 - 2swap 1+ | w h x y
-	2dup .at pick2 .vlined
+	2dup .at over pick3 .vlined
 	"╚" .write pick3 2 - "═" .rep "╝" .write 
-	>r rot + 1- cols =? ( r> .at .vlined2 ; )
-	r> .at .vlined ;
+	>r rot + 1- r> over swap .at swap .vlined ;
 		
 ::.boxf | x y w h -- ; fill the area x y w h with spaces using the current colors
 	1 <? ( 4drop ; ) swap 

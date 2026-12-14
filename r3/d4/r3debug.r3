@@ -20,7 +20,7 @@
 #codenow -1
 
 :helpdlg
-	"r3DBG Help" 50 19 tuDlg
+	"r3DBG Help" 50 22 tuDlg
 	fcr
 	"R run   runto C ursor" .cw
 	"S step  N over  O out" .cw
@@ -32,6 +32,9 @@
 	"T walk the return stack" .cw
 	"D enable/disable bp  . next bp" .cw
 	"X restart the program" .cw
+	"J go to  P pointer  , back" .cw
+	"H execution history" .cw
+	"Enter: bytes words dwords qwords str" .cw
 	fcr
 	"ctrl+K Help   ctrl+Q Quit   " .cw
 	fcr
@@ -188,6 +191,28 @@
 :mempgdn	panelMemBytes fh * 'lmem +! ;
 :mempgup	panelMemBytes fh * neg 'lmem +! ;
 
+|--- navigation: the addresses of the program are vm addresses, lmem is an address in this process
+:inmem? | vmaddr -- f ; it is inside the data memory of the vm
+	memdata - -? ( drop 0 ; ) memdsize <? ( drop 1 ; ) drop 0 ;
+
+#mback * 64
+#mhead 0
+#mdepth 0
+
+:mpush
+	lmem 'mback mhead 7 and 3 << + !
+	1 'mhead +!
+	mdepth 8 <? ( 1 'mdepth +! ) drop ;
+
+:mpop | back to the previous place
+	mdepth 0? ( drop ; ) drop
+	-1 'mdepth +! -1 'mhead +!
+	'mback mhead 7 and 3 << + @ 'lmem ! ;
+
+:gotomem | addr --
+	mpush 'lmem !
+	panelMemSize 0? ( drop 7 'panelMemSize ! ; ) drop ;
+
 :altcolor | n -- n ; alternate columns
 	1 nand? ( fTx ; ) fMu ;
 
@@ -211,6 +236,14 @@
 		@+ .h 16 .r. .write
 		swap ) 2drop ;
 
+:asciich | c --
+	32 127 in? ( .emit ; ) 
+	drop $2e .emit ; 
+
+:linestring | addr -- addr' ; one string per line (up to the width)
+	fTx fw 14 - ( 1? 1- swap
+		c@+ $ff and 0? ( drop nip ; ) asciich swap ) drop ;
+
 #linesn	'lineqword
 #linesnstr "qwords" ( 0 )
 
@@ -219,18 +252,16 @@
 	
 :changemem
 	linesn
-	'lineqword =? ( drop "bytes" 'linebytes chm! ; )
+	'lineqword =? ( drop "strings" 'linestring chm! ; )
 	'linedword =? ( drop "qwords" 'lineqword chm! ; )
 	'lineword  =? ( drop "dwords" 'linedword chm! ; )
+	'linestring =? ( drop "bytes" 'linebytes chm! ; )
 	drop "words" 'lineword chm! ; 
 
-:asciich | c --
-	32 127 in? ( .emit ; ) 
-	drop $2e .emit ; 
-
-:linemem
-	.sp fBl dup $ffff and .h 4 .r. .write
+:linemem | addr -- addr'
+	.sp fBl dup dataini - .h 6 .r. .write
 	fDi 2 .nsp
+	linesn 'linestring =? ( drop linestring ; ) drop
 	dup linesn ex
 	2 .nsp fMu 
 	panelMemBytes ( 1? 1- swap
@@ -240,10 +271,13 @@
 :panelMem
 	bg1 .wfill 
 	fhome fw .ndel
+	fw 11 - 2 >> 3 >> 3 << 8 max 'panelMemBytes !
+	lmem dataini memdsize + fw fh * - min dataini max 'lmem !	| never outside the data memory
 	fPr " Memory " .write fTx
-	fx 10 + .col fBl lmem dup $ffff and swap 16 >> " %h:%h" .print
-	fDi " [" .write 'linesnstr .write "] " .write fcr
-	fw 10 - 3 / 'panelMemBytes !
+	fx 10 + .col fBl lmem dataini - "+%h" sprint .write
+	fDi " [" .write 'linesnstr .write "] " .write
+	lmem @ dup inmem? 1? ( drop dup memdata - " ->+%h" sprint fMu .write 0 ) drop drop
+	fcr
 	lmem
 	fh 1- clamp0 ( 1? 1- swap
 		linemem fcr
@@ -652,6 +686,11 @@
 		stepland ) drop ;
 
 #stopn 0
+#lastdraw 0
+
+:drawdue? | -- f ; at most every 33 ms (30 fps): the vm does the work, not the screen
+	msec lastdraw - 33 <? ( drop 0 ; ) drop
+	msec 'lastdraw ! 1 ;
 
 :stopreq
 	stopn 0? ( *>stop ) drop
@@ -664,7 +703,7 @@
 		*>beat
 		inkey 1 127 in? ( stopreq ) drop	| any key
 		stopn 1? ( 1 'stopn +! ) drop
-		playshow
+		drawdue? 1? ( drop playshow 0 ) drop
 		checkerror
 		stopn 400 >? ( drop 0 ; )	| the vm does not answer the stop: give up
 		drop
@@ -708,8 +747,7 @@
 
 :varmemgo
 	nvars 0? ( drop ; ) drop
-	varsel varidx dmem dataini + 'lmem !
-	panelMemSize 0? ( drop 7 'panelMemSize ! ; ) drop ;
+	varsel varidx dmem dataini + gotomem ;
 
 :varalltoggle
 	varall 1 xor 'varall !
@@ -789,6 +827,84 @@
 	-1 'lastIP ! -1 'curframe ! 0 'ended !
 	slnormal tuR! ;
 
+|------- memory: go to / follow a pointer
+#jumpbuf * 64
+
+:findvarname | str -- off|-1 ; data offset of the variable with that name
+	0 ( cntdicc <?
+		dup ndicc@ $10 and 1? ( drop dup ndicc@ dicc>name pick2 =s
+			1? ( drop nip dmem ; ) ) drop
+		1+ ) 2drop -1 ;
+
+:isnum? | c -- f
+	$24 =? ( drop 1 ; ) $25 =? ( drop 1 ; ) $2d =? ( drop 1 ; )
+	$30 $39 in? ( drop 1 ; ) drop 0 ;
+
+:jumpgo | off --
+	0 max dataini + gotomem ;
+
+:jumpapply
+	'jumpbuf c@ 0? ( drop ; ) isnum?
+	1? ( drop 'jumpbuf str>nro nip
+		dup inmem? 1? ( drop memdata - 0 ) drop
+		jumpgo ; ) drop
+	'jumpbuf findvarname -? ( drop ; ) jumpgo ;
+
+:jumpdlg
+	"Go to" 44 5 tuDlg
+		1 flxN fhome
+		fDi "variable, $hex, offset or vm address" .lw
+		flxRest
+		'jumpbuf 60 tuInputLine
+	tuDlgEnd
+	tuX? 1? ( drop jumpapply tuiexit ; ) drop
+	uikey [esc] =? ( tuiexit ) drop ;
+
+:jumpkey
+	0 'jumpbuf c!
+	'jumpdlg onTui
+	tuR! ;
+
+:followptr
+	lmem @ dup inmem? 1? ( drop memdata - dataini + gotomem ; ) 2drop ;
+
+|------- execution history (the last 256 instructions)
+#hsel 0
+#hrows 0
+
+:histrow | k --
+	dup hsel =? ( .rev ) drop
+	dup 1+ "-%d  " sprint fMu .write fTx
+	histip token>ftoken @ .rframe .nrev fcr ;
+
+:histrows
+	histcnt 256 min 16 min 'hrows !
+	hrows 0? ( drop fDi "(no history)" .lw ; ) drop
+	0 ( hrows <? dup histrow 1+ ) drop ;
+
+:histmove | d --
+	hsel + 0 max hrows 1- min 'hsel ! ;
+
+:histgo
+	hrows 0? ( drop ; ) drop
+	hsel histip token>ftoken @ gotoftoken ;
+
+:histdlg
+	"Execution history (newest first)" 54 19 tuDlg
+		histrows
+	tuDlgEnd
+	uikey
+	[UP] =? ( -1 histmove )
+	[DN] =? ( 1 histmove )
+	$d =? ( drop histgo tuiexit ; )
+	[esc] =? ( tuiexit )
+	drop ;
+
+:histkey
+	0 'hsel !
+	'histdlg onTui
+	tuR! ;
+
 |------- keys
 :keyext
 	[SHIFT+DN] =? ( memdn )
@@ -813,6 +929,7 @@
 	$7f >? ( keyext ; )
 	32 <? ( keyctrl ; )
 	$2E =? ( bpgo )			| . next breakpoint (before toUpp: it only works for letters)
+	$2C =? ( mpop )			| , back in the memory panel
 	
 	toUpp
 	$42 =? ( breakpoint )	| B breakpoint
@@ -831,6 +948,9 @@
 	$41 =? ( varalltoggle )	| A all variables / main file
 	$54 =? ( framenext )		| T walk the return stack
 	$44 =? ( breakpointflip )	| D enable / disable the breakpoint
+	$4A =? ( jumpkey )		| J go to an address / variable
+	$50 =? ( followptr )		| P follow the pointer
+	$48 =? ( histkey )		| H execution history
 	$58 =? ( restartvm )		| X restart
 	$51 =? ( tuiexit ) 		| Q uit
 	$52 =? ( playmode )		| R un

@@ -9,6 +9,7 @@
 #bshare 0 0 1024 "/bp.mem" * 48		| breakpoint (256 ints)
 #dshare 0 0 0 "/data.mem" * 48 		| memdata
 #cshare 0 0 0 "/code.mem" * 48 		| codedata
+#hshare 0 0 1032 "/hist.mem" * 48		| history: count (qword) + ring of 256 ip (d)
 
 |--- PROTOCOL: every word has one writer (see r3d.cpp)
 | vmINFO  (only here) : cmd(8) | seq(16)<<8 | debugger beat(40)<<24
@@ -44,6 +45,12 @@
 
 #lastvb -1
 #lastvt 0
+::histcnt | -- n ; steps recorded in the history
+	hshare @ ;
+
+::histip | k -- ip ; k=0: the last instruction executed (valid k < histcnt, k < 256)
+	hshare dup @ rot - 1- 255 and 2 << swap 8 + + d@ ;
+
 ::vmalive? | -- f ; 0 if the vm beat did not change for 2 sec
 	vmBEAT lastvb <>? ( 'lastvb ! msec 'lastvt ! 1 ; ) drop
 	msec lastvt - 2000 <? ( drop 1 ; ) drop 0 ;
@@ -209,7 +216,7 @@
 #boot
 #memc ##memd
 ##memdsize #memcsize
-#memcode #memdata
+#memcode ##memdata
 ##mdatastack ##mretstack
 ##cntinc ##strinc | includes in order
 ##realdicc
@@ -466,7 +473,8 @@
 	'sess "/debug.%s.mem" sprint 'vshare 24 + strcpy
 	'sess "/bp.%s.mem" sprint 'bshare 24 + strcpy
 	'sess "/data.%s.mem" sprint 'dshare 24 + strcpy
-	'sess "/code.%s.mem" sprint 'cshare 24 + strcpy ;
+	'sess "/code.%s.mem" sprint 'cshare 24 + strcpy
+	'sess "/hist.%s.mem" sprint 'hshare 24 + strcpy ;
 
 :waitinfo | -- ok ; r3d writes r3dicc.mem when ready (about 15 sec)
 	75 ( 1? 1-
@@ -521,6 +529,7 @@
 	'bshare inisharev
 	'dshare inisharev
 	'cshare inisharev
+	'hshare inisharev
 
 	vmDS mdatastack - 8 + 'dstackoff !
 	vmRS mretstack - 8 + 'rstackoff !
@@ -534,11 +543,13 @@
 	bshare 0 over d! drop	| no breakpoint stays in the vm (clearbp is defined below)
 	*>end 40 *>wait drop
 
+	'hshare endsharev
 	'cshare endsharev
 	'dshare endsharev
 	'bshare endsharev
 	'vshare endsharev
 	| the names are free (r3d does not remove them, we may be the last one)
+	'hshare unlinkshare
 	'cshare unlinkshare
 	'dshare unlinkshare
 	'bshare unlinkshare
