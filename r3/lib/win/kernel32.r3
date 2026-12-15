@@ -68,6 +68,7 @@
 #s-SetDllDirectory
 #s-SetCurrentDirectory
 #s-GetCurrentDirectory
+#s-GetEnvironmentVariable
 
 #s-GlobalAlloc
 #s-GlobalLock
@@ -143,6 +144,7 @@
 ::SetDllDirectory s-SetDllDirectory sys1 drop ;
 ::SetCurrentDirectory s-SetCurrentDirectory sys1 drop ;
 ::GetCurrentDirectory s-GetCurrentDirectory sys2 drop ;
+::GetEnvironmentVariable s-GetEnvironmentVariable sys3 ; | "name" buf size -- len ; characters copied, 0 if the variable does not exist
 
 ::SetConsoleOutputCP s-SetConsoleOutputCP sys1 drop ;
 ::SetConsoleCP s-SetConsoleCP sys1 drop ;
@@ -225,6 +227,7 @@
 	dup "SetDllDirectoryA" getproc 's-SetDllDirectory !
 	dup "SetCurrentDirectoryA" getproc 's-SetCurrentDirectory !
 	dup "GetCurrentDirectoryA" getproc 's-GetCurrentDirectory !
+	dup "GetEnvironmentVariableA" getproc 's-GetEnvironmentVariable !
 
 	dup "SetConsoleOutputCP" GETPROC 's-SetConsoleOutputCP !
 	dup "SetConsoleCP" GETPROC 's-SetConsoleCP !
