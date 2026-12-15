@@ -1157,9 +1157,14 @@ Base64 encoding and decoding.
 
 ### clipboard.r3
 
-Clipboard access. Platform-specific implementation in `lib/win/` or `lib/posix/`.
+Clipboard access. Includes the platform bindings (`win/clipboard.r3`, `posix/posix.r3` or `mac/posix.r3`).
 
-**No exported words in base file** — see platform sections below.
+**Dependencies:** `^r3/lib/str.r3`
+
+```
+::copyclipboard ( 'mem cnt -- )   copy cnt bytes of text to the clipboard
+::pasteclipboard ( 'mem -- )      paste the clipboard into 'mem
+```
 
 ---
 
@@ -1234,7 +1239,7 @@ Standard background: `.BBlack` `.BRed` `.BGreen` `.BYellow` `.BBlue` `.BMagenta`
 ```
 
 #### Text Attributes
-`.Bold` `.Dim` `.Ital` `.Under` `.Blink` `.Rever` `.Hidden` `.Strike` `.Reset`
+`.Bold` `.Dim` `.Ital` `.Under` `.Blink` `.Rev` `.NRev` `.Hidden` `.Strike` `.Reset`
 
 #### Input
 ```
@@ -1941,7 +1946,7 @@ Raw Win32 kernel32.dll bindings. Includes: Console management (`AllocConsole`, `
 
 ### win/clipboard.r3
 
-Windows clipboard raw bindings plus helpers.
+Windows clipboard raw bindings, used by `lib/clipboard.r3`.
 
 ```
 -- Raw Win32 --
@@ -1951,10 +1956,6 @@ Windows clipboard raw bindings plus helpers.
 ::IsClipboardFormatAvailable ( fmt -- 0/1 )
 ::GetClipboardData ( fmt -- handle )
 ::SetClipboardData ( fmt handle -- )
-
--- High-level --
-::copyclipboard ( 'mem cnt -- )              copy n bytes of text to clipboard
-::pasteclipboard ( 'mem -- )                 paste from clipboard to 'mem
 ```
 
 ---
@@ -2246,7 +2247,7 @@ Gives `type` (write to the terminal), `inkey` (0 if no key, does not block), `ro
 13. [bfont.r3](#bfontr3) — Fixed-width bitmap font (SDL2)
 14. [pcfont.r3](#pcfontr3) — PC/DOS-style 16×32 font (SDL2)
 15. [ttfont.r3](#ttfontr3) — TrueType font rendering (SDL2_ttf)
-16. [txfont.r3](#txfontr3) — TrueType atlas font with pseudo-UTF8
+16. [txfont.r3](#txfontr3) — TrueType atlas font
 17. [gltxfont.r3](#gltxfontr3) — TrueType atlas font for OpenGL
 18. [ttext.r3](#ttextr3) — Tilesheet-based terminal text (SDL2)
 19. [textb.r3](#textbr3) — Wrapped text box renderer (SDL2+TTF)
@@ -2256,30 +2257,22 @@ Gives `type` (write to the terminal), `inkey` (0 if no key, does not block), `ro
 20. [glgfx.r3](#glgfxr3) — 2D drawing over OpenGL (batched, as sdl2gfx)
 21. [vscreen.r3](#vscreenr3) — Virtual resolution with auto-scaling
 
-**Old GUI (see rimm)**
-
-22. [sdlgui.r3](#sdlguir3) — Immediate-mode GUI with TTF (SDL2)
-23. [sdlfiledlg.r3](#sdlfiledlgr3) — File dialog (sdlgui-based)
-24. [dlgcol.r3](#dlgcolr3) — Color picker dialog (SDL2)
-25. [dlgfile.r3](#dlgfiler3) — File browser dialog (SDL2)
-
 **Terminal UI**
 
-26. [tui.r3](#tuir3) — Text UI framework (terminal)
-27. [tuiedit.r3](#tuieditr3) — Full text editor widget (terminal)
+22. [tui.r3](#tuir3) — Text UI framework (terminal)
+23. [tuiedit.r3](#tuieditr3) — Full text editor widget (terminal)
 
 **Maps and 3D models**
 
-28. [tilesheet.r3](#tilesheetr3) — Tile map with scrolling
-29. [bmap.r3](#bmapr3) — Multi-layer tile map for games
-30. [loadobj.r3](#loadobjr3) — Wavefront OBJ/MTL 3D model loader
+24. [tilesheet.r3](#tilesheetr3) — Tile map with scrolling
+25. [bmap.r3](#bmapr3) — Multi-layer tile map for games
+26. [loadobj.r3](#loadobjr3) — Wavefront OBJ/MTL 3D model loader
 
 **Files and data**
 
-31. [datetime.r3](#datetimer3) — Date/time formatting
-32. [dbtxt.r3](#dbtxtr3) — Text database v1 (pipe/caret separators)
-33. [filedirs.r3](#filedirsr3) — Filesystem scanner for UI trees
-34. [curfile.r3](#curfiler3) — Current file name (shared buffer)
+27. [datetime.r3](#datetimer3) — Date/time formatting
+28. [dbtxt.r3](#dbtxtr3) — Text database v1 (pipe/caret separators)
+29. [filedirs.r3](#filedirsr3) — Filesystem scanner for UI trees
 
 ---
 
@@ -2623,8 +2616,6 @@ Timeline-based variable animator. Drives values from `ini` to `fin` over time us
 ---
 
 ```
-::.vline2 ( h -- )
-::.vlined2 ( h -- )
 ::rgb4t ( col12 -- col256 )
 ```
 
@@ -2777,14 +2768,13 @@ TrueType font rendering for SDL2 using SDL2_ttf.
 
 ### txfont.r3
 
-TrueType font atlas renderer with pseudo-UTF8 support and glyph caching.
+TrueType font atlas renderer with glyph caching.
 
 **Dependencies:** `^r3/lib/sdl2gfx.r3`, `^r3/lib/sdl2ttf.r3`
 
 ```
 -- Font Loading --
-::txloadwicon ( "font" size -- nfont )  load a TTF font at that size into an atlas texture (ASCII 32..127, the accented letters of the utf8 list and the Font Awesome icons of media/ttf/Font Awesome 7 Free-Solid-900.otf from code 192); returns the atlas (texture and table kept at here)
-::txload ( "font" size -- nfont )       like txloadwicon without the icons
+::txload ( "font" size -- nfont )       load a TTF font at that size into an atlas texture (ASCII 32..127)
 ::txfont ( font -- )                    select the atlas font (from txload) used by the tx words
 ::txfont@ ( -- font )                   the atlas font selected now
 
@@ -2880,7 +2870,7 @@ Tilesheet-based terminal text renderer for SDL2. Uses a sprite sheet for charact
 ::temits ( "" -- )                 print the string at the cursor
 
 -- Measurement --
-::tsbox ( 'box n ts -- )           fill the 'box (x y w h, four int32) with the source rectangle of tile n
+::tsbox ( 'box n ts -- )           fill the 'box (x y w h, four int32) with the source rectangle of tile n (from sdl2gfx.r3)
 ::trect ( "" -- "" x y w h )       rectangle (position and size in pixels) of the string at the cursor
 ::tsrcsize ( x y w h -- x y w h )  convert the two pairs from character cells to pixels
 
@@ -2979,150 +2969,6 @@ Virtual resolution rendering. Renders to an internal texture at logical size, th
 
 ---
 
-### sdlgui.r3
-
-Immediate-mode GUI framework with TrueType font rendering for SDL2.
-
-**Dependencies:** `^r3/lib/gui.r3`, `^r3/lib/sdl2gfx.r3`, `^r3/util/ttfont.r3`
-
-#### Theme Variables
-```
-##padx 2  ##pady 2         padding between widgets
-##curx 10  ##cury 10        current cursor position
-##boxw 100  ##boxh 20       default widget size
-##immcolorwin  $666666      window background color
-##immcolortwin $444444      title bar background color
-##immcolortex  $ffffff      text color
-##immcolorbtn  $0000ff      button color
-```
-
-#### Setup and Layout
-```
-::immgui ( -- )             start of a gui frame, once per frame before the widgets: calls gui and resets the layout (cursor at 0 0, box = screen width by font height + 8)
-::immSDL ( font -- )        start the gui with the TTF font and load the icons media/img/icong16.png (tiles of 24x21)
-::immat ( x y -- )          set the cursor (position of the next widget)
-::immat+ ( x y -- )         move the cursor by x y pixels
-::immbox ( x y w h -- )     set widget size
-::immfont! ( font -- )      set the TTF font used by the widgets and measure its height
-::immpad! ( padx pady -- )  set the padding around the widgets
-::immwinxy ( x y -- )       set the origin of the window and put the cursor inside it with the padding
-::imm>> ( -- )              move the cursor one widget to the right (box width plus the padding of both sides)
-::imm<< ( -- )              move the cursor one widget to the left
-::immdn ( -- )              move the cursor one widget down (box height plus the padding of both sides)
-::immcr ( -- )              new line: x back to the left of the window and y down one widget
-::immln ( -- )              new line: x back to the left of the window and y down only the box height
-::plgui ( -- )              start a widget at the cursor: guiBox of the current box with the padding
-::plxywh ( -- x y w h )     rectangle of the widget at the cursor, with the padding
-
--- Cursor Save/Restore --
-::immcur ( x y w h -- )     set the guiBox of the rectangle x y w h (relative to the window), draw a gray outline around it and make it the cursor and the box
-::immcur> ( -- cur )        pack the cursor and the box in one value: curx | cury<<16 | boxw<<32 | boxh<<48
-::imm>cur ( cur -- )        restore the cursor and the box packed by immcur>
-
-::immwidth ( w -- )         set the width of the next widgets
-```
-
-#### Widget Words
-```
-::immlabel ( "" -- )                  draw the text (formatted, see ttprint) at the left of the current box, vertically centered
-::immlabelc ( "" -- )                 draw the text centered in the current box
-::immlabelr ( "" -- )                 draw the text right aligned in the current box
-::imm. ( "" -- )                      draw the text (formatted with sprint) at the cursor and move the cursor right by its width plus padding (inline text)
-::immStrC ( "" -- )                   draw the text centered in the current box (no format)
-::immListBox ( lines -- )             guiBox of a list area of that many box heights
-::immback ( color -- )                fill the current box with the color (for the lines of a list)
-::immblabel ( "" -- )                 text of a list line at the left of the current box (without the vertical padding)
-::immicon ( nro x y -- )              draw the icon nro of the icon set at x y
-::immiconb ( nro -- )                 draw the icon nro centered in the current box with the text color
-::immbtn ( 'click "" -- )             button with centered text: moves 2 pixels while the mouse is over it and executes 'click when clicked
-::immibtn ( 'click nro -- )           button with the icon nro
-::immtbtn ( 'click "" -- )            button as wide as its text; the background shows only while the mouse is over it
-::immebtn ( 'click "" -- )            button with the text only (no background), as wide as its text
-::immzone ( -- )                      Interaction is cx,cy,cw,th
-::immSliderf ( min max 'value -- )    horizontal slider of a fixed point value between min and max (it shows the value with 2 decimals)
-::immSlideri ( min max 'value -- )    horizontal slider of an integer value between min and max
-::immCheck ( 'val "text" -- )         check box: a click toggles bit 0 of the variable
-::immScrollv ( 0 max 'value -- )      vertical scroll bar for the value between 0 and max (the code notes it is incorrect)
-::immRadio ( 'val "op1|op2|op3" -- )  radio buttons, one line per option: the variable holds the number (0 is the first) of the chosen one
-::immCombo ( 'val "op1|op2|op3" -- )  shows the chosen option; a click goes to the next one (it is not a drop down list)
-::immInputLine ( 'buff max -- )       line editor of the text in 'buff (max bytes): insert or overwrite (Ins), left, right, home, end, backspace and delete; tab and enter go to the next widget
-::immInputInt ( 'var -- )             integer input: the digits typed are appended, backspace or delete divide by 10 (no negative numbers)
-```
-
-#### Window Management
-```
-::immwin! ( 'winword -- )     add a window to the list drawn by immRedraw ('winword draws the window and its widgets); it is not added twice
-::immwin ( 'win -- 0/flags )  draw the window of the record 'win (flags, x y w h in four dwords, title): flag 1 = open, flag 2 = comes to the front; handles dragging by the title and the close button; returns 0 if it is closed, else puts the cursor and the box inside the window
-::immnowin ( x y w h -- )     set the region for the widgets without a window frame
-::immwinbottom ( 'win -- )    set the height of the window record to the cursor y reached (the window fits its content)
-::winexit ( -- )              close the window that has the mouse over it (it is the action of the close button)
-::immRedraw ( -- )            execute the word of every window of the list, bring the clicked window to the front and execute the key handler set with immkey!
-::immwins ( 'win -- )         like immwin for a fixed window: no dragging, no close button
-```
-
----
-
-```
-::immwin$ ( 'winword -- )  remove the window from the list
-```
-
-> Old GUI. For new programs use [rimm](r3forth-rimm.md).
-
----
-
-### sdlfiledlg.r3
-
-File open/save dialog using sdlgui.r3.
-
-**Dependencies:** `^r3/util/sdlgui.r3`
-
-```
-::immlist ( cnt -- )                 the list of files of the dialog with cnt lines: a click selects, a second click on the same line enters the folder or accepts the file; it has a scroll bar
-::filedlgini ( -- )                  start the file dialog: 15 lines and memory reserved at here (a table of 1024 entries and 64 KB of names)
-::immfileload ( 'vecload 'file -- )  show load dialog; calls 'vecload on confirm
-::immfilesave ( 'vecload 'file -- )  show save dialog; calls 'vecload on confirm
-::fullfilename ( -- )                push full path to stack
-```
-
-> Old dialog. In rimm use `uiFileName` (rimmfile.r3).
-
----
-
-### dlgcol.r3
-
-Interactive color picker dialog for SDL2.
-
-**Dependencies:** `^r3/lib/sdl2gfx.r3`, `^r3/lib/color.r3`, `^r3/lib/gui.r3`, `^r3/util/bfont.r3`
-
-```
-##colord 0        currently selected color
-
-::color! ( color -- )     set the selected color $RRGGBB and move the marks of the picker to it
-::dlgColor ( -- )         draw the color dialog: the current color box (a click opens or closes the picker with hue bar, saturation and value square and alpha bar) and the palette of 3x20 colors (the old comment x y is not used, see xydlgColor!)
-::dlgColorIni ( -- )      start the color dialog: build the 128 step hue bar and the palette, color white, alpha 127
-::xydlgColor! ( x y -- )  position of the color dialog and rebuild its geometry
-```
-
-> Old dialog. In rimm use `uiColor` (rimmcolor.r3).
-
----
-
-### dlgfile.r3
-
-File browser dialog for SDL2 (uses gui.r3 input system).
-
-**Dependencies:** `^r3/lib/sdl2gfx.r3`, `^r3/lib/gui.r3`, `^r3/lib/input.r3`
-
-```
-::dlgFileLoad ( -- fn/0 )   modal dialog to choose a file to load (it runs its own SDLshow loop; up, down, enter and esc keys, click on a line); returns the full file name, or 0 if it was cancelled
-::dlgFileSave ( -- fn/0 )   modal dialog to write the name of a file to save (editable name, 64 characters); returns the full file name, or 0 if it was cancelled
-::dlgSetPath ( "path" -- )  set the folder where the file dialogs start
-```
-
-> Old dialog. In rimm use `uiFileName` (rimmfile.r3).
-
----
-
 ### tui.r3
 
 Text UI layout framework for terminal interfaces.
@@ -3161,7 +3007,6 @@ A "frame" defines a rectangular region of the terminal. Frames can be split and 
 ```
 ##uikey            current key code
 
-::exit ( -- )    end the SDLshow loop
 ::tuX? ( -- f )  check for pending action (local flag)
 ::tuR! ( -- )    request redraw
 ::tuC! ( -- )    enable cursor
@@ -3390,7 +3235,7 @@ Wavefront OBJ/MTL 3D model loader.
 ::objescalaz ( mul div -- )                scale Z only
 ::objcube ( lado -- )                      generate a unit cube of side `lado`
 ::getpath ( str -- str )                   extract directory path from filepath
-::>>cr ( adr -- adr' )                     address of the next CR or LF, or of the final 0
+::>>cr0 ( adr -- adr'/0 )                 address after the next CR or LF (any byte <= 13), or 0 at the end
 ::cnt/ ( -- )                              count faces
 ```
 
@@ -3489,17 +3334,6 @@ Filesystem scanner providing file/directory trees for UI list and tree widgets.
 ```
 
 ---
-
-### curfile.r3
-
-Name of the current file, in one shared buffer. The editor (`tuiedit.r3`) and the IDE tools work on the same file, so both include this one.
-
-```
-##filename * 1024      path of the current file
-```
-
----
-
 ## rimm/ — Immediate Mode GUI
 
 RIMM is the immediate mode GUI of r3forth, with many backends (SDL2, OpenGL). It replaces the old `imm*` libraries. Same text as [r3forth-rimm.md](r3forth-rimm.md).

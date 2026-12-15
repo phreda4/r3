@@ -17,6 +17,9 @@
 ::type | str cnt --
     stdout -rot 'nwr 0 WriteFile drop ;
 
+::os.read | buf n -- len ; read up to n bytes from stdin (0 at the end of a pipe)
+	0 'nwr ! stdin -rot 'nwr 0 ReadFile drop nwr ;
+
 ##rows ##cols
 #eventBuffer * 32
 #ne | number of events

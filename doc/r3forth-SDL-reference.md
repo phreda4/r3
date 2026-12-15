@@ -196,8 +196,7 @@ into one 64-bit cell:
 
 | Word | Stack | Description |
 |---|---|---|
-| `txload` | `"font" size -- nfont` | like txloadwicon without the icons |
-| `txloadwicon` | `"font" size -- nfont` | load a TTF font at that size into an atlas texture (ASCII 32..127, the accented letters of the utf8 list and the Font Awesome icons of media/ttf/Font Awesome 7 Free-Solid-900.otf from code 192); returns the atlas (texture and table kept at here) |
+| `txload` | `"font" size -- nfont` | load a TTF font at that size into an atlas texture (ASCII 32..127) |
 | `txfont` | `font --` | select the atlas font (from txload) used by the tx words |
 | `txfont@` | `-- font` | the atlas font selected now |
 

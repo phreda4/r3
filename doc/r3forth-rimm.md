@@ -432,5 +432,3 @@ fend GLUpdate
 ```
 
 `rimmGLini ( "title" w h -- )` opens the window and prepares `glgfx`. If your program sets its own `SDLeventR`, call `fixFontResize` inside it.
-
----

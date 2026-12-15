@@ -721,9 +721,14 @@ Base64 encoding and decoding.
 
 ### clipboard.r3
 
-Clipboard access. Platform-specific implementation in `lib/win/` or `lib/posix/`.
+Clipboard access. Includes the platform bindings (`win/clipboard.r3`, `posix/posix.r3` or `mac/posix.r3`).
 
-**No exported words in base file** — see platform sections below.
+**Dependencies:** `^r3/lib/str.r3`
+
+```
+::copyclipboard ( 'mem cnt -- )   copy cnt bytes of text to the clipboard
+::pasteclipboard ( 'mem -- )      paste the clipboard into 'mem
+```
 
 ---
 
@@ -798,7 +803,7 @@ Standard background: `.BBlack` `.BRed` `.BGreen` `.BYellow` `.BBlue` `.BMagenta`
 ```
 
 #### Text Attributes
-`.Bold` `.Dim` `.Ital` `.Under` `.Blink` `.Rever` `.Hidden` `.Strike` `.Reset`
+`.Bold` `.Dim` `.Ital` `.Under` `.Blink` `.Rev` `.NRev` `.Hidden` `.Strike` `.Reset`
 
 #### Input
 ```
@@ -1505,7 +1510,7 @@ Raw Win32 kernel32.dll bindings. Includes: Console management (`AllocConsole`, `
 
 ### win/clipboard.r3
 
-Windows clipboard raw bindings plus helpers.
+Windows clipboard raw bindings, used by `lib/clipboard.r3`.
 
 ```
 -- Raw Win32 --
@@ -1515,10 +1520,6 @@ Windows clipboard raw bindings plus helpers.
 ::IsClipboardFormatAvailable ( fmt -- 0/1 )
 ::GetClipboardData ( fmt -- handle )
 ::SetClipboardData ( fmt handle -- )
-
--- High-level --
-::copyclipboard ( 'mem cnt -- )              copy n bytes of text to clipboard
-::pasteclipboard ( 'mem -- )                 paste from clipboard to 'mem
 ```
 
 ---

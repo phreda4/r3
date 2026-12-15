@@ -52,6 +52,7 @@
 #sys-popen
 #sys-pclose
 #sys-fgets
+#sys-getenv
 
 #sys-socket
 #sys-bind
@@ -129,6 +130,7 @@
 ::libc-popen sys-popen sys2 ;
 ::libc-pclose sys-pclose sys1 drop ;
 ::libc-fgets sys-fgets sys3 ;
+::libc-getenv sys-getenv sys1 ;
 
 ::libc-socket sys-socket sys3 ;
 ::libc-bind sys-bind sys3 ;
@@ -213,6 +215,7 @@
 	dup "popen" getproc 'sys-popen !
 	dup "pclose" getproc 'sys-pclose !
 	dup "fgets" getproc 'sys-fgets !
+	dup "getenv" getproc 'sys-getenv !
 	
 	dup "socket" getproc 'sys-socket !
 	dup "bind" getproc 'sys-bind !

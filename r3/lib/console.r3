@@ -133,6 +133,41 @@
 ::.println | p p .. "" -- ; like .print, then a new line and a flush
 	.print .cr .flush ;
 
+::.lf | -- ; add a new line (LF only, for pipes and scripts)
+	$0a ..emit ;
+
+::.printlf | p p .. "" -- ; like .print, then LF (no flush; end the program with .bye or .flush)
+	.print .lf ;
+
+::.bye | code -- ; flush the output, restore the terminal and end the program with exit code
+	.flush os.free
+|WIN|	ExitProcess
+|LIN|	libc-exit
+|MAC|	libc-exit
+|HAI|	libc-exit
+	;
+
+|------- Input from stdin (pipes) -------
+#rlb * 8192	| read buffer
+#rlp 0 #rle 0	| next byte and end of data in the read buffer
+#rllim 0	| limit of the line buffer of .readline
+
+:rlbyte | -- c/-1 ; next byte of stdin, -1 at the end
+	rlp rle <? ( c@+ swap 'rlp ! ; ) drop
+	'rlb 8192 os.read 0 >? ( 'rlb + 'rle ! 'rlb c@+ swap 'rlp ! ; ) drop
+	-1 ;
+
+::.readline | 'buf max -- 'buf/0 ; line of stdin without the LF in 'buf (up to max-1 bytes, the rest comes in the next call); 0 at the end of the input
+	over + 1- 'rllim ! dup
+	( rlbyte -1 >?
+		$0a =? ( drop 0 swap c! ; )
+		over rllim >=? ( drop drop -1 'rlp +! 0 swap c! ; ) drop
+		over c! 1+ )
+	drop over =? ( 2drop 0 ; ) 0 swap c! ;
+
+::.readall | -- str ; all the rest of stdin in free memory, ends with 0 (the memory is reserved)
+	here dup >r ( dup $10000 os.read 0 >? + ) drop 0 swap c!+ 'here ! r> ;
+
 ::.^[ | -- ; add ESC [ (start of a terminal control sequence)
 	$5b1b .wemit ;
 ::.[w | str -- ; add ESC [ and the string str (control sequence)
