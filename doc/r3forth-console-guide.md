@@ -392,7 +392,49 @@ Tips taken from the examples in `r3/term`:
 
 ---
 
-## 8. Common mistakes
+## 8. Pipes and scripts
+
+For programs that read stdin and write stdout. Use `.lf` / `.printlf` (LF only) instead of
+`.cr` / `.println` (CR LF), and end with `code .bye`, which flushes the output and sets the
+exit code.
+
+Filter line by line: `printf 'a\nb\n' | ./r3lin number.r3`
+
+```forth
+^r3/lib/console.r3
+
+#line * 1024
+#n
+
+: ( 'line 1024 .readline 1?
+		1 'n +! n "%d: %s" .printlf ) drop
+	0 .bye ;
+```
+
+The line read goes in as a `%s` argument: do not pass it to `.print` or `.printlf` as the
+format, or any `%` in the input is interpreted. To write it alone use `.write .lf`.
+
+The whole input at once:
+
+```forth
+^r3/lib/console.r3
+
+: .readall .write 0 .bye ;
+```
+
+Arguments and environment (Linux): `./r3lin hello.r3 world`
+
+```forth
+^r3/lib/console.r3
+^r3/lib/posix/args.r3
+
+: 1 arg "hello %s" .printlf
+	0 .bye ;
+```
+
+---
+
+## 9. Common mistakes
 
 | Mistake | Symptom | Fix |
 |---|---|---|
@@ -411,7 +453,7 @@ Tips taken from the examples in `r3/term`:
 
 ---
 
-## 9. Platform notes
+## 10. Platform notes
 
 - Source lines starting with `|LIN|`, `|WIN|`, `|MAC|`, `|HAI|`, `|RPI|` are compiled only on
   that platform (see the include lines in `console.r3`).
@@ -427,7 +469,7 @@ Tips taken from the examples in `r3/term`:
 
 ---
 
-## 10. Where to see it used
+## 11. Where to see it used
 
 | File | Shows |
 |---|---|

@@ -496,36 +496,37 @@ EMPTY                  | release — no garbage collector needed
 26. [sdl2gl.r3](#sdl2glr3) — OpenGL access via SDL2
 27. [sdl2gl-const.r3](#sdl2gl-constr3) — OpenGL constants (included by sdl2gl.r3)
 
-29. [glutil.r3](#glutilr3) — OpenGL utility helpers
-30. [3d.r3](#3dr3) — 3D camera and projection
-31. [3dgl.r3](#3dglr3) — 4×4 matrix stack for OpenGL
+28. [glutil.r3](#glutilr3) — OpenGL utility helpers
+29. [3d.r3](#3dr3) — 3D camera and projection
+30. [3dgl.r3](#3dglr3) — 4×4 matrix stack for OpenGL
 
 **Old GUI (see rimm)**
 
-32. [gui.r3](#guir3) — Base immediate-mode GUI (SDL2)
-33. [input.r3](#inputr3) — Text input widget
+31. [gui.r3](#guir3) — Base immediate-mode GUI (SDL2)
+32. [input.r3](#inputr3) — Text input widget
 
 **System**
 
-34. [memshare.r3](#memsharer3) — Cross-process shared memory
-35. [memavx.r3](#memavxr3) — AVX-accelerated buffer conversion |WIN|
-36. [netsock.r3](#netsockr3) — High-level socket wrapper
-37. [webcam.r3](#webcamr3) — Webcam capture (cross-platform)
+33. [memshare.r3](#memsharer3) — Cross-process shared memory
+34. [memavx.r3](#memavxr3) — AVX-accelerated buffer conversion |WIN|
+35. [netsock.r3](#netsockr3) — High-level socket wrapper
+36. [webcam.r3](#webcamr3) — Webcam capture (cross-platform)
 
 ### lib/win/ — Windows System Bindings
-38. [win/kernel32.r3](#winkernel32r3) — Win32 API bindings
-39. [win/clipboard.r3](#winclipboardr3) — Win32 clipboard
-40. [win/win-term.r3](#winwin-termr3) — Windows console terminal
-41. [win/inet.r3](#wininetr3) — WinInet HTTP download
-42. [win/winhttp.r3](#winwinhttpr3) — WinHTTP HTTP client
-43. [win/winsock.r3](#winwinsockr3) — Winsock2 raw bindings
-44. [win/ws2.r3](#winws2r3) — Winsock2 with ws2- prefix
-45. [win/urlmon.r3](#winurlmonr3) — URL download helper
-46. [win/ffmpeg.r3](#winffmpegr3) — FFmpeg video playback |WIN|
-47. [win/debugapi.r3](#windebugapir3) — Windows debug API
+37. [win/kernel32.r3](#winkernel32r3) — Win32 API bindings
+38. [win/clipboard.r3](#winclipboardr3) — Win32 clipboard
+39. [win/win-term.r3](#winwin-termr3) — Windows console terminal
+40. [win/inet.r3](#wininetr3) — WinInet HTTP download
+41. [win/winhttp.r3](#winwinhttpr3) — WinHTTP HTTP client
+42. [win/winsock.r3](#winwinsockr3) — Winsock2 raw bindings
+43. [win/ws2.r3](#winws2r3) — Winsock2 with ws2- prefix
+44. [win/urlmon.r3](#winurlmonr3) — URL download helper
+45. [win/ffmpeg.r3](#winffmpegr3) — FFmpeg video playback |WIN|
+46. [win/debugapi.r3](#windebugapir3) — Windows debug API
 
 ### lib/posix/ — Linux System Bindings
-48. [posix/posix.r3](#posixposixr3) — POSIX syscall bindings
+47. [posix/posix.r3](#posixposixr3) — POSIX syscall bindings
+48. [posix/args.r3](#posixargsr3) — Command line arguments and environment |LIN|
 49. [posix/lin-term.r3](#posixlin-termr3) — Linux terminal
 
 ### lib/mac/ — macOS System Bindings
@@ -1189,9 +1190,18 @@ Named constants for ANSI/VT key sequences: `[ESC]`, `[ENTER]`, `[BACK]`, `[TAB]`
 ::.write ( str -- )          add the string str to the output buffer
 ::.print ( p p .. "" -- )    add formatted text to the output buffer (same format codes as ,print; no flush)
 ::.println ( p p .. "" -- )  like .print, then a new line and a flush
+::.lf ( -- )                  add a LF only (for pipes and scripts; .cr adds CR LF)
+::.printlf ( p p .. "" -- )   like .print, then LF (no flush; end the program with .bye or .flush)
 ::.fwrite ( str -- )         like .write and flush
 ::.fprint ( p p .. "" -- )   like .print and flush
 ::.rep ( cnt "car" -- )      add the string car cnt times (multibyte safe)
+```
+
+#### Pipes and Exit
+```
+::.bye ( code -- )               flush the output, restore the terminal and end the program with that exit code
+::.readline ( 'buf max -- 'buf/0 )  next line of stdin without the LF, up to max-1 bytes (the rest comes in the next call); 0 at the end of the input
+::.readall ( -- str )            all the rest of stdin in free memory, ends with 0 (the memory is reserved)
 ```
 
 #### Cursor Movement
@@ -1968,6 +1978,7 @@ Windows terminal event handling — keyboard, mouse, resize.
 ##stdin ##stdout ##stderr    standard handle globals
 
 ::type ( str cnt -- )         write to stdout
+::os.read ( buf n -- len )    read up to n bytes from stdin (0 at the end of a pipe)
 ##rows ##cols                terminal size
 
 ::.onresize ( 'callback -- )  'callback -
@@ -2127,7 +2138,21 @@ Windows Debug API bindings.
 
 Raw POSIX syscall bindings. All words are `libc-*` prefixed.
 
-Includes: `libc-open`, `libc-close`, `libc-read`, `libc-write`, `libc-lseek`, `libc-fork`, `libc-wait`, `libc-waitpid`, `libc-mmap`, `libc-munmap`, `libc-malloc`, `libc-free`, `libc-realloc`, `libc-usleep`, `libc-ftruncate`, `libc-fsync`, `libc-mprotect`, `libc-signal`, `libc-chdir`, `libc-mkdir`, `libc-rmdir`, `libc-opendir`, `libc-closedir`, `libc-readdir`, `libc-fstatat`, `libc-clock_gettime`, `libc-fcntl`, `libc-tcgetattr`, `libc-tcsetattr`, `libc-system`, `libc-select`, `libc-stat`, `libc-access`, `libc-setlocale`, `libc-popen`, `libc-pclose`, `libc-socket`, `libc-bind`, `libc-listen`, `libc-accept`, `libc-connect`, `libc-send`, `libc-recv`, `libc-setsockopt`, `libc-inet_addr`, `libc-htons`, `libc-getaddrinfo`, `libc-gethostbyname`, plus: `shm_open`, `shm_unlink`, `msync`.
+Includes: `libc-open`, `libc-close`, `libc-read`, `libc-write`, `libc-lseek`, `libc-fork`, `libc-wait`, `libc-waitpid`, `libc-mmap`, `libc-munmap`, `libc-malloc`, `libc-free`, `libc-realloc`, `libc-usleep`, `libc-ftruncate`, `libc-fsync`, `libc-mprotect`, `libc-signal`, `libc-chdir`, `libc-mkdir`, `libc-rmdir`, `libc-opendir`, `libc-closedir`, `libc-readdir`, `libc-fstatat`, `libc-clock_gettime`, `libc-fcntl`, `libc-tcgetattr`, `libc-tcsetattr`, `libc-system`, `libc-select`, `libc-stat`, `libc-access`, `libc-setlocale`, `libc-popen`, `libc-pclose`, `libc-getenv`, `libc-socket`, `libc-bind`, `libc-listen`, `libc-accept`, `libc-connect`, `libc-send`, `libc-recv`, `libc-setsockopt`, `libc-inet_addr`, `libc-htons`, `libc-getaddrinfo`, `libc-gethostbyname`, plus: `shm_open`, `shm_unlink`, `msync`.
+
+---
+
+### posix/args.r3
+
+Command line arguments and environment variables, read from `/proc/self/cmdline` (Linux). The arguments are the same under the interpreter (`./r3lin prog.r3 a b`) and in a compiled program (`./prog a b`).
+
+**Dependencies:** `^r3/lib/str.r3`, `^r3/lib/posix/posix.r3`
+
+```
+##argc                        number of arguments, counting arg 0
+::arg ( n -- "str" )          argument n (0 = script or program name); "" if it does not exist
+::getenv ( "name" -- val/0 )  value of the environment variable, 0 if it is not defined
+```
 
 ---
 

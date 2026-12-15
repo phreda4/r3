@@ -153,8 +153,8 @@
 #rllim 0	| limit of the line buffer of .readline
 
 :rlbyte | -- c/-1 ; next byte of stdin, -1 at the end
-	rlp rle <? ( c@+ swap 'rlp ! ; ) drop
-	'rlb 8192 os.read 0 >? ( 'rlb + 'rle ! 'rlb c@+ swap 'rlp ! ; ) drop
+	rlp rle <? ( c@+ $ff and swap 'rlp ! ; ) drop
+	'rlb 8192 os.read 0 >? ( 'rlb + 'rle ! 'rlb c@+ $ff and swap 'rlp ! ; ) drop
 	-1 ;
 
 ::.readline | 'buf max -- 'buf/0 ; line of stdin without the LF in 'buf (up to max-1 bytes, the rest comes in the next call); 0 at the end of the input
@@ -166,7 +166,9 @@
 	drop over =? ( 2drop 0 ; ) 0 swap c! ;
 
 ::.readall | -- str ; all the rest of stdin in free memory, ends with 0 (the memory is reserved)
-	here dup >r ( dup $10000 os.read 0 >? + ) drop 0 swap c!+ 'here ! r> ;
+	here dup >r
+	dup rlp rle over - cmove rle rlp - + 0 'rlp ! 0 'rle !	| pending bytes of .readline
+	( dup $10000 os.read 0 >? + ) drop 0 swap c!+ 'here ! r> ;
 
 ::.^[ | -- ; add ESC [ (start of a terminal control sequence)
 	$5b1b .wemit ;
