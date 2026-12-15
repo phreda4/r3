@@ -18,6 +18,8 @@
 |LIN| ^r3/lib/posix/lin-term.r3
 |MAC| ^r3/lib/mac/mac-term.r3
 |HAI| ^r3/lib/posix/hai-term.r3
+| to compile the lib alone (metabuild, metahelp) on Windows, where no |LIN| |MAC| |HAI| line is active
+|META| ^r3/lib/posix/lin-term.r3
 ^r3/lib/core.r3
 ^r3/lib/parse.r3
 

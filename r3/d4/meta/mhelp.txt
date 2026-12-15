@@ -280,19 +280,24 @@ bgr2rgb | BGR -- RGB ; swap the red and blue channels of a 24-bit color (the alp
 [F12] | -- key ; key code of F12 (as returned by getch)
 .flush | -- ; write the output buffer to the terminal and empty it
 .cl | -- ; empty the output buffer without writing it
-.type | str cnt -- ; add cnt bytes of str to the output buffer (it is flushed first if they do not fit)
+.type | str cnt -- ; add cnt bytes of str to the output buffer
 .emit | char -- ; add a byte to the output buffer (flushes when full)
 .uemit | cp -- ; add the Unicode code point cp, encoded as UTF-8, to the output buffer (invalid ones are ignored)
-.cr | -- ; add a new line (emits LF then CR)
+.cr | -- ; add a new line (emits CR then LF)
 .sp | -- ; add a space
 .write | str -- ; add the string str to the output buffer
-.print | p p .. "" -- ; add formatted text to the output buffer (same format codes as ,print; no flush)
+.print | p p .. "" -- ; add formatted text to the output buffer
 .println | p p .. "" -- ; like .print, then a new line and a flush
+.lf | -- ; add a new line (LF only, for pipes and scripts)
+.printlf | p p .. "" -- ; like .print, then LF (no flush; end the program with .bye or .flush)
+.bye | code -- ; flush the output, restore the terminal and end the program with exit code
+.readline | 'buf max -- 'buf/0 ; line of stdin without the LF in 'buf (up to max-1 bytes, the rest comes in the next call); 0 at the end of the input
+.readall | -- str ; all the rest of stdin in free memory, ends with 0 (the memory is reserved)
 .^[ | -- ; add ESC [ (start of a terminal control sequence)
 .[w | str -- ; add ESC [ and the string str (control sequence)
 .[p | p p .. "" -- ; add ESC [ and formatted text (control sequence)
-.nsp | n -- ; add n spaces (n >= 2: it uses the repeat sequence)
-.nch | n char -- ; add char repeated n times, with the terminal repeat sequence (n >= 2, one-byte chars only)
+.nsp | n -- ; add n spaces
+.nch | n char -- ; add char repeated n times
 .ndel | n -- ; erase n characters from the cursor, the cursor does not move
 .rep | cnt "car" -- ; add the string car cnt times (multibyte safe)
 .fwrite | str -- ; like .write and flush
@@ -354,8 +359,8 @@ bgr2rgb | BGR -- RGB ; swap the red and blue channels of a 24-bit color (the alp
 .bc | n -- ; set the background color n of the 256 color palette
 .fgrgb | r g b -- ; set the foreground true color (each 0..255)
 .bgrgb | r g b -- ; set the background true color (each 0..255)
-.fg32 | rgb -- ; set the foreground true color rrggbb
-.bg32 | rgb -- ; set the background true color rrggbb
+.fg32 | rgb -- ; set the foreground true color $rrggbb
+.bg32 | rgb -- ; set the background true color $rrggbb
 .Bold | -- ; text attribute: bold
 .NBold | -- ; text attribute: bold off
 .Dim | -- ; text attribute: dim
@@ -377,6 +382,7 @@ pad | input buffer (128 bytes) with the text read by .input
 .input | -- ; read a line of text into pad (echo, UTF-8, up to 120 bytes); Enter accepts, ESC cancels leaving pad empty
 .printe | p p .. "" -- ; like .print but each ^ is sent as ESC (to write control sequences)
 strcpybuf | 'mem -- ; copy the output buffer (with a final 0) to 'mem and empty it
+.free | -- ; restore the terminal: flush the output, mouse off, leave the alternate screen, reset colors, show the cursor, original modes
 r3run | "" -- ; run the program "" with the r3 executable of the system and wait for it to end
 ms | ms -- ; sleep for ms milliseconds
 msec | -- msec ; milliseconds counter (monotonic clock; Windows: since the system start)
@@ -626,6 +632,7 @@ memcpy_p16f32
 memcpy_avx
 inisharev | 'varshare --
 endSharev | 'varshare --
+unlinkshare | 'varshare -- ; remove the object (the name is free for the next session)
 socket-ini | Windows: inicializar Winsock2
 socket-end | Windows: limpiar Winsock2
 socket-create | ( family type protocol -- sock )
@@ -1513,6 +1520,24 @@ q4nor | 'q -- ; normalize the quaternion to length 1.0 (a zero quaternion become
 q4lenf | 'q -- 1/len ; fast approximation of 1/length, only good for lengths near 1
 q4norf | 'q -- ; fast normalization with q4lenf, only for quaternions already near unit length
 q4integrate | 'q 'omega dt -- ; advance quaternion q by the angular velocity vector omega during dt (fixed point), then renormalize with q4norf
+vt.clear | -- ; discard the pending input
+vt.feed | addr n -- ; add bytes to the pending input (tests, or other readers)
+evtmx
+evtmy
+evtmb
+evtmw
+evtmxy
+vt.step | -- type ; parse one token: 0 = none, 1 = key (evtkey), 2 = mouse
+rows
+cols
+.getterminfo | -- ; update rows cols (80x24 if the terminal does not tell)
+.onresize | 'callback --
+inevt | -- type | 0 if no event
+getevt | -- type | wait for event
+evtkey | -- key
+inkey | -- key | 0 if no key
+.enable-mouse | -- ; ask the terminal for mouse events (once)
+.disable-mouse | -- ; stop the mouse events (only if they were enabled)
 WEBCAM_FMT_RGB24
 WEBCAM_FMT_RGB32
 WEBCAM_FMT_YUYV
@@ -2125,12 +2150,10 @@ pad.reset | 'var max -- 'var max ; prepare the line editor on the buffer 'var of
 pad.draw | 'buff -- ; draw the edited line at the cursor with a blinking cursor and handle the keys: SDLchar to insert or overwrite, left, right, backspace, delete, home, end and insert to change the mode
 .xwrite | str -- ; write the string with a big font (the xz font: every character is 8 columns by 4 rows of shade block characters, 2 bits per cell)
 .awrite | str -- ; like .xwrite with the a font
-.vline | h -- ; vertical line of h rows with a light box character (the cursor goes down)
+.vline | x h -- ; vertical line of h rows in column x from the cursor row (the cursor goes down)
 .hline | w -- ; horizontal line of w columns with a light box character
-.vlined | h -- ; vertical double line of h rows
+.vlined | x h -- ; vertical double line of h rows in column x from the cursor row
 .hlined | w -- ; horizontal double line of w columns
-.vline2 | h -- ; variant of .vline used when the box touches the last screen column
-.vlined2 | h -- ; variant of .vlined used when the box touches the last screen column
 .boxl | x y w h -- ; box of light lines at x y of w by h cells
 .boxc | x y w h -- ; box of light lines with rounded corners
 .boxd | x y w h -- ; box of double lines
