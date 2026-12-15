@@ -29,13 +29,13 @@
 |WIN|	$F001F 0 pick2 24 + OpenFileMappingA 0? ( drop createmapv ) dup pick2 8 + !
 |WIN|	$f001F 0 0 pick4 16 + @ MapViewOfFile swap !
 
-|LIN|	dup 24 + $2 $1b6 shm_open 32 << 32 >> -? ( drop createmapv ) over 8 + !
+|LIN|	dup 24 + $2 $1b6 shm_open -? ( drop createmapv ) over 8 + !
 |LIN|	0 over 16 + @  $3 1 pick4 8 + @ 0 libc-mmap swap ! | $3 PROT_READ|PROT_WRITE
 
-|MAC|	dup 24 + $2 $1b6 shm_open 32 << 32 >> -? ( drop createmapv ) over 8 + !
+|MAC|	dup 24 + $2 $1b6 shm_open -? ( drop createmapv ) over 8 + !
 |MAC|	0 over 16 + @  $3 1 pick4 8 + @ 0 libc-mmap swap ! | $3 PROT_READ|PROT_WRITE
 
-|HAI|	dup 24 + $2 $1b6 shm_open 32 << 32 >> -? ( drop createmapv ) over 8 + !
+|HAI|	dup 24 + $2 $1b6 shm_open -? ( drop createmapv ) over 8 + !
 |HAI|	0 over 16 + @  $3 1 pick4 8 + @ 0 libc-mmap swap ! | $3 PROT_READ|PROT_WRITE
 	;
 	

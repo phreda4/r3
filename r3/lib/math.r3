@@ -23,6 +23,8 @@
 	1 >> ;
 ::2* | n -- n*2 ; shift left by 1
 	1 << ;
+::32>64 | n -- n' ; sign-extend the low 32 bits (the int result of a C function: -1 comes as $ffffffff)
+	32 << 32 >> ;
 
 |---- fixed point 48.16
 ::*.s | a b -- c ; fixed point multiply (a*b >> 16), only for small numbers: the product must fit in 64 bits

@@ -55,7 +55,7 @@
 #fds 0 0
 
 ::kbhit | -- n ; > 0 if there is input to read (0 on error; select returns a 32 bit int)
-	1 'fds 2dup ! 0 0 'tv libc-select 32 << 32 >> -? ( drop 0 ) ;
+	1 'fds 2dup ! 0 0 'tv libc-select -? ( drop 0 ) ;
 
 ::os.read | buf n -- len ; read up to n bytes from stdin (what kbhit says is waiting)
 	0 -rot libc-read ;

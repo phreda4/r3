@@ -521,6 +521,7 @@ nword+ | adr n -- adr' ; adr + n * 2 (address of word n of a table)
 1- | n -- n-1 ; decrement
 2/ | n -- n/2 ; arithmetic shift right by 1 (rounds toward minus infinity)
 2* | n -- n*2 ; shift left by 1
+32>64 | n -- n' ; sign-extend the low 32 bits (the int result of a C function: -1 comes as $ffffffff)
 *.s | a b -- c ; fixed point multiply (a*b >> 16), only for small numbers: the product must fit in 64 bits
 *. | a b -- c ; fixed point multiply (a*b >> 16 with a 128-bit product), rounds toward minus infinity
 *.f | a b -- c ; like *. but rounds toward zero

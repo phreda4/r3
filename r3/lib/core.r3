@@ -32,7 +32,6 @@
 |HAI|	'te @+ 1000 * swap @ 1000000/ + 
 	;		
 #aux	
-:32>64 32 << 32 >> ;
 	
 	
 ::load | 'from "filename" -- 'to ; read the whole file into memory at 'from; 'to = address after the last byte read ('from if it can't be opened), no 0 added
@@ -43,11 +42,11 @@
 |WIN|		aux + aux 1? drop ) drop
 |WIN|	swap CloseHandle 
 |LIN|	0? ( drop ; )
-|LIN|	$0 0 libc-open 32>64 -? ( drop ; ) | adr FILE
+|LIN|	$0 0 libc-open -? ( drop ; ) | adr FILE
 |LIN|	swap ( 2dup $ffff libc-read 1? + ) drop
 |LIN|	swap libc-close drop
 |MAC|	0? ( drop ; )
-|MAC|	$0 0 libc-open 32>64 -? ( drop ; ) | adr FILE
+|MAC|	$0 0 libc-open -? ( drop ; ) | adr FILE
 |MAC|	swap ( 2dup $ffff libc-read 1? + ) drop
 |MAC|	swap libc-close drop
 	;
@@ -59,13 +58,13 @@
 |WIN|	r> CloseHandle 
 
 |LIN|	0? ( 3drop ; )
-|LIN|	$241 $1a4 libc-open 32>64 -? ( 3drop ; )
+|LIN|	$241 $1a4 libc-open -? ( 3drop ; )
 |LIN|	dup >r
 |LIN|	-rot libc-write drop
 |LIN|	r> libc-close drop 
 
 |MAC|	0? ( 3drop ; )
-|MAC|	$1a4 libc-creat 32>64	| O_WRONLY|O_CREAT|O_TRUNC (no variadic open: Apple arm64 ABI)
+|MAC|	$1a4 libc-creat	| O_WRONLY|O_CREAT|O_TRUNC (no variadic open: Apple arm64 ABI)
 |MAC|	-? ( 3drop ; )
 |MAC|	dup >r
 |MAC|	-rot libc-write drop
@@ -74,7 +73,7 @@
 | Haiku: O_CREAT is $200, O_TRUNC $400, O_APPEND $800 ( Linux: $40 $200 $400 ): save = WRONLY|CREAT|TRUNC $601, append = WRONLY|CREAT|APPEND $a01
 
 |HAI|	0? ( 3drop ; )
-|HAI|	$601 $1a4 libc-open 32>64 -? ( 3drop ; )
+|HAI|	$601 $1a4 libc-open -? ( 3drop ; )
 |HAI|	dup >r
 |HAI|	-rot libc-write drop
 |HAI|	r> libc-close drop 
@@ -88,20 +87,20 @@
 |WIN|	r> CloseHandle 
 
 |LIN|	0? ( 3drop ; )
-|LIN|	$441 $1a4 libc-open 32>64 -? ( 3drop ; )
+|LIN|	$441 $1a4 libc-open -? ( 3drop ; )
 |LIN|	dup >r
 |LIN|	-rot libc-write drop
 |LIN|	r> libc-close drop 
 
 |MAC|	0? ( 3drop ; )
-|MAC|	dup 0 libc-access 32>64 -? ( over $1a4 libc-creat 32>64 libc-close drop ) drop
-|MAC|	$9 0 libc-open 32>64	| O_WRONLY|O_APPEND
+|MAC|	dup 0 libc-access -? ( over $1a4 libc-creat libc-close drop ) drop
+|MAC|	$9 0 libc-open	| O_WRONLY|O_APPEND
 |MAC|	-? ( 3drop ; ) dup >r
 |MAC|	-rot libc-write drop
 |MAC|	r> libc-close drop 
 
 |HAI|	0? ( 3drop ; )
-|HAI|	$a01 $1a4 libc-open 32>64 -? ( 3drop ; )
+|HAI|	$a01 $1a4 libc-open -? ( 3drop ; )
 |HAI|	dup >r
 |HAI|	-rot libc-write drop
 |HAI|	r> libc-close drop 
@@ -116,8 +115,8 @@
 
 ::filexist | "file" -- 0=no ; not 0 if the file exists, 0 if it does not
 |WIN|	GetFileAttributes $ffffffff xor 
-|LIN|	0 libc-access $ffffffff xor 
-|MAC|	0 libc-access 32>64 1+ 	| access: 0 ok / -1 error
+|LIN|	0 libc-access 1+ 	| access: 0 ok / -1 error
+|MAC|	0 libc-access 1+ 	| access: 0 ok / -1 error
 	;
 
 	
@@ -147,8 +146,8 @@
 		
 ::fileinfo | "file" -- 0=not exist ; load the information of a file (for fileisize, fileijul, file*time); 0 if it does not exist
 |WIN|	0 'fileatrib GetFileAttributesEx  
-|LIN|	'fileatrib libc-stat 32>64 0? ( drop 1 ; ) drop 0 
-|MAC|	'fileatrib libc-stat 32>64 0? ( drop 1 ; ) drop 0
+|LIN|	'fileatrib libc-stat 0? ( drop 1 ; ) drop 0 
+|MAC|	'fileatrib libc-stat 0? ( drop 1 ; ) drop 0
 	;
 
 
