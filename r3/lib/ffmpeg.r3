@@ -1,4 +1,4 @@
-| ffmpeg.dll
+| ffmpeg.dll / libffmpeg.so / libffmpeg.dylib
 | PHREDA 2024
 
 ^r3/lib/core.r3
@@ -12,6 +12,12 @@
 #sys-VideoTex
 #sys-PlayVideo
 #sys-StopVideo
+#sys-PauseVideo
+#sys-SeekVideo
+#sys-SeekVideoFrame
+#sys-SpeedVideo
+#sys-VideoPos
+#sys-ShutdownVideo
 
 ::IniVideo sys-IniVideo sys1 drop ;
 ::LoadVideo sys-LoadVideo sys2 ;
@@ -22,17 +28,52 @@
 ::PlayVideo sys-PlayVideo sys1 drop ;
 ::StopVideo sys-StopVideo sys1 drop ;
 
+| PlayVideo ALTERNA pausa/play. Para estado explicito usar PauseVideo.
+::PauseVideo | video on --       1=pausa 0=play
+	sys-PauseVideo sys2 drop ;
+
+| tiempo en punto fijo 48.16 (1.0 = 1 segundo = $10000), igual que el resto de r3
+::SeekVideo | video t --         ir a t y seguir reproduciendo
+	sys-SeekVideo sys2 drop ;
+
+::SeekVideoFrame | video n --    ir al frame n (0 = primero)
+	sys-SeekVideoFrame sys2 drop ;
+
+::SpeedVideo | video pct --      100=x1 (con audio) 50=x0.5 200=x2 (sin audio) 10..400
+	sys-SpeedVideo sys2 drop ;
+
+::VideoPos | video -- t          posicion actual 48.16 (la nativa se llama VideoTime)
+	sys-VideoPos sys1 ;
+
+| detiene todos los videos y espera sus hilos: llamar antes de destruir el renderer / salir
+::ShutdownVideo | --
+	sys-ShutdownVideo sys0 drop ;
+
 ##LOADING		$20
 ##VID_NO_AUDIO  $10
 ##VID_LOOP		$8
 ##VID_WAIT		$4
+##VID_KEEP		$40 | al terminar queda en el ultimo frame esperando un seek
+##VID_ENDED	$80 | (solo lectura en VideoFlag) llego al final con VID_KEEP
 
 ::VideoTime | video -- len
 	videoFlag 32 >> 0 max ;
 	
 ::VideoSize | video -- w h
 	videoFlag 8 >> dup 12 >> $fff and swap $fff and ;
-	
+
+::VideoEnded | video -- 0/$80
+	videoFlag $80 and ;
+
+::SeekVideoSec | video sec --
+	16 << SeekVideo ;
+
+::SeekVideoMs | video ms --
+	16 << 1000 / SeekVideo ;
+
+::VideoPosMs | video -- ms
+	VideoPos 1000 16 *>> ;
+
 |----------------------	
 #vert [ 0 0 0 0 0
 		0 0 0 0 0
@@ -104,8 +145,10 @@
 	
 |----- BOOT	
 :
-	".\\dll" SetDllDirectory
-	"ffmpegdll.dll" loadlib
+|WIN|	".\\dll" SetDllDirectory
+|WIN|	"ffmpeg.dll" loadlib
+|LIN|	"dll/libffmpeg.so" loadlib
+|MAC|	"dll/libffmpeg.dylib" loadlib
 	dup "IniVideo" getproc 'sys-IniVideo !	
 	dup "LoadVideo" getproc 'sys-LoadVideo !
 	dup "VideoBox" getproc 'sys-VideoBox !
@@ -114,7 +157,13 @@
 	dup "VideoTex" getproc 'sys-VideoTex ! 
 	dup "PlayVideo" getproc 'sys-PlayVideo !	
 	dup "StopVideo" getproc 'sys-StopVideo !
+	dup "PauseVideo" getproc 'sys-PauseVideo !
+	dup "SeekVideo" getproc 'sys-SeekVideo !
+	dup "SeekVideoFrame" getproc 'sys-SeekVideoFrame !
+	dup "SpeedVideo" getproc 'sys-SpeedVideo !
+	dup "VideoTime" getproc 'sys-VideoPos !
+	dup "ShutdownVideo" getproc 'sys-ShutdownVideo !
 	drop
-	"" SetDllDirectory
+|WIN|	"" SetDllDirectory
 	;
 

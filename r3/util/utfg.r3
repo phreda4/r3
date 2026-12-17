@@ -121,36 +121,47 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 ::.hlined | w -- ; horizontal double line of w columns
 	"═" .rep ;
 
-::.boxl | x y w h -- ; box of light lines at x y of w by h cells
-	3 <? ( 4drop ; ) swap
-	3 <? ( 4drop ; ) swap
-	2over .at
-	"┌" .write over 2 - "─" .rep "┐" .write
-	2 - 2swap 1+ | w h x y
-	2dup .at over pick3 .vline
-	"└" .write pick3 2 - "─" .rep "┘" .write 
-	>r rot + 1- r> over swap .at swap .vline ;
+|---- boxes
+:vsides | w h x "c" -- ;
+	ab[ >a
+	rot over + 1- >b	| h x   (B = x + w - 1)
+	27 27 a> b> 27 a>
+	"%s%k[%dG%s%k[B%k[%dG" sprint
+	.rep ]ba ;
 
-::.boxc | x y w h -- ; box of light lines with rounded corners
+::.boxl | x y w h -- ;
 	3 <? ( 4drop ; ) swap
-	3 <? ( 4drop ; ) swap
-	2over .at
-	"╭" .write over 2 - "─" .rep "╮" .write
-	2 - 2swap 1+ | w h x y
-	2dup .at over pick3 .vline
-	"╰" .write pick3 2 - "─" .rep "╯" .write 
-	>r rot + 1- r> over swap .at swap .vline ;
+	3 <? ( 4drop ; ) swap	| x y w h
+	2swap 2dup .at		| w h x y
+	pick3 2 - dup >r	| w h x y w-2   (R: w-2)
+	"┌" .write "─" .rep "┐" .write
+	over swap 1+ .at	| w h x
+	swap 2 - swap		| w h-2 x
+	"│" vsides 
+	"└" .write r> "─" .rep "┘" .write ;	
 
-::.boxd | x y w h -- ; box of double lines
+::.boxc | x y w h -- ;
 	3 <? ( 4drop ; ) swap
+	3 <? ( 4drop ; ) swap	| x y w h
+	2swap 2dup .at		| w h x y
+	pick3 2 - dup >r	| w h x y w-2   (R: w-2)
+	"╭" .write "─" .rep "╮" .write
+	over swap 1+ .at	| w h x
+	swap 2 - swap		| w h-2 x
+	"│" vsides 
+	"╰" .write r> "─" .rep "╯" .write ;	
+
+::.boxd | x y w h -- ;
 	3 <? ( 4drop ; ) swap
-	2over .at
-	"╔" .write over 2 - "═" .rep "╗" .write
-	2 - 2swap 1+ | w h x y
-	2dup .at over pick3 .vlined
-	"╚" .write pick3 2 - "═" .rep "╝" .write 
-	>r rot + 1- r> over swap .at swap .vlined ;
-		
+	3 <? ( 4drop ; ) swap	| x y w h
+	2swap 2dup .at		| w h x y
+	pick3 2 - dup >r	| w h x y w-2   (R: w-2)
+	"╔" .write "═" .rep "╗" .write
+	over swap 1+ .at	| w h x
+	swap 2 - swap		| w h-2 x
+	"║" vsides 
+	"╚" .write r> "═" .rep "╝" .write ;	
+
 ::.boxf | x y w h -- ; fill the area x y w h with spaces using the current colors
 	1 <? ( 4drop ; ) swap 
 	1 <? ( 4drop ; ) swap

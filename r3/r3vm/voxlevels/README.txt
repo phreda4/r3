@@ -17,12 +17,4 @@ Colors (the numbers of Replicube): white 1, grey 2, black 3, darkbrown 4, brown 
 orange 8, yellow 9, lightgreen 10, green 11, darkblue 12, blue 13, lightblue 14, purple 15, peach 16.
 17..28 are extra colors, 29..31 are used to mark the differences.
 
-The puzzles r001 .. r076 are translations to r3forth of the solutions of the collection
-"Replicube Solutions" for the game Replicube (levels 001 to 076). They were checked voxel by voxel
-against the original Lua code. Notes:
- - The collection does not include the size of the grid of each level: they were chosen to fit the
-   code (even sizes go from -(n/2-1) to n/2, as in the game).
- - The numbers of the colors that are used with arithmetic (red + y, x + y + 10 ...) follow the
-   order above, which was deduced from the solutions.
- - 068-burger uses two variables that the collection does not define: r = 6 and d = round(sqrt(x^2+z^2)).
- - The files 01 .. 08 are original warm-up puzzles.
+

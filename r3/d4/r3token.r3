@@ -321,7 +321,7 @@
 
 	
 :.basevar | adr nro -- adr
-	dup 6 + ,t 
+	2dup 6 + ,t drop
 	2 =? ( drop ',cv 'gmem ! >>sp ; )	| (
 	3 =? ( drop ',qv 'gmem ! >>sp ; )	| )
 	4 =? ( drop ',dv 'gmem ! >>sp ; )	| [

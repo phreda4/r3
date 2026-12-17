@@ -14,7 +14,7 @@
 | Free mode: one cube, you write the code and see the result.
 |
 | F1 run | F2 hint | F3 differences | F4 reset view | F5 axes | ESC back / quit
-| mouse: left drag = orbit the cubes (each one around its own center) | right/middle = move | wheel = zoom
+| mouse: left drag = orbit the camera around the cubes | right/middle = move | wheel = zoom
 |
 | ssmulti sprites: 0..nlevels-1 = targets, nlevels = player result, nlevels+1 = free mode cube
 
@@ -34,7 +34,7 @@
 ^r3/r3vm/voxlevels.r3
 
 |----------------------------------
-| camera (fixed; it only zooms and moves, the models are the ones that turn)
+| camera: it orbits around the middle point of the cubes (cam_pit < 0 = above)
 #cam_yaw 0.0
 #cam_pit -0.05
 #cdist 3.2
@@ -52,7 +52,7 @@
 	>a 'tgt @ a!+ 'tgt 8 + @ a!+ 'tgt 16 + @ a! ;
 
 :makecam
-	cam_yaw sincos cam_pit -0.24 max 0.24 min sincos
+	cam_yaw sincos cam_pit -0.24 max 0.12 min sincos
 	'camAdv >a
 	pick2 neg over *. a!+
 	over neg a!+
@@ -75,38 +75,16 @@
 	'camEye 'camTo 'camUp rl_camera ;
 
 |----------------------------------
-| orbit: a single camera cannot orbit two cubes around their own centers, so each cube is
-| turned by the orbit rotation (as if one camera turned around each one). The yaw also
-| turns the sun (the light stays fixed to the cube, like with a camera orbit); the pitch goes
-| from a side view to a top view
+| orbit: there is a single camera and two cubes. The camera orbits around the middle point of
+| both, and each frame the cubes are placed along the vertical axis of the screen (up and down
+| from that point). So each one is seen as if a camera orbited around it, and they never overlap.
 #xp #yp
-#ryaw 0.12 #rpit 0.03		| orbit angles (turns)
-#qx #qy #qz #qw
-#qcur
-#qsy #qcy #qsx #qcx
+#ct 0 0 0				| center of the target cube (or of the only cube)
+#cb 0 0 0				| center of the result cube
 
-:calcq	| quaternion: yaw around the vertical axis, then pitch around the screen x axis
-	ryaw 2/ dup sin 'qsy ! cos 'qcy !
-	rpit 2/ dup sin 'qsx ! cos 'qcx !
-	qcy qsx *. 'qx !
-	qsy qcx *. 'qy !
-	qsy qsx *. 'qz !
-	qcy qcx *. 'qw !
-	qx qy qz qw packq 'qcur ! ;
-
-#qvx #qvy #qvz #qtx #qty #qtz
-:qrot | x y z -- x' y' z'		; rotates a vector with the quaternion
-	'qvz ! 'qvy ! 'qvx !
-	qy qvz *. qz qvy *. - 2* 'qtx !
-	qz qvx *. qx qvz *. - 2* 'qty !
-	qx qvy *. qy qvx *. - 2* 'qtz !
-	qvx qw qtx *. + qy qtz *. + qz qty *. -
-	qvy qw qty *. + qz qtx *. + qx qtz *. -
-	qvz qw qtz *. + qx qty *. + qy qtx *. - ;
-
-:rotmouse	| orbit
-	sdlx dup xp - 0.0015 * 'ryaw +! 'xp !
-	sdly dup yp - 0.0015 * rpit + -0.05 max 0.2 min 'rpit ! 'yp ! ;
+:orbitmouse		| the scene follows the mouse: drag right = it turns to the right, drag down = the camera goes up
+	sdlx dup xp - 0.0015 * 'cam_yaw +! 'xp !
+	sdly dup yp - -0.0015 * cam_pit + -0.24 max 0.12 min 'cam_pit ! 'yp ! ;
 
 :panmouse
 	sdlx dup xp - 0.0015 * cdist *. 'tgt 'camLat pick2 v3+* drop 'xp !
@@ -122,19 +100,11 @@
 
 |----------------------------------
 | lights: sun (with shadow) fixed to the cubes + point light at the camera
-#sun_az 0.625
-#sun_el 0.09
-#sdx #sdy #sdz
 
-:setsun | the sun turns with the yaw of the cubes only: the pitch (up to a top view) does not move it,
-	| so the shadow of a cube never falls on the other one
-	sun_el cos sun_az cos *.
-	sun_el sin
-	sun_el cos sun_az sin *.
-	'sdz ! 'sdy ! 'sdx !
-	sdx ryaw cos *. sdz ryaw sin *. +
-	sdy
-	sdz ryaw cos *. sdx ryaw sin *. -
+:setsun | the sun follows the camera, from its upper left: the shadow of a cube never falls on the other
+	'camAdv @ 0.70 *. 'camVU @ 0.55 *. + 'camLat @ 0.45 *. +
+	'camAdv 8 + @ 0.70 *. 'camVU 8 + @ 0.55 *. + 'camLat 8 + @ 0.45 *. +
+	'camAdv 16 + @ 0.70 *. 'camVU 16 + @ 0.55 *. + 'camLat 16 + @ 0.45 *. +
 	1.0 1.0 1.0 1.0 ss3dsun ;
 
 :light
@@ -161,6 +131,7 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 #oscl 3.0
 :vox 0.01 oscl *. ;
 :half 32 vox * 2/ ;
+#qid					| identity rotation of the cubes
 
 |----------------------------------
 | 3dsprites and voxels
@@ -180,10 +151,10 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	16 gnx 1 - 2/ - 'bx0 ! bx0 gnx + 1 - 'bx1 !
 	16 gny 1 - 2/ - 'by0 ! by0 gny + 1 - 'by1 !
 	16 gnz 1 - 2/ - 'bz0 ! bz0 gnz + 1 - 'bz1 !
-	gnx gny max gnz max 1 max 32 16 << swap / 'lscale ! ;
+	gnx gny max gnz max 1 max 32 16 << swap / 10.0 min 'lscale ! ;		| ss3d: the scale must stay below 32
 
 :scalefor | n -- fixed			; scale of the cubes of the puzzle n
-	lvgrid max max 1 max 32 16 << swap / ;
+	lvgrid max max 1 max 32 16 << swap / 10.0 min ;
 
 :gridlevel | n --
 	lvgrid setgridn ;
@@ -437,11 +408,11 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 
 #gap 1.75
 :resetang
-	-0.05 'cam_pit ! 0.0 'cam_yaw ! 0.12 'ryaw ! 0.03 'rpit ! 206 'camsx ! ;
+	-0.10 'cam_pit ! 0.12 'cam_yaw ! 206 'camsx ! ;
 
 :resetview
 	freemode 1? ( drop 0.0 half 0.0 settgt 3.4 'cdist ! resetang ; ) drop
-	0.0 half gap 2/ + 0.0 settgt 5.2 'cdist !
+	0.0 half 0.0 settgt 5.2 'cdist !
 	resetang ;
 
 #mtop 0				| first visible row of the menu
@@ -449,7 +420,7 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 :gotitle
 	0 'scr !
 	0.0 half 0.0 settgt
-	2.6 'cdist ! -0.08 'cam_pit ! 0.0 'cam_yaw ! 230 'camsx ! ;
+	2.6 'cdist ! -0.10 'cam_pit ! 0.12 'cam_yaw ! 230 'camsx ! ;
 
 :enterplay
 	1 'scr !
@@ -482,15 +453,22 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	lv nlevels =? ( drop 1.0 ; ) drop lv scalefor ;
 
 :placetitle
-	0 half 0 qcur oscl titlescale *. titlespr $ffffff00 0 ss3dset
+	'tgt @ 'tgt 8 + @ 'tgt 16 + @ qid oscl titlescale *. titlespr $ffffff00 0 ss3dset
 	1 ss3dlen! ;
 
+:placecenters | after makecam: up and down from the middle point, along the up vector of the camera
+	'ct cpytgt 'cb cpytgt
+	freemode 1? ( drop ; ) drop
+	'ct 'camVU gap 2/ v3+*
+	'cb 'camVU gap 2/ neg v3+* ;
+
 :placeplay
+	placecenters
 	freemode 1? ( drop
-		0 half 0 qcur oscl lscale *. rspr $ffffff00 0 ss3dset
+		'cb @ 'cb 8 + @ 'cb 16 + @ qid oscl lscale *. rspr $ffffff00 0 ss3dset
 		1 ss3dlen! ; ) drop
-	0 half gap + 0 qcur oscl lscale *. lv $ffffff00 0 ss3dset
-	0 half 0 qcur oscl lscale *. rspr $ffffff00 1 ss3dset
+	'ct @ 'ct 8 + @ 'ct 16 + @ qid oscl lscale *. lv $ffffff00 0 ss3dset
+	'cb @ 'cb 8 + @ 'cb 16 + @ qid oscl lscale *. rspr $ffffff00 1 ss3dset
 	2 ss3dlen! ;
 
 |----------------------------------
@@ -505,7 +483,7 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	immMouse
 	1 =? ( wheelcam )
 	2 =? ( dnmouse )
-	3 =? ( sdlb 1 =? ( rotmouse ) 2 =? ( panmouse ) 4 =? ( panmouse ) drop )
+	3 =? ( sdlb 1 =? ( orbitmouse ) 2 =? ( panmouse ) 4 =? ( panmouse ) drop )
 	drop ;
 
 | screen position of a point of the scene (camera fixed, only zoom and move change it)
@@ -525,8 +503,13 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	sh 2/ pju ppu *. 16 >> - ;
 
 #lt #lw #lsx #lsy #lcol
-:cubelabel | "text" x y z color --	; a label at the left of the cube whose center is x y z
-	'lcol ! projpt 'lsy ! 'lsx !
+#lbx #lby #lbz
+:cubelabel | "text" cx cy cz color --	; a label at the left of the cube whose center is cx cy cz
+	'lcol ! 'lbz ! 'lby ! 'lbx !
+	lbx 'camLat @ 0.9 *. +
+	lby 'camLat 8 + @ 0.9 *. +
+	lbz 'camLat 16 + @ 0.9 *. +
+	projpt 'lsy ! 'lsx !
 	dup 'lt ! txw nip 'lw !
 	$b0101418 'fcolor !
 	6 lsx lw - 24 - lsy 15 - lw 16 + 30 fround
@@ -534,7 +517,6 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	lsx lw - 16 - lsy 11 - txat lt txwrite
 	$ffffffff 'fcolor ! ;
 
- 
 |--- axes of the cubes: x red, y green, z blue, along the edges of the grid, numbered with the coordinates of the code
 #showaxes 1
 #pcx #pcy #pcz			| center of the cube that is being drawn
@@ -552,7 +534,6 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	32 - vsz * 2/ 'ptz !
 	32 - vsz * 2/ 'pty !
 	32 - vsz * 2/ 'ptx !
-	ptx pty ptz qrot 'ptz ! 'pty ! 'ptx !
 	ptx pcx + pty pcy + ptz pcz + projpt ;
 
 :axpt | t -- sx sy		; point at t (half voxels) of the current axis, on the edge of the grid
@@ -619,9 +600,9 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 
 :cubeaxes
 	showaxes 0? ( drop ; ) drop
-	freemode 1? ( drop 0 half 0 axes ; ) drop
-	0 half gap + 0 axes
-	0 half 0 axes ;
+	freemode 1? ( drop 'cb @ 'cb 8 + @ 'cb 16 + @ axes ; ) drop
+	'ct @ 'ct 8 + @ 'ct 16 + @ axes
+	'cb @ 'cb 8 + @ 'cb 16 + @ axes ;
 
 :doaxes 1 showaxes xor 'showaxes ! ;
 
@@ -714,8 +695,8 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	drop ;
 
 :titleframe
-	0.0008 'ryaw +! calcq setsun
-	makecam placetitle
+	0.0008 'cam_yaw +!
+	makecam setsun placetitle
 	rl_frame_begin SS3Ddraw light rl_frame_end
 	fini
 	uiStart 4 4 uiPad
@@ -789,11 +770,11 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	freemode 1? ( drop uiLn ; ) drop
 	'dohint "Hint F2" uiNBtn 'dodiff "Diff F3" uiNBtn uiLn ;
 
-:cubelabels | a label at the left of each cube (the camera looks along +x: the screen axis is z)
+:cubelabels | a label at the left of each cube
 	freemode 1? ( drop
-		"YOUR CUBE" 0 half -0.85 $ff80ff80 cubelabel ; ) drop
-	"TARGET" 0 half gap + -0.85 $ff80d0ff cubelabel
-	"YOUR RESULT" 0 half -0.85 $ff80ff80 cubelabel ;
+		"YOUR CUBE" 'cb @ 'cb 8 + @ 'cb 16 + @ $ff80ff80 cubelabel ; ) drop
+	"TARGET" 'ct @ 'ct 8 + @ 'ct 16 + @ $ff80d0ff cubelabel
+	"YOUR RESULT" 'cb @ 'cb 8 + @ 'cb 16 + @ $ff80ff80 cubelabel ;
 
 :rightui | buttons over the 3d area (after the mouse zone of the camera, so they win the click)
 	sw 154 - 12 142 30 uiBox
@@ -829,7 +810,7 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	drop ;
 
 :playframe
-	calcq setsun makecam placeplay
+	makecam setsun placeplay
 	rl_frame_begin SS3Ddraw light rl_frame_end
 	fini
 	uiStart 4 4 uiPad
@@ -878,6 +859,7 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	2048 ss3dshadowini
 	1 ss3dshadowauto
 	0.15 'rl_ao_radius !
+	0 0 0 1.0 packq 'qid !
 	'viewresize SDLeventR
 	1 ss3dshadow!
 	1 'rl_ao_on !
