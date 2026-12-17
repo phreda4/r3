@@ -9,51 +9,35 @@
 
 #ftk * 4096 #fpk * 4096 #fnm * 256
 ##fparen 1		| 1: the line ends after ( and [ and the block goes in ; 0: the block stays in the line until a word takes the stack back
-#fi 1 #fb 1 #ffirst 0 #fblank 0
+#fi 1 #fb 1 #fblank 0
 #fbk * 4096 #fbp 0	| one flag per open block: it has a line break inside
 #dm0 0 #dl0 0
 
-|---------------- tokens (the text is a stream: lines are not important, a definition ends at the next : # | in column 0)
+|---------------- tokens: the ones of r3token (r3lex) ; a definition ends at the next : or #
 :skipws | adr -- adr'
 	( dup c@ $ff and 1? 33 <? drop 1+ ) drop ;
 
-:col0? | adr -- adr 0/1
-	dup 1- c@ $ff and
-	10 =? ( drop 1 ; ) 13 =? ( drop 1 ; ) drop 0 ;
+:skipws | adr -- adr'
+	( dup c@ $ff and 1? 33 <? drop 1+ ) drop ;
 
-:bound? | adr -- adr 0/1 ; a definition, data or comment line starts here
-	col0? 0? ( ; ) drop
+:bound? | adr -- adr 0/1 ; a definition or a comment block starts here
 	dup c@ $ff and
-	$3a =? ( drop 1 ; ) $23 =? ( drop 1 ; ) $7c =? ( drop 1 ; )
+	$3a =? ( drop 1 ; ) $23 =? ( drop 1 ; )
+	$7c =? ( drop z.cbound? ; )
 	drop 0 ;
 
-:rtcom | adr -- adr' ; comment up to the end of the line
-	( dup c@ $ff and 1? 13 <>? 10 <>? ca!+ 1+ )
-	drop 0 ca! ;
-
-:rtstr | adr -- adr' ; "string" (a double quote inside is written twice)
-	c@+ ca!+
-	( dup c@ $ff and 1?
-		34 =? ( drop c@+ ca!+ dup c@ $ff and 34 <>? ( drop 0 ca! ; ) )
-		ca!+ 1+ )
-	drop 0 ca! ;
-
-:rtwrd | adr -- adr'
-	( dup c@ $ff and 32 >? ca!+ 1+ )
-	drop 0 ca! ;
+:rtcopy | ini fin -- fin ; the token at A
+	swap ( over <? c@+ ca!+ ) drop 0 ca! ;
 
 :rtok0 | adr -- adr' ; next token, it is written at A (empty at the end)
-	skipws
-	dup c@ $ff and 0? ( drop 0 ca! ; ) drop
-	dup c@ $ff and
-	$7c =? ( drop rtcom ; )
-	$22 =? ( drop rtstr ; )
-	drop rtwrd ;
+	r3lex | ini fin tipo
+	1 =? ( 2drop dup >>cr rtcopy ; ) | a comment is the whole line: it is valid in every platform
+	drop rtcopy ;
 
-::rtokx | adr dst -- adr' ; next token in dst (the lines do not matter)
-	>a rtok0 ;
+::rtokx | adr dst -- adr' ; next token in dst, as the compiler reads it
+	swap r3lex drop rot >a rtcopy ;
 
-:rtok | adr dst -- adr' ; the same, but empty at the next definition (: # | in the first column)
+:rtok | adr dst -- adr' ; a whole token, but empty at the next definition
 	>a skipws bound? 1? ( drop 0 ca! ; ) drop
 	rtok0 ;
 
@@ -148,16 +132,9 @@
 	'ftk c@ $ff and $27 =? ( drop ; ) $22 =? ( drop ; ) drop
 	'ftk wdelta -? ( drop dup brk? 1? ( f-nl ) ) drop ;
 
-:stkcom? | -- 0/1 ; the first token is the stack comment that the definition had
-	ffirst 0? ( ; ) drop
-	0 'ffirst !
-	'ftk c@ $ff and $7c <>? ( drop 0 ; ) drop
-	'ftk "--" findstr 1? ( drop 1 ; ) drop 0 ;
-
 :f-body | adr -- adr'
-	1 'fi ! 1 'fb ! 1 'ffirst ! 0 'fbp !
-	( 'ftk rtok 'ftk c@ $ff and 1? drop
-		stkcom? 0? ( drop f-tok 0 ) drop )
+	1 'fi ! 1 'fb ! 0 'fbp !
+	( 'ftk rtok 'ftk c@ $ff and 1? drop f-tok )
 	drop f-nl ;
 
 |---------------- a definition
@@ -169,8 +146,25 @@
 	" | " ,s
 	dup $ff and 8 << swap 8 >> $ff and or ,mov ;
 
+:blank? | c -- 0/1
+	32 =? ( drop 1 ; ) 9 =? ( drop 1 ; ) drop 0 ;
+
+:sameline? | adr -- adr 0/1 ; a comment follows in the same line
+	dup ( dup c@ $ff and blank? 1? drop 1+ ) drop
+	c@ $ff and $7c =? ( drop 1 ; ) drop 0 ;
+
+:ownstk? | adr -- adr 0/1 ; the next line is a stack comment of the user
+	dup 'fpk rtok drop
+	'fpk c@ $ff and $7c <>? ( drop 0 ; ) drop
+	'fpk "--" findstr 1? ( drop 1 ; ) drop 0 ;
+
+:f-head | i adr -- adr' ; the comment of the user stays ; without it the one of the model is written
+	sameline? 1? ( drop nip 'fpk rtok " " ,s 'fpk ,s ; ) drop
+	ownstk? 1? ( drop nip ; ) drop
+	swap f-stk ;
+
 :f-def | adr i -- adr'
-	swap f-name swap f-stk ,nl
+	swap f-name f-head ,nl
 	f-body
 	,nl 1 'fblank ! ;
 

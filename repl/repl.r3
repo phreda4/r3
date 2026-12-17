@@ -1,3 +1,4 @@
+|MEM 128
 | r3repl2 - REPL environment for R3Forth with a text box of several lines  (folder repl/)  TUI version (util/tui.r3)
 | The box edits a zone as a whole: a definition (:), a data (#), a block of comments (|) or a line to run.
 | What is typed is classified while it is typed: the color of the bar and of the words tells what it is.
@@ -484,14 +485,16 @@
 
 |---------------- guardar el proyecto (core devuelve ok)
 :savefail | --
+	pro 1? ( drop "not saved: the project file is too big, it was not loaded whole" 4 tl+ ; ) drop
 	'ppath "could not save %s  (paths are relative to where r3 runs; mkdir failed?)" sprint 4 tl+ ;
 
 :psave | --
 	proj-save 0? ( drop savefail ; ) drop ;
 
 |---------------- evaluacion real
+#datsig 0
 :tstep | "txt" style --
-	tl+ 1 'busy ! frame 60 ms ;
+	tl+ 1 'busy ! frame ;
 
 :tsb | --
 	"" 0 tstep ;			| linea en blanco
@@ -605,9 +608,24 @@
 	30 >? ( dup 30 - "...          %d more exits" sprint 3 tstep ) drop
 	'trbuf 8 + @ 1? ( dup "...          %d exits not recorded (limit)" sprint 3 tstep ) drop ;
 
+:datacheck | -- ; the data does not survive a change of code
+	codesig datsig =? ( drop ; ) 'datsig !
+	"mem/repl.dat" fsize 9 <? ( drop ; ) drop	| 8 bytes = rdini alone
+	data-clear "data reset   the code changed: variables have their initial value" 6 tstep ;
+
+:full? | -- 0/1 ; the new definition or comment does not fit in the project text
+	gk 2 <? ( drop 0 ; ) drop
+	ga count nip ga crn 2* + defs> + defs - $1d000 >? ( drop 1 ; ) drop 0 ;
+
+:noresult | -- ; the run did not leave the stack
+	tms 19900 >? ( drop "stopped: time limit of 20 s (endless loop?)" 4 tstep ; ) drop
+	"r3 did not produce the stack dump (the program crashed)" 4 tstep
+	"(big data needs a |MEM n line in the project)" 6 tstep ;
+
 :real-eval | adr -- ok
 	m.ready
 	dup 'ga ! lkind 'gk !
+	full? 1? ( drop "the project text is full" tse 0 ; ) drop
 	gk 3 =? ( drop ga defs+n z.norm drop psave 1 ; ) drop
 	ninc 'ninc0 !
 	prep 0? ( ; ) drop
@@ -620,10 +638,11 @@
 	gk 0? ( mw.report ) drop
 	"mem/repl.trc" delete
 	chk-gen 0? ( drop "the program could not be generated from the tokens" tse fail ; ) drop
+	datacheck
 	do-run
 	"error.log" filexist 1? ( drop show-err fail ; ) drop
 	readdump
-	2 =? ( drop "r3 did not produce the stack dump (execution failed)" 4 tstep outlines fail ; )
+	2 =? ( drop noresult outlines fail ; )
 	3 =? ( drop "stack underflow: the line consumes more values than available" 4 tstep outlines fail ; )
 	4 =? ( drop "stack too large (more than 255 values)" 4 tstep outlines fail ; )
 	drop
@@ -737,7 +756,7 @@
 
 :zerr | -- ; why the model does not accept the project
 	m.errmsg "the project would not compile: %s" sprint tse
-	m.errline ninc 3 + - zline -? ( drop ; )
+	m.errline ghead - 1- zline -? ( drop ; )
 	dup z.name swap 1+ "in zone %d  %s" sprint 4 tl+ lnb ;
 
 :zok | i -- i/-1
@@ -787,13 +806,13 @@
 	z.build zarg
 	-? ( drop "no such zone  -  see /list" lne ; )
 	dup z.name 'tk strcpy
-	mark defs-backup swap z.delete drop
+	proj-bak mark defs-backup swap z.delete drop
 	m.ready m.ok 0? ( drop zerr defs-restore empty "not deleted" lne ; ) 2drop
 	empty psave
 	'tk "deleted  %s" sprint 6 tl+ lnb ;
 
 :cmd-format | arg -- ; the code of the project is formatted and the zones are separated by a blank line
-	drop mark defs-backup
+	drop proj-bak mark defs-backup
 	defs-fmt-all
 	m.ready m.ok 0? ( drop zerr defs-restore empty "not formatted" lne ; ) 2drop
 	empty psave
@@ -801,7 +820,7 @@
 
 :rz-commit | -- ok ; the text of the box replaces the zone bxrz
 	z.build bxrz zn >=? ( drop "the zone is not there any more" lne 0 ; ) drop
-	mark defs-backup
+	proj-bak mark defs-backup
 	bxrz bx.out z.replace 0? ( drop defs-restore empty "the text of the project is full" lne 0 ; ) drop
 	m.ready m.ok 0? ( drop zerr defs-restore empty 0 ; ) drop
 	z.build bxrz fmt-zone z.norm drop
@@ -816,10 +835,6 @@
 
 :cmd-clear | arg --
 	drop 0 'ntl ! tp 'tp> ! 0 'scroll ! ;
-
-:pbackup | -- ; copia el proyecto a <name>.r3.bak antes de vaciarlo
-	'ppath filexist 0? ( drop ; ) drop
-	mark 'ppath loadtxt count 'ppath "%s.bak" sprint save empty ;
 
 #rdok 0
 :resetdlg | -- ; dialogo de confirmacion (tui.r3: tuDlg + onTui)
@@ -840,7 +855,7 @@
 :cmd-reset | arg -- ; vacia todo: pila, datos y codigo del proyecto (pide confirmacion)
 	drop 0 'rdok ! frame 'resetdlg onTui
 	rdok 0? ( drop "reset cancelled" tsn ; ) drop
-	pbackup
+	proj-bak
 	0 'sn ! data-clear proj-clear 0 'ninc0 ! psave
 	'pname "stack, data and code cleared  (backup: %s.r3.bak)" sprint tsn ;
 
@@ -873,7 +888,7 @@
 	lnb ;
 
 :cmd-save | arg --
-	drop psave
+	drop proj-save 0? ( drop savefail lnb ; ) drop
 	'ppath "saved to %s" sprint 6 tl+
 	lnb ;
 
@@ -912,19 +927,41 @@
 	'tk ".r3" findstr dup 1? ( 0 over c! ) 2drop
 	'tk sanit ;
 
+#odir * 256
+#onm * 64
+#oinc * 256
+
+:dirof | -- ; 'odir = the folder of 'ofile
+	'ofile 'odir strcpy
+	0 'odir ( c@+ $ff and 1? $2f =? ( rot drop over 1- -rot ) $5c =? ( rot drop over 1- -rot ) drop ) 2drop
+	0? ( 'odir + ) 0 swap c! ;
+
+:reinc | i -- ; "^./x" is relative to the folder of the file that is opened
+	7 << 'incs +
+	dup "^./" =pre nip 0? ( 2drop ; ) drop
+	dup 3 + 'odir "^%s/%s" sprint 'oinc strcpy
+	'oinc swap strcpy ;
+
+:fixincs | --
+	dirof 0 ( ninc <? dup reinc 1+ ) drop ;
+
 :cmd-open | arg --
 	resolve 0? ( drop "file not found (/find text)" lne ; ) drop
 	projbase
 	'tk namecheck 0? ( drop "invalid project name" lne ; ) drop
 	proj? 1? ( drop "a project with that name already exists (/load)" lne ; ) drop
-	'tk setproj mkproj
+	'tk 'onm strcpy
 	mark 'ofile loadtxt proj-parse empty
+	lbig pro or 1? ( drop proj-load drop "the file is too big for the REPL, not opened" lne ; ) drop
+	fixincs
+	'onm setproj mkproj
 	psave switched
 	'ofile "base code: %s" sprint 6 tl+
 	pinfo ;
 
 :cmd-find | arg --
 	arg1 0? ( drop "usage: /find text" lnn ; ) drop
+	'tk findcheck 0? ( drop "only letters, digits, _ - ." lne ; ) drop
 	'tk
 |WIN|	"cmd /c ""dir /s /b r3\*%s*.r3 > mem/repl.ls 2>nul"""
 |LIN|	"find r3 -iname ""*%s*.r3"" | sort > mem/repl.ls 2>/dev/null"
@@ -964,13 +1001,14 @@
 	proj-load drop data-clear
 	pinfo ;
 
-#pfx * 64
+#hname * 32
+
 :hook-show | --
-	0 defs ( dup c@ $ff and 1? drop
-		dup lcopy
-		'lo2 'pfx =pre nip 1? ( 'lo2 6 tl+ rot 1+ -rot ) drop
-		nextl ) 2drop
-	0? ( "(none)" 6 tl+ ) drop ;
+	z.build 'hname z.find -? ( drop "(none)" 6 tl+ ; )
+	zone-show ;
+
+:hook-del | -- ; every definition of the hook, as a whole zone
+	( z.build 'hname z.find +? z.delete drop ) drop ;
 
 :hook-check | -- ok ; compiles the project (no hooks, no line) to validate it
 	gen-proj
@@ -978,16 +1016,17 @@
 	show-chk 0 ;
 
 :hook-cmd | arg "name" -- ; /init and /done: one-line hook definition in the project
-	dup ":%s " sprint 'pfx strcpy
-	swap trim
-	dup c@ 0? ( 3drop hook-show lnb ; ) drop
-	"off" over = 1? ( 3drop 'pfx defs-del psave "hook removed" lnn ; ) drop
+	'hname strcpy
+	trim
+	dup c@ 0? ( 2drop hook-show lnb ; ) drop
+	"off" over = 1? ( 2drop proj-bak hook-del psave "hook removed" lnn ; ) drop
 	ninc 'ninc0 !
-	'pfx defs-del
-	swap ":%s %s ;" sprint 'lo2 strcpy
+	proj-bak mark defs-backup swap
+	hook-del
+	'hname ":%s %s ;" sprint 'lo2 strcpy
 	'lo2 defs+
-	hook-check 0? ( drop 'pfx defs-del ninc0 'ninc ! "hook rejected" lnn ; ) drop
-	psave hook-show lnb ;
+	hook-check 0? ( drop defs-restore empty ninc0 'ninc ! "hook rejected" lnn ; ) drop
+	drop empty psave hook-show lnb ;
 
 :showfmt | --
 	fmtname "format: %s" sprint 6 tl+
@@ -1025,6 +1064,10 @@
 :cmd-stack | arg --
 	drop stack$ 5 tstep tsb ;
 
+:cmd-undo | arg --
+	drop proj-undo 0? ( drop "nothing to undo" lne ; ) drop
+	"undone  (/undo again redoes it)" lnn ;
+
 :cmd-init | arg --
 	"repl-init" hook-cmd ;
 
@@ -1034,7 +1077,7 @@
 :cmd-exit | arg --
 	drop tuiexit ;
 
-#cmdv 'cmd-stack 'cmd-fmt 'cmd-term 'cmd-src 'cmd-list 'cmd-redef 'cmd-del 'cmd-format 'cmd-trace 'cmd-clear 'cmd-reset 'cmd-save 'cmd-new 'cmd-load 'cmd-proj 'cmd-open 'cmd-find 'cmd-edit 'cmd-run 'cmd-init 'cmd-done 'cmd-help 'cmd-words 'cmd-lib 'cmd-exit
+#cmdv 'cmd-stack 'cmd-fmt 'cmd-term 'cmd-src 'cmd-list 'cmd-redef 'cmd-del 'cmd-format 'cmd-trace 'cmd-clear 'cmd-reset 'cmd-save 'cmd-new 'cmd-load 'cmd-proj 'cmd-open 'cmd-find 'cmd-edit 'cmd-run 'cmd-init 'cmd-done 'cmd-help 'cmd-words 'cmd-lib 'cmd-exit 'cmd-undo
 | the same order as the commands of ctab (replhelp.r3)
 
 :docmd | adr -- ; the command goes to its word with the rest of the line
@@ -1120,8 +1163,13 @@
 	bx.out dup c@ $ff and $2f =? ( drop bx.clear docmd ; ) drop
 	real-eval 0? ( bx.mode 1 =? ( bx.clear ) 5 =? ( bx.clear ) drop ) 1? ( bx.clear ) drop ;
 
+:unclosed | -- "msg" ; in a line or a data the compiler would report it in another place
+	bx.first c@ $ff and $2f =? ( drop 0 ; ) drop
+	bx.mode 1 =? ( drop bx.open ; ) 3 =? ( drop bx.open ; ) drop 0 ;
+
 :submit | --
 	bx.mode 0? ( drop ; ) drop
+	unclosed 1? ( tse ; ) drop
 	0 'scroll !
 	bxrz 0 >=? ( drop rz-commit 1? ( bx.clear ) drop fin ; ) drop
 	bx.mode 2 =? ( drop bx.complete? 0? ( drop bx.err tse ; ) ) drop

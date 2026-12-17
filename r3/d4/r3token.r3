@@ -78,6 +78,20 @@
 	$22 =? ( drop >>str ; )		| $22 "	 Cadena
 	drop >>sp ;
 	
+|-------------------------------------------
+| the token rules of this file, for the tools that read source text (r3repl)
+| tipo: 0 end  1 comment  2 string  3 :  4 #  5 ^  6 word, number, base or 'word
+| fin is after the token ; a comment ends where the compiler goes on (after |LIN| when it is active)
+::r3lex | adr -- ini fin tipo
+	( dup c@ $ff and 33 <?
+		0? ( drop dup 0 ; ) drop 1+ )
+	$7c =? ( drop dup switchmem swap iscom swap 'switchmem ! 1 ; )
+	$22 =? ( drop dup 1+ >>str 2 ; )
+	$5e =? ( drop dup >>cr 5 ; )
+	$3a =? ( drop dup >>sp 3 ; )
+	$23 =? ( drop dup >>sp 4 ; )
+	drop dup >>sp 6 ;
+
 :ininc? | str -- str adr/0
 	'inc ( inc> <?
 		@+ pick2 =s 1? ( drop ; ) drop
@@ -321,7 +335,7 @@
 
 	
 :.basevar | adr nro -- adr
-	2dup 6 + ,t drop
+	2dup 6 + ,t drop 
 	2 =? ( drop ',cv 'gmem ! >>sp ; )	| (
 	3 =? ( drop ',qv 'gmem ! >>sp ; )	| )
 	4 =? ( drop ',dv 'gmem ! >>sp ; )	| [

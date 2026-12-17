@@ -34,6 +34,7 @@
 "/words" "cmd" "[txt]" "search words in base + libraries"
 "/lib" "cmd" "word" "library to include"
 "/exit" "cmd" "" "quit"
+"/undo" "cmd" "" "exchange the project with its .bak (before /del /format /redef /reset /init /done)"
 ".rs" "repl" "--" "inside any code: print the stack and keep it"
 ( 0 )
 

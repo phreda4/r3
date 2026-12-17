@@ -132,7 +132,7 @@
 	$3a =? ( drop 2 ; ) $23 =? ( drop 3 ; ) $7c =? ( drop 4 ; ) $5e =? ( drop 5 ; )
 	drop 1 ;
 
-|---------------- completeness of a code zone: the text is tokenized (rtokx of replfmt)
+|---------------- completeness: the text is tokenized as r3token does (rtokx of replfmt)
 #pd 0 #po 0 #ps 0 #pbad 0 #ptst 0 #pt * 8192
 
 :quotes | str -- n
@@ -178,6 +178,13 @@
 	pbad 1? ( drop "missing ;  before the next definition" ; ) drop
 	pd 1? ( drop pd "%d ( not closed" sprint ; ) drop
 	po 1? ( drop "missing ;" ; ) drop
+	0 ;
+
+::bx.open | -- "msg" ; a string or a block is left open (0 = fine) ; any mode
+	bx.parse
+	ps 1? ( drop "string not closed" ; ) drop
+	pd -? ( drop "unmatched )" ; ) drop
+	pd 1? ( drop pd "%d ( not closed" sprint ; ) drop
 	0 ;
 
 |---------------- colors

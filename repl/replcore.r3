@@ -23,6 +23,9 @@
 	over swap load
 	0 swap c!+ 'here ! ;
 
+##pro 0			| 1: the project was not loaded whole, it is not saved
+#plost 0		| something was left out
+
 ##tk * 256		| current token (see tok)
 ##lo2 * 2048		| current line
 
@@ -70,11 +73,11 @@
 
 ::inc+ | "^path" --
 	dup inc? 1? ( 2drop ; ) drop
-	ninc 31 >=? ( 2drop ; ) drop
+	ninc 31 >=? ( 2drop 1 'plost ! ; ) drop
 	ninc 7 << 'incs + strcpy 1 'ninc +! 1 'mdirty ! ;
 
 ::defs+ | str -- ; agrega la linea a las definiciones de la sesion
-	defs> defs - $1e000 >=? ( 2drop ; ) drop
+	defs> defs - $1e000 >=? ( 2drop 1 'plost ! ; ) drop
 	defs> strcpyl 1- 13 swap c!+ 10 swap c!+
 	0 over c! 'defs> ! 1 'defl +! 1 'mdirty ! ;
 
@@ -107,7 +110,7 @@
 	"repl" mk1 "repl/proj" mk1 'pfold mk1 ;
 
 ::proj-clear
-	0 'ninc ! defs 'defs> ! 0 defs c! 0 'defl !
+	0 'pro ! 0 'plost ! 0 'ninc ! defs 'defs> ! 0 defs c! 0 'defl !
 	1 'mdirty ! ;
 
 :pline | procesa la linea que esta en 'lo2
@@ -120,23 +123,44 @@
 ::proj-parse | adr -- ; includes y definiciones desde el texto
 	proj-clear
 	( dup c@ $ff and 1? drop
-		dup lcopy pline
+		dup lcopy dup lenl 2047 >? ( 1 'plost ! ) drop pline
 		nextl )
-	2drop ;
+	drop
+	plost 'pro ! drop ;
 
 ::proj-load | -- ok
 	'ppath filexist 0? ( ; ) drop
-	mark 'ppath loadtxt proj-parse empty 1 ;
+	mark 'ppath loadtxt proj-parse empty
+	lbig 1? ( 1 'pro ! ) drop 1 ;
 
-::proj-save | -- ok ; 0 = the file could not be saved
+:fmove | from to -- ; replaces the file 'to'
+|WIN|	dup delete MoveFile drop
+|LIN|	libc-rename drop
+|MAC|	libc-rename drop
+|RPI|	libc-rename drop
+|HAI|	libc-rename drop
+	;
+
+#ptmp * 256
+
+::proj-save | -- ok ; 0 = not saved. It is written apart and then renamed
+	pro 1? ( drop 0 ; ) drop
+	'ppath "%s.tmp" sprint 'ptmp strcpy
+	'ptmp delete
 	mark
 	'pname "| r3repl - project %s" ,print ,nl
 	0 ( ninc <? dup 7 << 'incs + ,s ,nl 1+ ) drop
 	,nl
 	defs ,s
-	'ppath savemem
+	'ptmp savemem
 	empty
-	'ppath filexist 1? ( drop 1 ; ) drop 0 ;
+	'ptmp filexist 0? ( ; ) drop
+	'ptmp 'ppath fmove
+	'ptmp filexist 1? ( drop 0 ; ) drop 1 ;
+
+::proj-bak | -- ; a copy of the file as it is, before an edit that changes what was written
+	'ppath filexist 0? ( drop ; ) drop
+	mark here 'ppath load here - here swap 'ppath "%s.bak" sprint save empty ;
 
 ::proj-ensure | -- ok ; crea el proyecto si no existe
 	'ppath filexist 1? ( drop 1 ; ) drop
@@ -145,31 +169,42 @@
 ::proj-remember
 	'pname count "mem/repl.last" save ;
 
-:okch? | c -- 0/1 ; a-z 0-9 _ -
-	97 122 in? ( drop 1 ; ) 48 57 in? ( drop 1 ; ) 95 =? ( drop 1 ; ) 45 =? ( drop 1 ; ) drop 0 ;
+:okch? | c -- 0/1 ; a-z A-Z 0-9 _ -
+	65 90 in? ( drop 1 ; ) 97 122 in? ( drop 1 ; ) 48 57 in? ( drop 1 ; ) 95 =? ( drop 1 ; ) 45 =? ( drop 1 ; ) drop 0 ;
 
 ::namecheck | str -- 0/1
 	dup count nip 30 >? ( 2drop 0 ; ) drop
 	dup c@ $ff and 0? ( 2drop 0 ; ) drop
-	( c@+ $ff and 1? tolow okch? 0? ( 2drop 0 ; ) drop )
+	( c@+ $ff and 1? okch? 0? ( 2drop 0 ; ) drop )
 	2drop 1 ;
 
 ::sanit | str -- ; reemplaza por _ lo que no sea valido
-	( dup c@ $ff and 1? tolow okch? 0? ( 95 pick2 c! ) drop 1+ ) 2drop ;
+	( dup c@ $ff and 1? okch? 0? ( 95 pick2 c! ) drop 1+ ) 2drop ;
 
-|---------------- edicion del texto del proyecto
-#delp 0
-:keepline | appends 'lo2 to the project unless it starts with delp
-	'lo2 delp =pre nip 1? ( drop ; ) drop 'lo2 defs+ ;
+:osset | -- ; r3token must read |WIN| |LIN| ... as the r3 that runs the program
+|WIN|	0 'osgen !
+|LIN|	1 'osgen !
+|MAC|	2 'osgen !
+|RPI|	3 'osgen !
+|HAI|	4 'osgen !
+	;
 
-::defs-del | "prefix" -- ; removes the lines that start with prefix
-	'delp ! 1 'mdirty !
-	mark here defs ,s 0 ,c
-	defs 'defs> ! 0 defs c! 0 'defl !
-	( dup c@ $ff and 1? drop
-		dup lcopy keepline nextl ) 2drop
-	empty ;
+::findcheck | str -- 0/1 ; only letters, digits, _ - . (it goes into a shell command)
+	( c@+ $ff and 1? 46 <>? ( okch? 0? ( 2drop 0 ; ) ) drop )
+	2drop 1 ;
+
+#pbk * 256
+::proj-undo | -- ok ; the file and its .bak are exchanged
+	'ppath "%s.bak" sprint 'pbk strcpy
+	'pbk filexist 0? ( ; ) drop
+	mark here dup 'pbk load 'here !
+	here over -
+	proj-bak
+	'ppath save
+	empty
+	proj-load drop 1 ;
 
 ::core-init | -- ; the text of the project (defs) is reserved at the boot ; the rest of the memory is for mark ... empty
 	here dup 'defs ! $20000 + 'here !
-	defs 'defs> ! 0 defs c! ;
+	defs 'defs> ! 0 defs c!
+	osset ;

@@ -261,7 +261,6 @@
 	here swap finsel over - | here ini cnt
 	0 pick3 pick2 + ! cmove | dsc
 |LIN|	here count cr>lf
-|HAI|	here count cr>lf
 	here SDL_SetClipboardText drop ;
 
 :cursordel
@@ -903,8 +902,8 @@
 	32 txcw * swap 32 txcw * xcode + 5 32 txcw * + rot rot	| x real
 	a> 16 >> $ff and txh *
 	pick3 1- pick3 1- pick3 2 + pick3 2 +
-	a> 32 >> 4bcol color rect
-	a> 48 >> 4bcol color frect
+	a> 32 >> 4bcol colorA rect		| the colors have alpha: $ARGB of 4 bits (the fill can be translucent)
+	a> 48 >> 4bcol colorA frect
 	;
 	
 ::showmark

@@ -1,13 +1,14 @@
 | replzone - zones of the project text (defs): the units that are edited as a whole
 | zone kinds: 1 code (: ::)  2 data (# ##)  3 comments (| in the first column, contiguous)  4 other text
-| a new zone starts at : # | in the first column, or at text in the first column that follows another kind of zone
-| a blank line ends it, except when indented text follows ; indented lines continue the zone
+| the tokens are the ones of r3token (r3lex): a definition starts at : or # wherever it is,
+| and reaches the next one ; a | in the first column that comes before a definition starts a comment zone
 | z.build scans defs (linear): call it before using the zones, the text may have changed
 ^repl/replcore.r3
+^r3/d4/r3token.r3
 
 ##zmax 2048
 ##zn 0				| zones found by z.build
-#zt * 65536			| 32 bytes each: off len hash kind|nl<<8|line<<24
+#zt * 65536			| 32 bytes each: off len - kind|line<<24
 #zi -1 #zline 0
 #zname * 256
 
@@ -18,26 +19,12 @@
 	zr @ ;
 ::z.len | i -- n ; bytes, up to the end of its last line
 	zr 8 + @ ;
-::z.hash | i -- h
-	zr 16 + @ ;
 ::z.kind | i -- k
 	zr 24 + c@ $ff and ;
-::z.nl | i -- n ; lines
-	zr 24 + @ 8 >> $ffff and ;
 ::z.line | i -- n ; first line (0 = first line of defs)
 	zr 24 + @ 24 >> $ffff and ;
 ::z.adr | i -- adr
 	z.off defs + ;
-
-|---------------- scan
-:sp? | c -- 0/1 ; space or tab
-	32 =? ( drop 1 ; ) 9 =? ( drop 1 ; ) drop 0 ;
-
-:z.first | adr -- c ; first char that is not a space or a tab
-	( dup c@ $ff and sp? 1? drop 1+ ) drop c@ $ff and ;
-
-:z.blank? | adr -- 0/1
-	z.first 0? ( drop 1 ; ) 13 =? ( drop 1 ; ) 10 =? ( drop 1 ; ) drop 0 ;
 
 :mk? | c -- 0/1 ; : or #
 	$3a =? ( drop 1 ; ) $23 =? ( drop 1 ; ) drop 0 ;
@@ -45,65 +32,125 @@
 :z.nm | adr -- adr' ; after the marks of a definition
 	( dup c@ $ff and mk? 1? drop 1+ ) drop ;
 
-::z.hashstr | "name" -- h
-	z.nm 0 swap ( dup c@ $ff and 32 >? drop c@+ $ff and rot 31 * + swap ) 2drop $ffffffff and ;
+|---------------- comments that are not part of a definition
+::z.col0? | adr -- adr 0/1 ; first char of a line
+	dup defs =? ( drop 1 ; ) drop
+	dup 1- c@ $ff and 0? ( drop 1 ; )
+	10 =? ( drop 1 ; ) 13 =? ( drop 1 ; ) drop 0 ;
 
-:z.h | kind adr -- h
-	swap 3 <? ( drop z.hashstr ; ) 2drop 0 ;
+::z.cond? | adr -- adr 0/1 ; |WIN| |LIN| |MEM ... are part of the code around them
+	dup 1+ "WIN|" =pre nip 1? ( ; ) drop
+	dup 1+ "LIN|" =pre nip 1? ( ; ) drop
+	dup 1+ "MAC|" =pre nip 1? ( ; ) drop
+	dup 1+ "RPI|" =pre nip 1? ( ; ) drop
+	dup 1+ "HAI|" =pre nip 1? ( ; ) drop
+	dup 1+ "META|" =pre nip ;
+
+:z.nextdef? | adr -- 0/1 ; after the comments there is a definition or the end
+	( r3lex 1 =? drop nip )
+	>r 2drop r>
+	0? ( drop 1 ; ) 3 =? ( drop 1 ; ) 4 =? ( drop 1 ; ) drop 0 ;
+
+::z.cbound? | adr -- adr 0/1 ; adr is a comment that starts a comment block before a definition
+	z.col0? 0? ( ; ) drop
+	z.cond? 1? ( drop 0 ; ) drop
+	dup z.nextdef? ;
+
+#znl
+::z.nl | i -- n ; lines
+	0 'znl !
+	dup z.adr swap z.len over + swap
+	( over <? c@+ 10 =? ( 1 'znl +! ) drop ) drop
+	1- c@ $ff and 10 <>? ( 1 'znl +! ) drop znl ;
+
+|---------------- scan
+#zls		| start of the line of the current token
+#zused		| there is code before the token in its line
+#zlf		| line ends since the previous token
+#zln		| line number of zls
+
+:z.lf | ini from -- ini ; counts the lines from 'from' to the token
+	( over <?
+		c@+ 10 =? ( 1 'zlf +! 1 'zln +! over 'zls ! 0 'zused ! ) drop
+		) drop ;
+
+:z.eol | fin -- end ; the line end is part of the zone when only blanks follow
+	dup ( c@+ $ff and 32 =? drop ) drop 1-
+	( dup c@ $ff and 9 =? drop 1+ ( c@+ $ff and 32 =? drop ) drop 1- ) drop
+	dup c@ $ff and 13 =? ( drop 1+ dup c@ $ff and 10 =? ( drop 1+ nip ; ) drop nip ; )
+	10 =? ( drop 1+ nip ; )
+	2drop ;
+
+:z.start | ini -- adr
+	zused 1? ( drop ; ) 2drop zls ;
 
 :z.open | kind adr -- ; a zone starts at adr
 	zn zmax >=? ( 3drop -1 'zi ! ; ) drop
 	zn 'zi ! 1 'zn +!
 	zi zr >a
-	dup defs - a!+
+	defs - a!+
 	0 a!+
-	2dup z.h a!+
-	over zline 24 << or a!+
-	2drop ;
+	0 a!+
+	zln 24 << or a!+ ;
 
-:z.ext | end -- ; the current zone reaches end (start of the next line) and has one line more
+:z.ext | fin -- ; the current zone reaches the end of this token
 	zi -? ( 2drop ; ) drop
-	defs - zi zr @ - zi zr 8 + !
-	zi zr 24 + dup @ 256 + swap ! ;
-
-:z.take | adr -- adr' ; the line goes to the current zone
-	nextl dup z.ext ;
+	z.eol defs - zi zr @ - zi zr 8 + ! ;
 
 :zk | -- kind ; of the current zone (0 none)
 	zi -? ( drop 0 ; ) zr 24 + c@ $ff and ;
 
-:z.cont? | adr -- 0/1 ; after the blank lines there is indented text
-	( dup c@ $ff and 1? drop dup z.blank? 1? drop nextl ) drop
-	c@ $ff and sp? ;
+:z.com | ini --
+	z.cbound? 0? ( drop zk 0? ( drop 3 swap z.start z.open ; ) 2drop ; ) drop
+	zk 3 =? ( drop zlf 2 <? ( 2drop ; ) drop 3 swap z.start z.open ; ) drop
+	3 swap z.start z.open ;
 
-:z.gap | adr -- adr' ; blank line
-	dup z.cont? 0? ( drop -1 'zi ! nextl ; ) drop
-	zk 0? ( drop -1 'zi ! nextl ; ) 3 =? ( drop -1 'zi ! nextl ; ) drop
-	z.take ;
+:z.other | ini -- ; loose text
+	zk 0? ( drop 4 swap z.start z.open ; )
+	3 =? ( drop 4 swap z.start z.open ; )
+	2drop ;
 
-:z.line1 | adr -- adr'
-	dup z.blank? 1? ( drop z.gap ; ) drop
-	dup c@ $ff and
-	$3a =? ( drop 1 over z.open z.take ; )
-	$23 =? ( drop 2 over z.open z.take ; )
-	$7c =? ( drop zk 3 <>? ( drop 3 over z.open 0 ) drop z.take ; )
-	drop dup c@ $ff and sp? 1? ( drop zk 0? ( drop 4 over z.open 0 ) 3 =? ( drop 4 over z.open 0 ) drop z.take ; ) drop
-	zk 4 <>? ( drop 4 over z.open 0 ) drop z.take ;
+:z.blank? | adr -- 0/1
+	( dup c@ $ff and 9 =? drop 1+ ( c@+ $ff and 32 =? drop ) drop 1- ) drop
+	( c@+ $ff and 32 =? drop ) drop 1-
+	c@ $ff and 0? ( drop 1 ; ) 13 =? ( drop 1 ; ) 10 =? ( drop 1 ; ) drop 0 ;
+
+:z.prefix? | ini fin -- ini fin 0/1 ; "|LIN|" with code after it: it goes with that code
+	over z.cond? nip 0? ( ; ) drop
+	dup z.blank? 1 xor ;
+
+:z.tok | ini fin tipo -- fin
+	1 =? ( drop z.prefix? 1? ( drop nip ; ) drop over z.com dup z.ext nip ; )
+	3 =? ( drop over 1 swap z.start z.open 1 'zused ! dup z.ext nip ; )
+	4 =? ( drop over 2 swap z.start z.open 1 'zused ! dup z.ext nip ; )
+	drop over z.other 1 'zused ! dup z.ext nip ;
 
 ::z.build | --
-	0 'zn ! -1 'zi ! 0 'zline !
-	defs ( dup c@ $ff and 1? drop z.line1 1 'zline +! ) 2drop ;
+	0 'zn ! -1 'zi ! 0 'zln ! 0 'zused !
+	defs 'zls !
+	defs ( 0 'zlf !
+		dup r3lex 1? | from ini fin tipo
+		>r >r swap z.lf r> r>
+		z.tok
+		) 4drop ;
 
 |---------------- names
+#zq * 256
+
+:z.defname | adr -- 'name ; after the marks of the first definition token
+	( r3lex 1? | ini fin tipo
+		3 =? ( 2drop z.nm ; ) 4 =? ( 2drop z.nm ; )
+		drop nip ) 2drop ;
+
 ::z.name | i -- 'str ; the name of a code or data zone, the beginning of the first line for the others
-	dup z.kind 3 <? ( drop z.adr lcopy 'lo2 60 + 0 swap c! 'zname 'lo2 z.nm copynom 'zname ; ) drop
+	dup z.kind 3 <? ( drop z.adr z.defname 'zname swap copynom 'zname ; ) drop
 	z.adr lcopy 'lo2 60 + 0 swap c! 'lo2 'zname strcpy 'zname ;
 
-::z.find | "name" -- i ; the last code or data zone with that name (-1 none)
-	z.hashstr zn
+::z.find | "name" -- i ; the last code or data zone with that name, as the compiler compares (-1 none)
+	z.nm 'zq strcpy zn
 	( 1? 1-
-		dup z.kind 3 <? ( drop dup z.hash pick2 =? ( drop nip ; ) ) drop
-		) 2drop -1 ;
+		dup z.kind 3 <? ( drop dup z.adr z.defname 'zq =s 1? ( drop ; ) ) drop
+		) drop -1 ;
 
 |---------------- editing the text
 ::defs-recount | -- ; defl = lines of defs
@@ -146,13 +193,17 @@
 :z.endoff | i -- off ; where the zone and the blank lines after it end
 	1+ zn <? ( z.off ; ) drop defs> defs - ;
 
+#crlf ( 13 10 0 )
+
 ::z.delete | i -- ok ; the zone and the blank lines after it
-	dup z.off swap z.endoff over - defs 0 z.splice ;
+	dup z.off swap z.endoff over -
+	over defs + z.col0? nip 1? ( drop defs 0 z.splice ; ) drop
+	'crlf 2 z.splice ;
 
 ::z.norm | -- ok ; a blank line after each zone, no other blank lines between zones
 	z.build
 	mark here
-	0 ( zn <? dup z.adr over z.len ,mem ,nl 1+ ) drop
+	0 ( zn <? dup z.adr over z.len ,mem dup z.adr over z.len + 1- c@ $ff and 10 <>? ( ,nl ) drop ,nl 1+ ) drop
 	here over - $1e000 >=? ( 2drop empty 0 ; ) drop
 	dup here swap - defs + 'defs> !
 	defs swap dup here swap - cmove

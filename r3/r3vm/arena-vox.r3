@@ -79,8 +79,8 @@
 | both, and each frame the cubes are placed along the vertical axis of the screen (up and down
 | from that point). So each one is seen as if a camera orbited around it, and they never overlap.
 #xp #yp
-#ct 0 0 0				| center of the target cube (or of the only cube)
-#cb 0 0 0				| center of the result cube
+#cenT 0 0 0				| center of the target cube (or of the only cube)
+#cenR 0 0 0				| center of the result cube
 
 :orbitmouse		| the scene follows the mouse: drag right = it turns to the right, drag down = the camera goes up
 	sdlx dup xp - 0.0015 * 'cam_yaw +! 'xp !
@@ -372,7 +372,7 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	fuente max fuente count nip fuente + min ;
 
 :markerr | src --
-	'fuente> ! clearmark fuente> $700ffff addsrcmark ;
+	'fuente> ! clearmark fuente> $3f00ff44 addsrcmark ;		| red outline, translucent red fill (the word is still readable)
 
 :runuser
 	empty mark
@@ -457,18 +457,18 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	1 ss3dlen! ;
 
 :placecenters | after makecam: up and down from the middle point, along the up vector of the camera
-	'ct cpytgt 'cb cpytgt
+	'cenT cpytgt 'cenR cpytgt
 	freemode 1? ( drop ; ) drop
-	'ct 'camVU gap 2/ v3+*
-	'cb 'camVU gap 2/ neg v3+* ;
+	'cenT 'camVU gap 2/ v3+*
+	'cenR 'camVU gap 2/ neg v3+* ;
 
 :placeplay
 	placecenters
 	freemode 1? ( drop
-		'cb @ 'cb 8 + @ 'cb 16 + @ qid oscl lscale *. rspr $ffffff00 0 ss3dset
+		'cenR @ 'cenR 8 + @ 'cenR 16 + @ qid oscl lscale *. rspr $ffffff00 0 ss3dset
 		1 ss3dlen! ; ) drop
-	'ct @ 'ct 8 + @ 'ct 16 + @ qid oscl lscale *. lv $ffffff00 0 ss3dset
-	'cb @ 'cb 8 + @ 'cb 16 + @ qid oscl lscale *. rspr $ffffff00 1 ss3dset
+	'cenT @ 'cenT 8 + @ 'cenT 16 + @ qid oscl lscale *. lv $ffffff00 0 ss3dset
+	'cenR @ 'cenR 8 + @ 'cenR 16 + @ qid oscl lscale *. rspr $ffffff00 1 ss3dset
 	2 ss3dlen! ;
 
 |----------------------------------
@@ -600,9 +600,9 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 
 :cubeaxes
 	showaxes 0? ( drop ; ) drop
-	freemode 1? ( drop 'cb @ 'cb 8 + @ 'cb 16 + @ axes ; ) drop
-	'ct @ 'ct 8 + @ 'ct 16 + @ axes
-	'cb @ 'cb 8 + @ 'cb 16 + @ axes ;
+	freemode 1? ( drop 'cenR @ 'cenR 8 + @ 'cenR 16 + @ axes ; ) drop
+	'cenT @ 'cenT 8 + @ 'cenT 16 + @ axes
+	'cenR @ 'cenR 8 + @ 'cenR 16 + @ axes ;
 
 :doaxes 1 showaxes xor 'showaxes ! ;
 
@@ -772,9 +772,9 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 
 :cubelabels | a label at the left of each cube
 	freemode 1? ( drop
-		"YOUR CUBE" 'cb @ 'cb 8 + @ 'cb 16 + @ $ff80ff80 cubelabel ; ) drop
-	"TARGET" 'ct @ 'ct 8 + @ 'ct 16 + @ $ff80d0ff cubelabel
-	"YOUR RESULT" 'cb @ 'cb 8 + @ 'cb 16 + @ $ff80ff80 cubelabel ;
+		"YOUR CUBE" 'cenR @ 'cenR 8 + @ 'cenR 16 + @ $ff80ff80 cubelabel ; ) drop
+	"TARGET" 'cenT @ 'cenT 8 + @ 'cenT 16 + @ $ff80d0ff cubelabel
+	"YOUR RESULT" 'cenR @ 'cenR 8 + @ 'cenR 16 + @ $ff80ff80 cubelabel ;
 
 :rightui | buttons over the 3d area (after the mouse zone of the camera, so they win the click)
 	sw 154 - 12 142 30 uiBox
@@ -843,6 +843,9 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	"media/ttf/Roboto-Medium.ttf" 56 txload 'ftitle !
 	fmain txfont
 	edram
+	| the memory reserved with * is not cleared: the arrays that are used as empty must be
+	'ucode 0 1589248 cfill 'best 0 768 cfill 'lverr 0 768 cfill 'reftok 0 768 cfill
+	'vres 0 32768 cfill 'vshow 0 32768 cfill
 	lvload
 	mark						| the texts of the puzzles stay below this mark
 	'wordt 'words vmlistok
