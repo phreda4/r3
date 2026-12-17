@@ -103,6 +103,16 @@ mv r3mac ../ && cd ..
 
 ---
 
+### **HAIKU**
+
+r3 requires **SDL2** libraries. Open in terminal.
+
+```bash
+r3hai
+
+```
+
+
 ## Workflow: How to use r3
 
 r3 is flexible. You can use the built-in environment or stay in your favorite terminal/editor.

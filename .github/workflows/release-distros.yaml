@@ -1,0 +1,91 @@
+name: Build Multi-OS Releases
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package-releases:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare common files & per-OS packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/common out/win out/linux out/macos out/haiku dist
+
+          # 1. Copiar todo lo común (excluyendo git, github, binarios de cada OS, dll/ y files.txt)
+          rsync -a \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.gitattributes' \
+            --exclude='.gitignore' \
+            --exclude='out' \
+            --exclude='dist' \
+            --exclude='files.txt' \
+            --exclude='dll/' \
+            --exclude='r3.exe' \
+            --exclude='r3d.exe' \
+            --exclude='r3lin' \
+            --exclude='r3lind' \
+            --exclude='r3mac' \
+            --exclude='r3macd' \
+            --exclude='r3hai' \
+            --exclude='r3haid' \
+            ./ out/common/
+
+          # 2. Clonar la base común en cada paquete
+          cp -a out/common/. out/win/
+          cp -a out/common/. out/linux/
+          cp -a out/common/. out/macos/
+          cp -a out/common/. out/haiku/
+
+          # 3. Agregar ejecutables y librerías específicos de cada sistema
+          # Windows (r3.exe, r3d.exe + carpeta dll/)
+          cp -a r3.exe r3d.exe out/win/
+          cp -a dll out/win/
+
+          # Linux (r3lin, r3lind; sin dll/)
+          cp -a r3lin r3lind out/linux/
+          chmod +x out/linux/r3lin out/linux/r3lind
+
+          # macOS (r3mac, r3macd; sin dll/)
+          cp -a r3mac r3macd out/macos/
+          chmod +x out/macos/r3mac out/macos/r3macd
+
+          # Haiku (r3hai, r3haid; sin dll/)
+          cp -a r3hai r3haid out/haiku/
+          chmod +x out/haiku/r3hai out/haiku/r3haid
+
+          # 4. Empaquetar (zip para Windows, tar.gz para Unix para conservar permisos +x)
+          (cd out/win && zip -qr ../../dist/r3-win.zip .)
+          tar -czf dist/r3-linux.tar.gz -C out/linux .
+          tar -czf dist/r3-macos.tar.gz -C out/macos .
+          tar -czf dist/r3-haiku.tar.gz -C out/haiku .
+
+          ls -lh dist/
+
+      - name: Publish to latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "Latest Build" \
+              --notes "Paquetes por sistema operativo (se sobrescriben en cada push)." \
+              --latest
+          fi

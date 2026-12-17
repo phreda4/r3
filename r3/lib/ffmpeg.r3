@@ -55,6 +55,8 @@
 ##VID_WAIT		$4
 ##VID_KEEP		$40 | al terminar queda en el ultimo frame esperando un seek
 ##VID_ENDED	$80 | (solo lectura en VideoFlag) llego al final con VID_KEEP
+##VID_LIVE	$100 | camara / stream en vivo (rtsp:// rtmp:// http:// mjpeg, hls): baja latencia,
+			 | reconexion automatica (VideoFlag informa LOADING), sin seek ni velocidad
 
 ::VideoTime | video -- len
 	videoFlag 32 >> 0 max ;
