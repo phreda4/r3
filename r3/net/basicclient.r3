@@ -1,68 +1,37 @@
+| DEMO 2/4 - basicclient: escribe lineas y las manda al servidor
+| PHREDA 2024
+|
+| Que muestra: client-connect -> socket-write por cada linea -> socket-final
+| Escribi un texto y Enter para enviarlo.  "q" = termina (el server cierra la conexion)
+| Para apagar el servidor mandale "Q".
+|
+| Correr:   ./r3lin r3/net/basicclient.r3 [ip=127.0.0.1] [puerto=1234]
+| Servidor: basicserver.r3.   Anterior: nbsock.r3   Siguiente: base-client.r3
+^r3/net/netutil.r3
 
-^r3/lib/console.r3
-^r3/lib/sdl2.r3
-^r3/lib/sdl2net.r3
+#sock			| socket conectado al servidor
 
-|---------------------
-:.ip | nro --
-	dup 24 >> $ff and swap
-	dup 16 >> $ff and swap
-	dup 8  >> $ff and swap
-	$ff and "%d.%d.%d.%d " .print
-	;
-	
-:.iport | adr --
-	d@+ dup $ff and
-	swap 8 >> dup $ff and
-	swap 8 >> dup $ff and
-	swap 8 >> $ff and
-	swap 2swap swap
-	"%d.%d.%d.%d" .print
-	w@ ":%d" .print
-	;	
-
-#ip
-#tcpsock
-#message * 1024
-
-:loopcl
-	"> " .print .input
-	'pad 'message strcpy
-	.cr 
-	'message "sending: %s" .println
-	
-	tcpsock 'message count SDLNet_TCP_Send
-    drop
-	'message 
-	count 1 >? ( 2drop loopcl ; ) drop
-	c@ tolow
-	$71 =? ( drop ; ) | q/Q
-	drop
+:loopcl			| pide una linea, la manda, y repite
+	"> " .print .input .cr
+	'pad c@ 0? ( drop loopcl ; ) drop		| linea vacia: no manda nada
+	'pad "[client] envio: %s" .println
+	sock 'pad count socket-write
+	-? ( drop "[client] el servidor cerro la conexion" .println ; ) drop
+	'pad count 1 =? ( drop c@ tolow $71 =? ( drop ; ) drop loopcl ; ) 2drop	| "q" = salir
 	loopcl ;
-	
-:client
-    "Starting client..." .println
-	'ip "192.168.56.1" 1234 SDLNet_ResolveHost 
-	-1 =? ( drop
-		SDLNet_GetError "SDLNet_ResolveHost: %s" .println
-		; ) drop
-	'ip SDLNet_TCP_Open 
-	0? ( drop
-		SDLNet_GetError "SDLNet_TCP_Open: %s" .println
-		; )
-	'tcpsock !
-	loopcl
-    tcpsock SDLNet_TCP_Close
-	;
-	
-|-----------------	
-: 
-	$ffff SDL_Init
-	SDLNet_Init
-	client
-	SDLNet_Quit
-	SDL_Quit
-	"client: bye bye" .println
-	waitesc
-;
 
+:client
+	1 "127.0.0.1" argstr 2 1234 argnum client-connect
+	-? ( drop "[client] no pude conectar (esta corriendo el servidor?)" .println ; )
+	'sock !
+	"[client] conectado. Escribi un texto y Enter; q para salir" .println
+	loopcl
+	sock socket-final ;
+
+|-----------------
+:
+	socket-ini
+	client
+	socket-end
+	"[client] fin" .println
+;

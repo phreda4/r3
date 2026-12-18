@@ -1,59 +1,51 @@
-| CLIENT
+| DEMO 3/4 - base-client: manda un mensaje cada tanto y muestra la respuesta
 | PHREDA 2024
-^r3/lib/console.r3
-^r3/lib/sdl2.r3
-^r3/lib/sdl2net.r3
+|
+| Que muestra: un cliente que no se queda trabado esperando: manda, espera la
+| respuesta hasta 500 ms (socket-ready) y sigue; asi puede mirar el teclado (ESC)
+| y darse cuenta si el servidor se cae.
+|
+| Correr:   ./r3lin r3/net/base-client.r3 [ip=127.0.0.1] [puerto=1234]
+| Servidor: base-server.r3 (el cliente manda la hora en hexa y el server contesta "ok")
+| ESC para salir.   Anterior: basicclient.r3   Siguiente: chat-client.r3
+^r3/net/netutil.r3
 
-#ip
-#tcpsock
-#socketSet
+#sock			| socket conectado al servidor
+#done			| 1 = terminar
+#rbuf * 1024		| respuesta
 
-#msgsend * 1024
-#msgrecv * 1024
+:recibir		| llego la respuesta
+	sock 'rbuf 1023 socket-read
+	0? ( drop ; )
+	-? ( drop "[client] el servidor se desconecto" .println 1 'done ! ; )
+	'rbuf + 0 swap c!
+	'rbuf "[client]   el server contesta: %s" .println ;
+
+:enviar | -- n		; manda un mensaje con el contador de milisegundos
+	msec ":%h:" sprint
+	dup "[client] envio: %s" .println
+	count sock -rot socket-write ;			| adr cnt sock -> sock adr cnt
 
 :juego
-	msec ":%h:" sprint 'msgsend strcpy
-	
-	tcpsock 'msgsend 50 SDLNet_TCP_Send
-	-? ( drop ; ) drop
-	
-	tcpsock 'msgrecv 50 SDLNet_TCP_Recv
-	'msgrecv + 0 swap c!
-	'msgrecv .print 
-	
-	inkey $1B1001 =? ( drop ; ) drop
-	500 sdl_delay
-	juego
-	;
-	
-:client
-    "Starting client..." .println
-	'ip "192.168.56.1" 1234 SDLNet_ResolveHost 
-	-1 =? ( drop
-		SDLNet_GetError "SDLNet_ResolveHost: %s" .println
-		; ) drop
-	'ip SDLNet_TCP_Open 
-	0? ( drop
-		SDLNet_GetError "SDLNet_TCP_Open: %s" .println
-		; )
-	'tcpsock !
-	
-	2 SDLNet_AllocSocketSet 'socketSet !
-	socketSet tcpsock SDLNet_AddSocket
-	
-	juego
-	
-	socketSet SDLNet_FreeSocketSet
-    tcpsock SDLNet_TCP_Close
-	;
-	
-|-----------------	
-: 
-	$ffff SDL_Init
-	SDLNet_Init
-	client
-	SDLNet_Quit
-	SDL_Quit
-	"client: bye" .println
-	;
+	enviar -? ( drop "[client] no pude enviar" .println ; ) drop
+	sock 500 socket-ready 1? ( recibir ) drop	| espera la respuesta hasta 500 ms
+	done 1? ( drop ; ) drop
+	inkey [ESC] =? ( drop ; ) drop
+	300 ms
+	juego ;
 
+:client
+	1 "127.0.0.1" argstr 2 1234 argnum client-connect
+	-? ( drop "[client] no pude conectar (esta corriendo el servidor?)" .println ; )
+	'sock !
+	"[client] conectado (ESC para salir)" .println
+	juego
+	sock socket-final ;
+
+|-----------------
+:
+	socket-ini
+	client
+	socket-end
+	"[client] fin" .println
+	;

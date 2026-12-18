@@ -147,8 +147,7 @@
 	
 |----- BOOT	
 :
-|WIN|	".\\dll" SetDllDirectory
-|WIN|	"ffmpeg.dll" loadlib
+|WIN|	"dll/ffmpeg.dll" loadlib
 |LIN|	"dll/libffmpeg.so" loadlib
 |MAC|	"dll/libffmpeg.dylib" loadlib
 	dup "IniVideo" getproc 'sys-IniVideo !	
@@ -166,6 +165,5 @@
 	dup "VideoTime" getproc 'sys-VideoPos !
 	dup "ShutdownVideo" getproc 'sys-ShutdownVideo !
 	drop
-|WIN|	"" SetDllDirectory
 	;
 

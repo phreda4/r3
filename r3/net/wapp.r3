@@ -1,20 +1,10 @@
-^r3/lib/console.r3
-^r3/lib/win/winsock.r3
-
-#WSAData * 512
-
-#AF_INET 2
-#SOCK_STREAM 1
-#IPPROTO_TCP 6
-
-#PORT 80
+| wapp: servidor http/app sobre netsock (Windows, Linux, Mac)
+| uso: r3 wapp.r3 [puerto=8080] [ip=127.0.0.1]   (ip 0.0.0.0 para abrirlo a la red)
+| carpeta "www" = sitio; peticiones .app = funciones internas (dir, load, save ...)
+^r3/net/netutil.r3
 
 #server_socket
-#server_addr 0 0
-
 #client_socket
-#client_addr 0 0
-#client_size 16
 
 |---------------------
 #ctypetext "Content-Type: text/plain"
@@ -49,6 +39,30 @@
 	empty
 	here count "wapp.log" append ;
 	
+|--------------------- socket
+#sa
+#sl
+#stall
+
+:sent | n --
+	1 <? ( drop 5 ms 1 'stall +! stall 1000 >? ( 0 'sl ! ) drop ; )
+	dup 'sa +! neg 'sl +! 0 'stall ! ;
+
+:sendall | adr len --	; envia todo; abandona tras 5 s sin avanzar
+	'sl ! 'sa ! 0 'stall !
+	( sl 1? drop client_socket sa sl socket-write sent ) drop ;
+
+:safepath | str -- str 0/1	; 0 si tiene .. \ o :
+	dup ( c@+ 1?
+		$5c =? ( 2drop 0 ; )
+		$3a =? ( 2drop 0 ; )
+		$2e =? ( over c@ $2e =? ( 3drop 0 ; ) drop )
+		drop ) 2drop 1 ;
+
+:dbname? | str -- str 0/1	; nombre de archivo permitido: relativo y sin ..
+	dup c@ $2f =? ( drop 0 ; ) drop
+	safepath ;
+
 |--------------------- response
 :http_bad_request
 	hversion ,s " 400 Bad Request" ,s ,nl ,nl ;
@@ -200,14 +214,21 @@
 	huri swap strcpyl 1-			| filename
 	remove?
 	dup 1- c@ $2f =? ( "index.html" rot strcpyl swap ) drop
-	mimeURL
+	mimeURL drop
 |'filemime 'filename "file: %s mime: %s" .println
 	;
 	
 :http_not_found
 	mark
 	hversion ,s " 404 File Not Found" ,s ,nl ,nl 
-	client_socket memsize 0 send
+	memsize sendall
+	empty
+	;
+
+:http_forbidden_send
+	mark
+	http_forbidden
+	memsize sendall
 	empty
 	;
 
@@ -221,9 +242,9 @@
 	hversion ,s " 200 OK" ,s ,nl
 	"Content-Type: text/plain" ,s ,nl
 	"Content-Length: " ,s ,d ,nl ,nl
-	client_socket memsize 0 send
+	memsize sendall
 	empty
-	client_socket memsize 0 send
+	memsize sendall
 	;
 	
 |--------- FILES
@@ -232,26 +253,34 @@
 	0 over 1- c! ;
 	
 :dbload
+	hbody dbname? 0? ( 2drop http_forbidden_send ; ) 2drop
 	mark
 	here hbody load 'here !
 	sendokplain empty ;
 
 :dbsave
-	mark
 	hbody getname | name str
+	over dbname? 0? ( 4drop http_forbidden_send ; ) 2drop
+	mark
 	count rot save |::save | 'from cnt "filename" -- 	
 	"ok" ,s sendokplain empty ;
 
 :dbremove
+	hbody dbname? 0? ( 2drop http_forbidden_send ; ) 2drop
 	mark
 	hbody delete
 	"ok" ,s sendokplain empty ;
 	
-:DT2str
-	@+	dup date.y ,d "-" ,s dup date.m ,2d "-" ,s date.d ,2d " " ,s
-	@	dup time.h ,2d ":" ,s dup time.m ,2d ":" ,s time.s ,2d ;
+:DT2str | adr --	; Windows: 2 qwords con los campos empaquetados; Linux/Mac: struct tm
+|WIN|	@+	dup date.y ,d "-" ,s dup date.m ,2d "-" ,s date.d ,2d " " ,s
+|WIN|	@	dup time.h ,2d ":" ,s dup time.m ,2d ":" ,s time.s ,2d
+|LIN|	dup date.y ,d "-" ,s dup date.m ,2d "-" ,s dup date.d ,2d " " ,s
+|LIN|	dup time.h ,2d ":" ,s dup time.m ,2d ":" ,s time.s ,2d
+|MAC|	dup date.y ,d "-" ,s dup date.m ,2d "-" ,s dup date.d ,2d " " ,s
+|MAC|	dup time.h ,2d ":" ,s dup time.m ,2d ":" ,s time.s ,2d
+	;
 	
-:fileadd | fn --fn
+:fileadd | fn --
 	dup FNAME 
 	dup ".." = 1? ( 3drop ; ) drop
 	dup "." = 1? ( 3drop ; ) drop
@@ -260,9 +289,10 @@
 	dup FSIZEF ,d "{" ,s | size
 	dup FWRITEDT DT2str "{" ,s | dt last write
 	dup FCREADT DT2str "{" ,s | dt create
-	"^" ,s ;
+	"^" ,s drop ;
 		
 :filedir
+	hbody dbname? 0? ( 2drop http_forbidden_send ; ) 2drop
 	mark
 	"name{type{size{dtwrite{dtcreate{^" ,s
 	hbody ffirst 
@@ -270,11 +300,17 @@
 	sendokplain empty ;
 	
 :makedir
-	hbody 0 CreateDirectory drop
+	hbody dbname? 0? ( 2drop http_forbidden_send ; ) 2drop
+|WIN|	hbody 0 CreateDirectory drop
+|LIN|	hbody $1ed libc-mkdir drop
+|MAC|	hbody $1ed libc-mkdir drop
 	mark sendokplain empty ;
 	
 :removedir
-	hbody RemoveDirectory drop
+	hbody dbname? 0? ( 2drop http_forbidden_send ; ) 2drop
+|WIN|	hbody RemoveDirectory drop
+|LIN|	hbody libc-rmdir drop
+|MAC|	hbody libc-rmdir drop
 	mark sendokplain empty ;
 
 |-----	APP
@@ -306,7 +342,7 @@
 	0 a! ;
 	
 :execstate
-	'nstaten ( @+ 0? ( 2drop "no app" .println ; )
+	'nstaten ( @+ 0? ( 2drop "no app" .println http_not_found ; )
 		appn <>? drop ) drop
 	'nstaten - 8 -
 	'nstatex + @ ex ;
@@ -318,12 +354,13 @@
 	hversion ,s " 200 OK" ,s ,nl
 	"Content-Type: " ,s 'filemime ,s ,nl 
 	"Content-Length: " ,s ,d ,nl ,nl | len body
-	client_socket memsize 0 send
+	memsize sendall
 	empty
-	client_socket memsize 0 send
+	memsize sendall
 	;
 	
 :sendresponse
+	huri 1+ safepath 0? ( 2drop http_forbidden_send ; ) 2drop
 	fileURL
 	filemime 0? ( drop execstate ; ) drop
 	'filename filexist 0? ( drop http_not_found ; ) drop
@@ -344,12 +381,50 @@
 	.cr
 	;
 
+|---------------- lectura de la peticion
+#rq0
+#rqn
+#rqt
+#he
+:MAXREQ $fff0 ;
+
+:hdrend | -- adr/0	; direccion despues de la linea en blanco
+	rq0 ( rq0 rqn + 3 - <?
+		dup d@ $0a0d0a0d =? ( drop 4 + ; )
+		drop 1+ ) drop 0 ;
+
+:clen | -- n	; Content-Length (0 si no esta)
+	rq0 ( he <?
+		dup c@ 10 =? ( drop
+			1+ "content-length:" =pre 1? ( drop 15 + getnro nip ; ) drop 1- 10 )
+		drop 1+ ) drop 0 ;
+
+:rqcomplete | -- 0/1
+	he 0? ( drop hdrend 'he ! he ) 0? ( ; ) drop
+	he rq0 - clen + rqn <=? ( drop 1 ; ) drop 0 ;
+
+:rqmore
+	msec rqt - 5000 >? ( drop ; ) drop
+	client_socket 1000 socket-ready 0? ( drop rqmore ; ) drop
+	client_socket rq0 rqn + MAXREQ rqn - socket-read
+	0? ( drop rqmore ; )
+	1 <? ( drop ; )
+	'rqn +!
+	0 rq0 rqn + c!
+	rqn MAXREQ >=? ( drop ; ) drop
+	rqcomplete 0? ( drop rqmore ; ) drop ;
+
+:recvreq | adr -- len	; lee la peticion completa (cabecera + Content-Length), max MAXREQ
+	'rq0 ! 0 'rqn ! 0 'he ! msec 'rqt !
+	0 rq0 c!
+	rqmore rqn ;
+
 |----------------------------------------			
 :handlerequest
 	mark
-	here
-	client_socket over $ffff 0 recv | 'bytesrec !
-	over + 0 swap c!+ 'here !
+	here dup recvreq
+	0? ( 2drop client_socket socket-final empty ; )
+	over + 1+ 'here !
 	
 	dup slog
 	
@@ -358,48 +433,36 @@
 	dumpreq
 	getvars
 	sendresponse
-|	"> resp" .println
-    client_socket closesocket
+	client_socket socket-final
 	empty
 	;
 	
 |---------------	
 :webserver
-	server_socket 'client_addr 'client_size accept
-	-? ( drop webserver ; ) 
+	inkey [ESC] =? ( drop ; ) drop
+	server_socket 100 socket-ready 0? ( drop webserver ; ) drop
+	server_socket server-accept -? ( drop webserver ; )
 	'client_socket !
 	handlerequest
 	webserver ;
 	
 :serverini
-	$0202 'WSAData WSAStartup
-	1? ( "error %d" .println ; ) drop
-
-	AF_INET SOCK_STREAM IPPROTO_TCP socket 
-	-? ( "error %d" .println WSACleanup ; )
+	socket-ini
+	2 "127.0.0.1" argstr 1 8080 argnum server-socket-ip
+	-? ( drop "no se pudo abrir el puerto" .println ; )
 	'server_socket !
-
-    AF_INET 'server_addr w!
-	PORT dup 8 << swap 8 >> or	'server_addr 2 + w!
-	$0 'server_addr 4 + d! |INADDR_ANY
-
-	server_socket 'server_addr 16 bind 
-	-? ( "error %d" .println server_socket closesocket WSACleanup ; ) drop
-	
-	server_socket 1 listen
-	-? ( "error %d" .println server_socket closesocket WSACleanup ; ) drop
-	
-	PORT "App port:%d" .println
+	1 8080 argnum "App port:%d" .println
 	"******" slog
+	webserver
+	server_socket socket-final
 	;
 	
 :serverend	
 	"End App" .println
-	WSACleanup ;
+	socket-end ;
 	
 : |<<<<< BOOT <<<<<<<
-	serverini
 	buildnames
-	webserver
+	serverini
 	serverend
 	;

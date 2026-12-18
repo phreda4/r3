@@ -166,26 +166,92 @@
     |direccion.sin_port = htons(puerto);
     |direccion.sin_addr.s_addr = INADDR_ANY;
 	
-::server-socket |( port -- sock )
+::socket-final |( sock -- )
+	socket-close drop ;
+
+| sockaddr_in en 'server_addr: ip (dword, orden de red) y puerto
+:sockaddr! |( ip port -- )
 |LIN|    AF_INET 'server_addr w!
 |WIN|    AF_INET 'server_addr w!
 |MAC|    $210 'server_addr w!	| BSD sockaddr_in: sin_len=16, sin_family=AF_INET
 	dup 8 << swap 8 >> or	'server_addr 2 + w!
-	$0 						'server_addr 4 + d! |INADDR_ANY
-| 'server_addr dumpadr
+	'server_addr 4 + d!
+	0 'server_addr 8 + ! ;
 
+:server-open | -- sock/-1	; usa 'server_addr ya cargada
 	AF_INET SOCK_STREAM IPPROTO_TCP socket-create
-	dup 'server_addr 16 socket-bind drop
-	dup 1 socket-listen drop | MAnXCON
+	-? ( drop -1 ; )
+	dup socket-set-reuseaddr drop
+	dup 'server_addr 16 socket-bind
+	-? ( drop socket-final -1 ; ) drop
+	dup 16 socket-listen
+	-? ( drop socket-final -1 ; ) drop
 	dup socket-set-nonblock drop
-|	dup socket-set-reuseaddr drop	
 	;
-	
+
+::server-socket |( port -- sock/-1 ) ; escucha en todas las interfaces, no bloqueante, con reuseaddr
+	$0 swap sockaddr!	| INADDR_ANY
+	server-open ;
+
+::server-socket-ip |( "ip" port -- sock/-1 ) ; idem, solo en la interfaz "ip" (ej. "127.0.0.1")
+	swap net-addr-to-int $ffffffff and swap sockaddr!
+	server-open ;
 
 ::client-socket |( -- sock )
 	AF_INET SOCK_STREAM IPPROTO_TCP socket-create
 	dup socket-set-nonblock drop
 	;
 
-::socket-final |( sock -- )
-	socket-close drop ;
+::client-connect |( "ip" port -- sock/-1 ) ; conecta (bloqueante) y deja el socket no bloqueante
+	swap net-addr-to-int $ffffffff and swap sockaddr!
+	AF_INET SOCK_STREAM IPPROTO_TCP socket-create
+	-? ( drop -1 ; )
+	dup 'server_addr 16 socket-connect
+	-? ( drop socket-final -1 ; ) drop
+	dup socket-set-nonblock drop
+	;
+
+| --- accept: deja el peer en peer-ip / peer-port
+#acc_addr 0 0
+#acc_len 16
+
+::server-accept |( sock -- newsock/-1 ) ; no bloqueante: -1 si no hay conexion pendiente
+	16 'acc_len !
+	'acc_addr 'acc_len socket-accept
+	-? ( ; )
+	dup socket-set-nonblock drop ;	| en BSD/Mac hereda; en Linux/Windows no
+
+::peer-ip | -- ip
+	'acc_addr 4 + d@ ;
+::peer-port | -- port
+	'acc_addr 2 + w@ $ffff and dup 8 << swap 8 >> or $ffff and ;
+
+| --- select() sobre un solo socket
+#rdset * 136	| fd_set: LIN/MAC 128 bytes (bitmask); WIN count + fd_array en +8
+#tmv 0 0		| timeval
+
+::socket-ready |( sock msec -- 0/1 ) ; 1 si hay datos (o conexion pendiente en un socket de escucha) antes de msec
+	1000 /mod 1000 * 'tmv 8 + ! 'tmv !
+	'rdset 0 136 cfill
+|LIN|	1 over $3f and << over 6 >> 3 << 'rdset + !
+|MAC|	1 over $3f and << over 6 >> 3 << 'rdset + !
+|LIN|	1+ 'rdset 0 0 'tmv libc-select 0 >? ( drop 1 ; ) drop 0 ;
+|MAC|	1+ 'rdset 0 0 'tmv libc-select 0 >? ( drop 1 ; ) drop 0 ;
+|WIN|	drop 10 ms 1 ;	| sin ws2-select: sondeo cada 10 ms (sin probar)
+
+|LIN|#MSG_NOSIGNAL $4000	| evita SIGPIPE si el otro lado cerro
+|WIN|#MSG_NOSIGNAL 0
+|MAC|#MSG_NOSIGNAL 0
+
+::socket-write |( sock buf len -- n ) ; envia (una llamada); <0 si falla
+	MSG_NOSIGNAL socket-send ;
+
+::socket-read |( sock buf len -- n ) ; >0 bytes leidos, 0 nada por ahora, -1 cerrado o error
+|LIN|	pick2 0 socket-ready 0? ( 4drop 0 ; ) drop
+|MAC|	pick2 0 socket-ready 0? ( 4drop 0 ; ) drop
+	0 socket-recv
+|LIN|	1 <? ( drop -1 ; )
+|MAC|	1 <? ( drop -1 ; )
+|WIN|	-? ( drop net-get-last-error 10035 <>? ( drop -1 ; ) drop 0 ; )
+|WIN|	0? ( drop -1 ; )
+	;

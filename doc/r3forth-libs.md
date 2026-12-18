@@ -1463,9 +1463,17 @@ High-level cross-platform TCP socket wrapper.
 ::net-addr-to-int ( "ip-string" -- addr )
 ::net-htons ( port -- network_port )
 ::net-get-last-error ( -- error_code )
-::server-socket ( port -- sock )  create listening server socket
+::server-socket ( port -- sock/-1 )  listening socket on all interfaces (non-blocking, SO_REUSEADDR); -1 on error
+::server-socket-ip ( "ip" port -- sock/-1 )  same, only on interface "ip" (e.g. "127.0.0.1")
 ::client-socket ( -- sock )  create client socket
+::client-connect ( "ip" port -- sock/-1 )  blocking connect, returns a non-blocking socket
 ::socket-final ( sock -- )  close and cleanup
+::server-accept ( sock -- newsock/-1 )  non-blocking accept (-1 = nothing pending); sets peer-ip / peer-port
+::peer-ip ( -- ip )  ip (network order dword) of the last accepted client
+::peer-port ( -- port )  port of the last accepted client
+::socket-ready ( sock msec -- 0/1 )  select() on one socket: 1 if data (or a pending connection) arrives within msec
+::socket-read ( sock buf len -- n )  >0 bytes read, 0 nothing yet, -1 closed or error
+::socket-write ( sock buf len -- n )  one send() (MSG_NOSIGNAL on Linux), <0 on error
 ```
 
 ---

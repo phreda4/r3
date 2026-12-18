@@ -67,7 +67,7 @@
 #info ( $1F $2F $1F )
 #r3_lib_memshare.r3 'name 'words 'info
 #name "r3/lib/netsock.r3"
-#words  "socket-ini" "socket-end" "socket-create" "socket-set-nonblock" "socket-set-reuseaddr" "socket-bind" "socket-listen" "socket-accept" "socket-connect" "socket-send" "socket-recv" "socket-close" "net-addr-to-int" "net-htons" "net-get-last-error" "server-socket" "client-socket" "socket-final" 0
+#words  "socket-ini" "socket-end" "socket-create" "socket-set-nonblock" "socket-set-reuseaddr" "socket-bind" "socket-listen" "socket-accept" "socket-connect" "socket-send" "socket-recv" "socket-close" "net-addr-to-int" "net-htons" "net-get-last-error" "server-socket" "server-socket-ip" "client-socket" "client-connect" "socket-final" "server-accept" "peer-ip" "peer-port" "socket-ready" "socket-read" "socket-write" 0
 #info ( $0 $0 $3E $10 $10 $3E $2F $3E $3E $4D $4D $10 $10 $10 $1 $10 $1 $1F )
 #r3_lib_netsock.r3 'name 'words 'info
 #name "r3/lib/parse.r3"

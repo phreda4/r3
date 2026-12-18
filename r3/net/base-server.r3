@@ -1,86 +1,70 @@
-| SERVER
+| DEMO 3/4 - base-server: varios clientes a la vez, contesta "ok"
 | PHREDA 2024
-^r3/lib/console.r3
-^r3/lib/sdl2.r3
-^r3/lib/sdl2net.r3
+|
+| Que muestra: atender varios clientes SIN hilos. En cada vuelta del lazo:
+|   1) mira si hay un cliente nuevo   2) mira a cada cliente guardado: si mando algo, contesta
+| Ningun socket espera de mas: socket-ready con poco tiempo y socket-read sin bloqueo.
+|
+| Correr:   ./r3lin r3/net/base-server.r3 [puerto=1234]
+| Cliente:  ./r3lin r3/net/base-client.r3 [ip=127.0.0.1] [puerto=1234]  (abrilo varias veces)
+| ESC para salir.   Anterior: basicserver.r3   Siguiente: chat-server.r3
+^r3/net/netutil.r3
 
-|---------------------
-:.port | nro -- port
-	dup 8 << $ff00 and swap 8 >> $ff and or ;
-	
-#people * 1024 | n <<5
-#lpeople 0
+#MAXC 4			| clientes simultaneos
+#srv			| socket que escucha
+#cl * 32		| MAXC sockets de clientes (0 = lugar libre)
+#buf * 1024		| mensaje recibido
 
-#MAX_CLIENTS 4
-#ip
-#ip2
-#server 
-#socketSet
-#data * 1024
-#datalen
+:]cl | n -- adr		; direccion del lugar n
+	3 << 'cl + ;
 
-:]people | n -- adr
-	5 << 'people + ;
-	
-|-----------------	
-:.iplocal
-	"cmd /c C:\\Windows\\System32\\ipconfig | findstr /i ""ipv4"" > mem\\local.ip" sys
-	here "mem\\local.ip" load 0 swap c!
-	here .println ;
+:guardar | sock --	; lo pone en un lugar libre; si no hay, lo rechaza
+	0 ( MAXC <?
+		dup ]cl @ 0? ( drop			| lugar libre
+			dup "[server] queda como cliente %d" .println
+			]cl ! ; ) drop
+		1+ ) drop
+	socket-final
+	"[server] lleno: rechazo al cliente" .println ;
 
-:slot | n -- n
-	dup ]people @ 
-	0? ( drop server SDLNet_TCP_Accept over ]people ! ; )
-	dup 'data 1024 SDLNet_TCP_Recv
-	-? ( 2drop 0 over ]people ! ; ) drop
-	over "%d] " .print
-	0 'data 64 + c!
-	'data .println
-	
-	"ok" 'data strcpy
-	'data count SDLNet_TCP_Send drop
-	;
-	
+:nuevo			| llego un cliente?
+	srv server-accept -? ( drop ; )
+	"[server] llego un cliente desde " .print .peer .cr .flush
+	guardar ;
+
+:atender | n --		; mira si el cliente n mando algo
+	dup ]cl @ 0? ( 2drop ; )			| lugar vacio
+	'buf 1023 socket-read
+	0? ( 2drop ; )					| no mando nada
+	-? ( drop					| se fue
+		dup ]cl @ socket-final
+		0 over ]cl !
+		"[server] cliente %d se desconecto" .println ; )
+	'buf + 0 swap c!				| cierra la cadena con 0
+	dup "[server] cliente %d dice: " .print 'buf .println
+	dup ]cl @ "ok" 2 socket-write drop		| contesta
+	"[server]   -> le contesto ok" .println
+	drop ;
+
+:loop
+	0 ( MAXC <? dup atender 1+ ) drop		| todos los clientes
+	srv 20 socket-ready 1? ( nuevo ) drop		| y la puerta de entrada
+	inkey [ESC] =? ( drop ; ) drop
+	loop ;
 
 :runserver
-	"Starting server..." .println
-	
-	'ip 0 1234 SDLNet_ResolveHost
-	-1 =? ( drop
-		SDLNet_GetError "SDLNet_ResolveHost: %s" .println
-		; ) drop
-	
-	'ip 4 + w@ .port "   Network Port. . . . . . . . . . . : %d" .println
-	.iplocal
-	
-	'ip SDLNet_TCP_Open 
-	0? ( drop 
-		SDLNet_GetError "SDLNet_TCP_Open: %s" .println
-		; )
-	'server !
-	MAX_CLIENTS "server: %d players" .println
-	MAX_CLIENTS 1+ SDLNet_AllocSocketSet 'socketSet !
-	socketSet server SDLNet_AddSocket
-	
-	( inkey $1B1001 <>? drop 
-		0 ( MAX_CLIENTS <?
-			slot
-			1+ ) drop
-		10 sdl_delay
-		) drop
-		
-	socketSet SDLNet_FreeSocketSet		
-	server SDLNet_TCP_Close
-	;
-|-----------------	
-: 
-	$ffff SDL_Init
-	SDLNet_Init
+	1 1234 argnum server-socket
+	-? ( drop "[server] no pude abrir el puerto" .println ; )
+	'srv !
+	MAXC "[server] escuchando, hasta %d clientes (ESC para salir)" .println
+	loop
+	0 ( MAXC <? dup ]cl @ 1? ( dup socket-final ) drop 1+ ) drop
+	srv socket-final ;
 
+|-----------------
+:
+	socket-ini
 	runserver
-	
-	SDLNet_Quit
-	SDL_Quit
-	"server: bye" .println
+	socket-end
+	"[server] fin" .println
 ;
-

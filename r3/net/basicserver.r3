@@ -1,119 +1,61 @@
-^r3/lib/console.r3
-^r3/lib/sdl2.r3
-^r3/lib/sdl2net.r3
+| DEMO 2/4 - basicserver: un cliente a la vez, mensajes de texto
+| PHREDA 2024
+|
+| Que muestra: atender una conexion que dura (varios mensajes), sin trabarse:
+| mientras espera datos sigue mirando el teclado (ESC) y la red.
+|
+| Protocolo: cada mensaje es un texto.  "q" = cerrar esta conexion
+|                                       "Q" = apagar el servidor
+| Correr:   ./r3lin r3/net/basicserver.r3 [puerto=1234]
+| Cliente:  ./r3lin r3/net/basicclient.r3 [ip=127.0.0.1] [puerto=1234]
+| ESC para salir.   Anterior: nbsock.r3   Siguiente: base-server.r3
+^r3/net/netutil.r3
 
-|---------------------
-:.ip | nro --
-	dup 24 >> $ff and swap
-	dup 16 >> $ff and swap
-	dup 8  >> $ff and swap
-	$ff and "%d.%d.%d.%d " .print
-	;
-:.port | nro --
-	dup 8 << $ff00 and 
-	swap 8 >> $ff and or 
-	;
-	
-:.iport | adr --
-	d@+ dup $ff and
-	swap 8 >> dup $ff and
-	swap 8 >> dup $ff and
-	swap 8 >> $ff and
-	swap 2swap swap
-	"%d.%d.%d.%d" .print
-	w@ .port ":%d" .print
-	;	
-
-:.packet | adr --
-	@+ "Chan:    %d" .println
-	@+ "Data:    %s" .println
-	d@+ "Len:     %d" .println
-	d@+ "MaxLen:  %d" .println
-	d@+ "status:  %d" .println
-	@ .ip
-	;
-
-#server 
-#client
-#ip 0 
-#remoteip 0 
-#done 0
+#srv			| socket que escucha
+#cli			| socket del cliente conectado
+#done			| 1 = apagar el servidor
 #message * 1024
-#len 
 
-:recing
-	client 'message 1024 SDLNet_TCP_Recv
-	0? ( drop
-		SDLNet_GetError "SDLNet_TCP_Recv: %s" .println
-		; )
-	'len !
-	0 'message len + c!
-	'message len "Rec:[%d] %s" .println
+:recmsg | -- fin?	; mira si llego un mensaje. fin = 1 si hay que cerrar la conexion
+	cli 'message 1023 socket-read
+	0? ( ; )					| nada todavia
+	-? ( drop "[server] el cliente se desconecto" .println 1 ; )
+	dup 'message + 0 swap c!			| n  (cierra la cadena)
+	dup 'message swap "[server] recibi %d bytes: %s" .println
+	1 =? ( drop 'message c@				| mensaje de 1 letra: es una orden?
+		$51 =? ( drop "[server] orden Q: apago el servidor" .println 1 'done ! 1 ; )
+		$71 =? ( drop "[server] orden q: cierro esta conexion" .println 1 ; )
+		drop 0 ; )
+	drop 0 ;
 
-	len 
-	1 =? (
-		'message c@
-		$51 =? ( 2drop |Q
-			"Disconecting on a Q" .println
-			1 'done !
-			; )
-		$71 =? ( 2drop |q
-			"Disconecting on a q" .println
-			; )
-		drop
-		) drop
-	recing ;
-	
-|-----------------	
-:.iplocal
-	"cmd /c C:\\Windows\\System32\\ipconfig | findstr /i ""ipv4"" > mem\\local.ip" sys
-	here "mem\\local.ip" load 0 swap c!
-	here .println
-	;
-	
+:clientloop		| atiende al cliente hasta que cierre
+	recmsg 1? ( drop ; ) drop
+	inkey [ESC] =? ( drop 1 'done ! ; ) drop
+	cli 100 socket-ready drop			| espera datos hasta 100 ms
+	clientloop ;
+
+:waitclient		| si alguien llama, lo atiende
+	srv 100 socket-ready 0? ( drop ; ) drop
+	srv server-accept -? ( drop ; )
+	'cli !
+	"[server] llego un cliente desde " .print .peer .cr .flush
+	clientloop
+	cli socket-final
+	"[server] esperando otro cliente..." .println ;
 
 :runserver
-	"Starting server..." .println
-	
-	'ip 0 1234 SDLNet_ResolveHost
-	-1 =? ( drop
-		SDLNet_GetError "SDLNet_ResolveHost: %s" .println
-		; ) drop
-	
-	'ip 4 + w@ .port "   Network Port. . . . . . . . . . . . . .: %d" .println
-	.iplocal
-	
-	'ip SDLNet_TCP_Open 
-	0? ( drop 
-		SDLNet_GetError "SDLNet_TCP_Open: %s" .println
-		; )
-	'server !
-	
+	1 1234 argnum server-socket
+	-? ( drop "[server] no pude abrir el puerto" .println ; )
+	'srv !
+	"[server] escuchando, esperando un cliente (ESC para salir)" .println
 	( done 0? drop
-		"esperando..." .println
-     	( server SDLNet_TCP_Accept 0? drop 
-			10 sdl_delay )
-		'client !
-		"llego" .println
-		client SDLNet_TCP_GetPeerAddress 
-		0? ( drop 
-			SDLNet_GetError "SDLNet_TCP_GetPeerAddress: %s" .println
-			; )
-		'remoteip !
-		"Accepted a connection from " .print
-		'remoteip .iport .cr .cr
-		recing
-		)
-	client SDLNet_TCP_Close
-	;
-|-----------------	
-: 
-	$ffff SDL_Init
-	SDLNet_Init
-	runserver
-	SDLNet_Quit
-	SDL_Quit
-	"server: bye bye" .println
-	|waitesc
-;
+		inkey [ESC] =? ( drop 1 'done ! ) drop
+		waitclient ) drop
+	srv socket-final ;
 
+:
+	socket-ini
+	runserver
+	socket-end
+	"[server] fin" .println
+;
