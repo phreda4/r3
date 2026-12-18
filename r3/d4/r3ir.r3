@@ -1093,11 +1093,27 @@
 	0 swap 1 iset
 	t.rec vpop nip ;
 
-:matc | i --
+:mat.off | v -- id ; the cell base+k ( id , k ) is computed now
+	dup $ffffffff and swap 32 >>
+	"RK||R|add #1,$0" row!
+	2 swap 0 iset
+	0 swap 1 iset
+	t.rec vpop nip ;
+
+:mat8c | i --
 	dup kv@ swap 8 <>? ( 3drop ; ) drop mat.scale 0 swap rot kv! ;
 
-::vs.matall | -- ; no scaled cell is left in the stack
-	0 ( vn <? dup matc 1+ ) drop ;
+:mat9c | i --
+	dup kv@ swap 9 <>? ( 3drop ; ) drop mat.off 0 swap rot kv! ;
+
+:vs.mat8 | -- ; no scaled cell is left in the stack
+	0 ( vn <? dup mat8c 1+ ) drop ;
+
+:vs.mat9 | -- ; no cell base+k is left in the stack
+	0 ( vn <? dup mat9c 1+ ) drop ;
+
+::vs.matall | -- ; no scaled cell and no base+k cell is left in the stack
+	vs.mat9 vs.mat8 ;
 
 :exit.full | --
 	vs.matall matwin
@@ -1233,12 +1249,20 @@
 |---------------------------------------------------------------
 | VAR cells : read the variables now ( before the code that writes memory )
 |---------------------------------------------------------------
-:var2val | i --
-	dup kv@ swap 4 <>? ( 3drop ; ) drop
+:cell2val | i -- ; the cell i is read now : a new value ( mov reg,cell )
 	"H||n|mov %0,#0" row!
-	4 swap 0 iset
+	dup kv@ 0 iset
 	t.rec
 	vpop pick2 kv! drop ;
+
+:var2val | i --
+	dup kv@ drop 4 <>? ( 2drop ; ) drop cell2val ;
+
+:c2v | i -- ; a cell of the stack ( entry or variable ) is read now , so the condition does not read it again
+	dup kv@ drop
+	1 =? ( drop cell2val ; )
+	4 =? ( drop cell2val ; )
+	2drop ;
 
 ::vs.vars | --
 	0 ( vn <? dup var2val 1+ ) drop 0 'hv ! ;
@@ -1247,8 +1271,20 @@
 	hv 1? ( drop vs.vars ; ) drop ;
 
 
+|--- a row without a memory operand in its code and without calls can not write memory: the
+|    cells VAR ( a variable that is not read yet ) stay, and an input VAR is a memory operand
+:impure? | "rows" -- f
+	dup $5b findchar 1? ( 2drop 1 ; ) drop
+	dup "call" findstr 1? ( 2drop 1 ; ) drop
+	dup "rep" findstr 1? ( 2drop 1 ; ) drop
+	dup "push" findstr 1? ( 2drop 1 ; ) drop
+	dup "pop" findstr 1? ( 2drop 1 ; ) drop
+	dup "std" findstr 1? ( 2drop 1 ; ) drop
+	dup "xchg" findstr 1? ( 2drop 1 ; ) drop
+	drop 0 ;
+
 ::vop | "rows" -- f
-	vars? row!
+	dup impure? 1? ( vars? ) drop row!
 	popin
 	rcomm 1? ( swapin ) drop
 	( rp c@ 1?
@@ -1283,6 +1319,24 @@
 
 :pop2 vpop 2drop vpop 2drop ;
 
+|--- cells base+k ( kind 9 ): the value is id | k<<32 ( k signed ) , no code until it is used:
+|    the memory words put the k in the operand ( [reg+k] ) , the others compute it ( add )
+:off9 | id k -- ; push the cell id+k
+	0? ( drop 0 swap vpush ; ) 32 << or 9 swap vpush ;
+
+#osg
+:off? | sg -- f ; a is a value ( or value+k ) and b a small constant: value+k , no code
+	'osg !
+	bk 2 eq? 0? ( ; ) drop
+	bv abs $fffffff >? ( drop 0 ; ) drop
+	ak 0 eq? 1? ( drop pop2 av bv osg * off9 1 ; ) drop
+	ak 9 eq? 0? ( ; ) drop
+	av 32 >> bv osg * + abs $fffffff >? ( drop 0 ; ) drop
+	pop2 av $ffffffff and av 32 >> bv osg * + off9 1 ;
+
+:mat9ab | -- ; the cells base+k of the top two cells are computed
+	vn 1- mat9c vn 2 - mat9c peek2 ;
+
 |--- SCALED cells ( kind 8 ): x<<1 x<<2 x<<3 , the value is id | shift<<32 ; they are fused by the + in a lea
 :learow | sh -- "row"
 	1 =? ( drop "rM||n|lea %0,[#0+#1*2]" ; )
@@ -1315,12 +1369,16 @@
 
 :v.add
 	[ + ; ] fold2? 1? ( ; ) drop
-	ak 8 eq? bk 8 eq? or 1? ( drop lea.add ; ) drop
 	comm lblc? 1? ( drop pop2 3 av bv lbl+ vpush 1 ; ) drop
+	1 off? 1? ( drop 1 ; ) drop
+	mat9ab
+	ak 8 eq? bk 8 eq? or 1? ( drop lea.add ; ) drop
 	"~RG||R|add #1,#0" vop ;
 :v.sub
 	[ - ; ] fold2? 1? ( ; ) drop
 	lblc? 1? ( drop pop2 3 av bv neg lbl+ vpush 1 ; ) drop
+	-1 off? 1? ( drop 1 ; ) drop
+	mat9ab
 	"RG||R|sub #1,#0" vop ;
 :mul35 | c -- row|0
 	3 =? ( drop "r||n|lea %0,[#0+#0*2]" ; )
@@ -1358,12 +1416,12 @@
 #rlb #rrg
 
 :vcond2 | "row" "jcc" -- f
-	'lmn ! row!
+	'lmn ! 1 vtop 2drop vn 2 - c2v row!
 	vpop 0 iset 0 vtop 1 iset
 	t.rec vjump ;
 
 :vcond1 | "jcc" -- f
-	'lmn ! "r||-|test #0,#0" row!
+	'lmn ! 0 vtop 2drop vn 1- c2v "r||-|test #0,#0" row!
 	0 vtop 0 iset
 	t.rec vjump ;
 
@@ -1383,21 +1441,32 @@
 |---------------------------------------------------------------
 | MEMORY
 |---------------------------------------------------------------
+#rowo
+:stm | -- ; the value of a store is not base+k ( only the address can be )
+	1 vtop 2drop vn 2 - mat9c ;
+
+:moff | "row" -- f ; the address ( TOS ) is base+k: the row has the base and the k as inputs
+	0 vtop drop 9 <>? ( 2drop 0 ; ) drop
+	'rowo !
+	vpop nip dup $ffffffff and 0 swap vpush 32 >> 2 swap vpush
+	rowo vop ;
+
 :v.fq | -- f
 	0 vtop drop 3 =? ( drop vpop nip 4 swap vpush 1 'hv ! 1 ; ) drop
+	"rK||n|mov %0,qword[#1+$0]" moff 1? ( ; ) drop
 	"M||n|mov %0,qword[#0]" vop ;
-:v.fb "M||n|movsx %0,byte[#0]" vop ;
-:v.fw "M||n|movsx %0,word[#0]" vop ;
-:v.fd "M||n|movsxd %0,dword[#0]" vop ;
+:v.fb "rK||n|movsx %0,byte[#1+$0]" moff 1? ( ; ) drop "M||n|movsx %0,byte[#0]" vop ;
+:v.fw "rK||n|movsx %0,word[#1+$0]" moff 1? ( ; ) drop "M||n|movsx %0,word[#0]" vop ;
+:v.fd "rK||n|movsxd %0,dword[#1+$0]" moff 1? ( ; ) drop "M||n|movsxd %0,dword[#0]" vop ;
 
-:v.st8 "VM||-|mov qword[#0],#1" vop ;
-:v.st4 "VM||-|mov dword[#0],#1D" vop ;
-:v.st2 "VM||-|mov word[#0],#1W" vop ;
-:v.st1 "VM||-|mov byte[#0],#1B" vop ;
-:v.ad8 "VM||-|add qword[#0],#1" vop ;
-:v.ad4 "VM||-|add dword[#0],#1D" vop ;
-:v.ad2 "VM||-|add word[#0],#1W" vop ;
-:v.ad1 "VM||-|add byte[#0],#1B" vop ;
+:v.st8 stm "VrK||-|mov qword[#1+$0],#2" moff 1? ( ; ) drop "VM||-|mov qword[#0],#1" vop ;
+:v.st4 stm "VrK||-|mov dword[#1+$0],#2D" moff 1? ( ; ) drop "VM||-|mov dword[#0],#1D" vop ;
+:v.st2 stm "VrK||-|mov word[#1+$0],#2W" moff 1? ( ; ) drop "VM||-|mov word[#0],#1W" vop ;
+:v.st1 stm "VrK||-|mov byte[#1+$0],#2B" moff 1? ( ; ) drop "VM||-|mov byte[#0],#1B" vop ;
+:v.ad8 stm "VrK||-|add qword[#1+$0],#2" moff 1? ( ; ) drop "VM||-|add qword[#0],#1" vop ;
+:v.ad4 stm "VrK||-|add dword[#1+$0],#2D" moff 1? ( ; ) drop "VM||-|add dword[#0],#1D" vop ;
+:v.ad2 stm "VrK||-|add word[#1+$0],#2W" moff 1? ( ; ) drop "VM||-|add word[#0],#1W" vop ;
+:v.ad1 stm "VrK||-|add byte[#1+$0],#2B" moff 1? ( ; ) drop "VM||-|add byte[#0],#1B" vop ;
 
 | fetch and increment   a -- a+n [a]
 :vloadp | "rowreg" "rowlbl" n -- f
@@ -1692,9 +1761,19 @@
 	49 =? ( drop 1 ; ) 53 =? ( drop 1 ; )
 	drop 0 ;
 
+:keepoff? | tok -- f ; tokens that keep the cells base+k: the ones of the scaled cells , - and the memory words
+	dup keepsc? 1? ( 2drop 1 ; ) drop
+	$ff and
+	50 =? ( drop 1 ; )
+	66 69 in? ( drop 1 ; )
+	74 77 in? ( drop 1 ; )
+	82 85 in? ( drop 1 ; )
+	drop 0 ;
+
 ::vs.tok | tok -- f
 	vn 8 >? ( vs.norm ) drop
 	nt 250 >? ( vs.norm ) drop
 	nid 200 >? ( vs.norm ) drop
-	dup keepsc? 0? ( vs.matall ) drop
+	dup keepsc? 0? ( vs.mat8 ) drop
+	dup keepoff? 0? ( vs.mat9 ) drop
 	dup 'vtk ! $ff and 'vw lget ex ;

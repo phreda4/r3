@@ -264,13 +264,28 @@
 	widx
 	( 1? 1- over preset1 swap 1+ swap ) 2drop ;
 
-:rewind | here -- ; the output goes back to the saved position
-	'here ! opt.reset ;
+|--- a pass that is thrown away does not count in the statistics
+#cvars 'nins 'nout 'irok 'irfail 'irwin 'irlab 'ircall
+#csave * 256
+#cd 0
+
+:cslot | -- adr ; the saved counters of the current level
+	cd 6 << 'csave + ;
+
+:snap | -- here ; position of the output and counters before a pass
+	opt.flush
+	0 ( 7 <? dup 3 << 'cvars + @ @ over 3 << cslot + ! 1+ ) drop
+	1 'cd +! here ;
+
+:rewind | here -- ; the output goes back to the saved position , with its counters
+	-1 'cd +!
+	0 ( 7 <? dup 3 << cslot + @ over 3 << 'cvars + @ ! 1+ ) drop
+	'here ! opt.clear ;
 
 :genloops | w -- ; a word with loops is generated twice: the second time the heads have the state of the closings
 	dup markword
 	dup hasloop? 0? ( drop genword ; ) drop
-	opt.flush here
+	snap
 	1 'lpass !
 	over genword
 	0 'lpass !
@@ -280,11 +295,12 @@
 
 :gen.fast | w --
 	1 'gff !
-	opt.flush here
+	snap
 	over genloops
 	vs.fbad 1? ( drop rewind
 		dup clrst
 		0 'gff ! genloops ; ) 2drop
+	-1 'cd +!
 	dup gfn gfo vs.wmask vs.sigset
 	1 'irfw +! drop ;
 
