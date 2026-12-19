@@ -455,4 +455,5 @@
 	$3f00 +	| 16kb flush buffer
 	dup 'endbuf ! 
 	$ff + 'here !
+	.getterminfo
 	;
