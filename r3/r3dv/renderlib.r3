@@ -50,6 +50,7 @@ const float AMB_GAIN      = 2.5;
 const float AMB_GAIN      = 1.0;
 #endif
 uniform float ambScale;                               // rl_ambient: escala del ambiente (1 = normal, ~0.04 = noche)
+const float AO_NORMAL_POW = 8.0;                      // peso por normal en el upsample/blur del AO (mayor = mas estricto)
 const float DIRECT_AO     = 0.4;                      // 0 = AO solo en ambiente, 1 = AO total tambien en directa
 // -----------------------------------------------------------------------------
 const float GLOW[4] = float[4](0.0, 0.35, 1.2, 5.0);
@@ -93,9 +94,17 @@ vec3 srgb2lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)
 // z de vista a partir de la profundidad (ndc.z = depth; clip.w = -z)
 float viewZ(float d) { return -proj[3][2] / (d + proj[2][2]); }
 
-// AO de media resolucion -> resolucion completa: bilineal pesado por similitud de profundidad.
+// multi-bounce (Jimenez 2016): el AO se aclara segun el albedo (las superficies claras rebotan luz en los pliegues)
+vec3 aoMultiBounce(float ao, vec3 alb) {
+    vec3 a =  2.0404 * alb - 0.3324;
+    vec3 b = -4.7951 * alb + 0.6417;
+    vec3 c =  2.7552 * alb + 0.6903;
+    return max(vec3(ao), ((ao * a + b) * ao + c) * ao);
+}
+
+// AO de media resolucion -> resolucion completa: bilineal pesado por similitud de profundidad y de normal.
 // La muestra h del AO representa al texel 2h del gbuffer (ver rl_shader_ao).
-float aoUpsample(ivec2 px, float zc) {
+float aoUpsample(ivec2 px, float zc, vec3 N) {
     ivec2 asz = textureSize(gAO, 0);
     vec2  f   = vec2(px) * 0.5;
     ivec2 h0  = ivec2(f);
@@ -108,6 +117,8 @@ float aoUpsample(ivec2 px, float zc) {
             float bw = (i == 0 ? 1.0 - fr.x : fr.x) * (j == 0 ? 1.0 - fr.y : fr.y);
             float dd = texelFetch(gDepth, h * 2, 0).r;
             float w  = (dd > 0.0) ? exp(-abs(viewZ(dd) - zc) / tol) : 0.0;
+            vec3  nn = octDecode(texelFetch(gNormal, h * 2, 0).rg);
+            w *= pow(max(dot(N, nn), 0.0), AO_NORMAL_POW);
             w = bw * (w + 1e-5);              // el piso evita 0/0 si ningun vecino coincide
             sum  += texelFetch(gAO, h, 0).r * w;
             wsum += w;
@@ -192,14 +203,15 @@ void main() {
     float NdotV    = max(dot(N, V), 0.0001);
 
     // ---- ambiente (difuso + especular) con AO ----
-    float ao      = aoUpsample(px, viewZ(depth));
+    float ao      = aoUpsample(px, viewZ(depth), N);
+    vec3  aoMB    = aoMultiBounce(ao, albedo);
     vec3  hemi    = mix(AMB_GROUND, AMB_SKY, dot(N, UP_AXIS) * 0.5 + 0.5);
     vec3  Rv      = reflect(-V, N);
     vec3  env     = mix(AMB_GROUND, AMB_SKY, dot(Rv, UP_AXIS) * 0.5 + 0.5);
     vec3  Fr      = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow5(1.0 - NdotV);
     float specOcc = clamp(pow(NdotV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao, 0.0, 1.0);
 
-    vec3 color = (hemi * albedo * (1.0 - metallic) * ao
+    vec3 color = (hemi * albedo * (1.0 - metallic) * aoMB
                + env * Fr * (1.0 - 0.5 * roughness) * specOcc) * (AMB_GAIN * ambScale)
                + emissive;
     float aoDir = mix(1.0, ao, DIRECT_AO);
@@ -350,12 +362,23 @@ layout(std140, binding = 0) uniform Matrices {
     mat4 invProjView;
 };
 
-// ---- PARAMETROS (unidades de mundo) ----
-const int   NS         = 12;
+// ---- GTAO (Jimenez 2016, variante XeGTAO) ----
+// Por pixel: SLICES direcciones en pantalla (rotadas por pixel); en cada una se buscan los dos
+// horizontes (STEPS pasos por lado) y se integra analiticamente la visibilidad ponderada por coseno.
+const int   SLICES       = 2;        // direcciones por pixel
+const int   STEPS        = 6;        // pasos por lado y por direccion
 uniform float RADIUS;                // radio en unidades de mundo (rl_ao_radius)
-const float POWER      = 1.5;
+const float RADIUS_MUL   = 1.457;    // compensa el radio efectivo del falloff (valor de XeGTAO)
+const float FALLOFF      = 0.615;    // fraccion del radio donde el oclusor se desvanece
+const float SAMPLE_POW   = 2.0;      // distribucion de pasos (2 = mas muestras cerca del punto)
+const float FINAL_POW    = 1.5;      // contraste final (XeGTAO usa 2.2)
+const float THIN_COMP    = 0.0;      // 0..1: compensacion de oclusores finos (0 = off)
+const float MIN_PIXELS   = 1.3;      // primer paso a mas de este numero de pixeles
+const float MAX_PIXELS   = 192.0;    // tope del radio en pixeles (acota el costo de cache)
 const float FADE_START_K = 66.667;   // el AO se desvanece con la distancia: start = RADIUS*K
 const float FADE_END_K   = 133.333;  // (RADIUS=0.6 => 40 y 80 unidades)
+const float PI           = 3.14159265;
+const float HALF_PI      = 1.57079633;
 
 // ruido de gradiente intercalado (por pixel, alineado con gl_FragCoord)
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
@@ -370,57 +393,86 @@ vec3 octDecode(vec2 e) {
 // z de vista a partir de la profundidad (ndc.z = depth; clip.w = -z)
 float viewZ(float d) { return -proj[3][2] / (d + proj[2][2]); }
 
+// posicion en espacio de vista del texel px con z de vista zv
+vec3 vpos(ivec2 px, float zv, vec2 sz, vec2 pr) {
+    vec2 ndc = (vec2(px) + 0.5) / sz * 2.0 - 1.0;
+    return vec3(ndc * (-zv) / pr, zv);
+}
+
+// actualiza el coseno del horizonte con la muestra en el texel sp (lowc = horizonte del plano tangente)
+float horizonUpdate(ivec2 sp, vec3 P, vec3 V, vec2 sz, vec2 pr, float lowc, float hc, float fMul, float fAdd) {
+    if (any(lessThan(sp, ivec2(0))) || any(greaterThanEqual(sp, ivec2(sz)))) return hc;
+    float sd = texelFetch(gDepth, sp, 0).r;
+    if (sd <= 0.0) return hc;                                  // cielo no ocluye
+    vec3  dl   = vpos(sp, viewZ(sd), sz, pr) - P;
+    float dist = length(dl);
+    float w    = clamp(dist * fMul + fAdd, 0.0, 1.0);          // falloff por distancia
+    float shc  = mix(lowc, dot(dl / max(dist, 0.00001), V), w);
+    return (shc > hc) ? shc : mix(hc, shc, THIN_COMP);
+}
+
 void main() {
     // el target es de media resolucion: el pixel h usa el texel 2h del gbuffer
     ivec2 fp = ivec2(gl_FragCoord.xy) * 2;
     float d  = texelFetch(gDepth, fp, 0).r;
     if (d <= 0.0) { FragAO = 1.0; return; }
 
-    float zc  = viewZ(d);
-    vec2  ndc = (vec2(fp) + 0.5) / vec2(textureSize(gDepth, 0)) * 2.0 - 1.0;
-    vec3  P   = vec3(ndc * (-zc) / vec2(proj[0][0], proj[1][1]), zc);
-    vec3  N   = normalize(mat3(view) * octDecode(texelFetch(gNormal, fp, 0).rg));
+    vec2  sz = vec2(textureSize(gDepth, 0));
+    vec2  pr = vec2(proj[0][0], proj[1][1]);
+    float zc = viewZ(d);
+    vec3  P  = vpos(fp, zc, sz, pr);
+    vec3  N  = normalize(mat3(view) * octDecode(texelFetch(gNormal, fp, 0).rg));
+    vec3  V  = normalize(-P);
 
-    // base ortonormal rotada un angulo distinto en cada pixel
-    vec3  up  = abs(N.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-    vec3  T0  = normalize(cross(up, N));
-    vec3  B0  = cross(N, T0);
-    float ang = ign(gl_FragCoord.xy) * 6.2831853;
-    vec3  T   = T0 * cos(ang) + B0 * sin(ang);
-    vec3  B   = cross(N, T);
+    float effR = RADIUS * RADIUS_MUL;
+    float pxR  = min(effR * pr.x * 0.5 * sz.x / (-zc), MAX_PIXELS);   // radio en pixeles
+    if (pxR < MIN_PIXELS) { FragAO = 1.0; return; }
 
-    float jit  = ign(gl_FragCoord.xy + vec2(17.0, 31.0));
-    float bias = RADIUS * 0.05 + 0.001 * (-zc);  // el bias crece con la distancia y con el radio
-    float occ  = 0.0;
+    float minS = MIN_PIXELS / pxR;
+    float fMul = -1.0 / (effR * FALLOFF);
+    float fAdd = 1.0 / FALLOFF;
 
-    for (int i = 0; i < NS; ++i) {
-        // secuencia R2 -> hemisferio ponderado por coseno (Malley)
-        float u   = fract(0.5 + float(i) * 0.7548776662);
-        float v   = fract(0.5 + float(i) * 0.5698402910);
-        float phi = v * 6.2831853;
-        float r   = sqrt(u);
-        vec3  h   = vec3(cos(phi) * r, sin(phi) * r, sqrt(1.0 - u));
+    float n0 = ign(gl_FragCoord.xy);                    // rotacion de las direcciones
+    float n1 = ign(gl_FragCoord.xy + vec2(17.0, 31.0)); // jitter de los pasos
 
-        float s   = (float(i) + jit) / float(NS);
-        float len = RADIUS * mix(0.1, 1.0, s * s);        // mas muestras cerca del punto
-        vec3  S   = P + (T * h.x + B * h.y + N * h.z) * len;
+    float vis = 0.0;
+    for (int i = 0; i < SLICES; ++i) {
+        float phi = (float(i) + n0) * (PI / float(SLICES));
+        vec2  om  = vec2(cos(phi), sin(phi));              // direccion en pantalla (y arriba, como la vista)
+        vec3  dir = vec3(om, 0.0);
 
-        vec4 c = proj * vec4(S, 1.0);
-        if (c.w <= 0.0) continue;
-        vec2 suv = c.xy / c.w * 0.5 + 0.5;
-        if (any(lessThan(suv, vec2(0.0)))) continue;
-        if (any(greaterThan(suv, vec2(1.0)))) continue;
+        // plano del slice: contiene V y la direccion; se proyecta la normal en el
+        vec3  ortho = dir - dot(dir, V) * V;
+        vec3  axis  = normalize(cross(ortho, V));
+        vec3  pn    = N - axis * dot(N, axis);
+        float pnLen = length(pn);
+        float cosN  = clamp(dot(pn, V) / max(pnLen, 0.0001), 0.0, 1.0);
+        float n     = sign(dot(ortho, pn)) * acos(cosN);   // angulo de la normal respecto de V
 
-        float sd = texture(gDepth, suv).r;
-        if (sd <= 0.0) continue;                           // cielo no ocluye
-        float sceneZ = viewZ(sd);
+        float hc0 = -sin(n);                               // horizonte del plano tangente, lado +
+        float hc1 =  sin(n);                               // lado -
+        float lc0 = hc0, lc1 = hc1;
 
-        // range check: ignora oclusores mucho mas cerca de la camara que el radio
-        float range = smoothstep(0.0, 1.0, RADIUS / max(abs(zc - sceneZ), 0.0001));
-        if (sceneZ >= S.z + bias) occ += range;
+        for (int j = 0; j < STEPS; ++j) {
+            float s   = pow((float(j) + n1) / float(STEPS), SAMPLE_POW) + minS;
+            ivec2 off = ivec2(round(om * (s * pxR)));
+            hc0 = horizonUpdate(fp + off, P, V, sz, pr, lc0, hc0, fMul, fAdd);
+            hc1 = horizonUpdate(fp - off, P, V, sz, pr, lc1, hc1, fMul, fAdd);
+        }
+
+        // horizontes -> angulos, limitados al hemisferio de la normal
+        float h0 = -acos(clamp(hc1, -1.0, 1.0));
+        float h1 =  acos(clamp(hc0, -1.0, 1.0));
+        h0 = n + clamp(h0 - n, -HALF_PI, HALF_PI);
+        h1 = n + clamp(h1 - n, -HALF_PI, HALF_PI);
+
+        // integral analitica del arco (ponderada por coseno)
+        float sn  = sin(n);
+        float ia0 = (cosN + 2.0 * h0 * sn - cos(2.0 * h0 - n)) * 0.25;
+        float ia1 = (cosN + 2.0 * h1 * sn - cos(2.0 * h1 - n)) * 0.25;
+        vis += pnLen * (ia0 + ia1);
     }
-    // las muestras descartadas cuentan como no ocluidas (siempre se divide por NS)
-    float ao = pow(clamp(1.0 - occ / float(NS), 0.0, 1.0), POWER);
+    float ao = pow(clamp(vis / float(SLICES), 0.0, 1.0), FINAL_POW);
     FragAO = mix(ao, 1.0, smoothstep(RADIUS * FADE_START_K, RADIUS * FADE_END_K, -zc));
 }
 @-"
@@ -432,6 +484,7 @@ in vec2 uv;
 out float FragAO;
 
 layout(binding = 0) uniform sampler2D aoTex;
+layout(binding = 1) uniform sampler2D gNormal;
 layout(binding = 3) uniform sampler2D gDepth;
 
 layout(std140, binding = 0) uniform Matrices {
@@ -443,9 +496,17 @@ uniform ivec2 dir;   // (1,0) horizontal  -  (0,1) vertical, en texels de media 
 
 float viewZ(float d) { return -proj[3][2] / (d + proj[2][2]); }
 
+const float AO_NORMAL_POW = 8.0;   // igual que en el light pass
+
+vec3 octDecode(vec2 e) {
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(n);
+}
+
 const float GW[4] = float[4](1.0, 0.7788, 0.3679, 0.1054);   // exp(-i*i*0.25)
 
-// blur bilateral separable (media resolucion): pesa por distancia y por diferencia de profundidad.
+// blur bilateral separable (media resolucion): pesa por distancia, por diferencia de profundidad y por normal.
 // El pixel h usa la profundidad del texel 2h del gbuffer (igual que rl_shader_ao).
 void main() {
     ivec2 hp  = ivec2(gl_FragCoord.xy);
@@ -454,13 +515,17 @@ void main() {
     if (dc <= 0.0) { FragAO = 1.0; return; }
     float zc   = viewZ(dc);
     float tol  = 0.05 * abs(zc) + 0.001;
+    vec3  nc   = octDecode(texelFetch(gNormal, hp * 2, 0).rg);
     float sum  = 0.0;
     float wsum = 0.0;
     for (int i = -3; i <= 3; ++i) {
         ivec2 o  = clamp(hp + dir * i, ivec2(0), asz - 1);
         float dd = texelFetch(gDepth, o * 2, 0).r;
         float w  = 0.0;
-        if (dd > 0.0) w = GW[abs(i)] * exp(-abs(viewZ(dd) - zc) / tol);
+        if (dd > 0.0) {
+            vec3 nn = octDecode(texelFetch(gNormal, o * 2, 0).rg);
+            w = GW[abs(i)] * exp(-abs(viewZ(dd) - zc) / tol) * pow(max(dot(nc, nn), 0.0), AO_NORMAL_POW);
+        }
         sum  += texelFetch(aoTex, o, 0).r * w;
         wsum += w;
     }
@@ -1145,6 +1210,7 @@ void main() {
 	| blur horizontal: ao_tex -> ao_tex2
 	rl_sh_aoblur glUseProgram
 	GL_FRAMEBUFFER rl_ao_fbo2 glBindFramebuffer
+	GL_TEXTURE1 glActiveTexture GL_TEXTURE_2D rl_gbuf_norm glBindTexture
 	GL_TEXTURE0 glActiveTexture GL_TEXTURE_2D rl_ao_tex glBindTexture
 	rl_u_aoblur_dir 1 'rl_ao_dirh glUniform2iv
 	GL_TRIANGLES 0 3 glDrawArrays
