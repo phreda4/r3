@@ -12,13 +12,13 @@
 #hshare 0 0 1032 "/hist.mem" * 48		| history: count (qword) + ring of 256 ip (d)
 
 |--- PROTOCOL: every word has one writer (see r3d.cpp)
-| vmINFO  (only here) : cmd(8) | seq(16)<<8 | debugger beat(40)<<24
+| vmINFO  (only here) : cmd(8) | seq(16)<<8 | arg(24)<<24 | debugger beat(16)<<48
 | vmSTATE (only vm)   : mode(8) | error(24)<<8 | vm beat(16)<<32 | ack seq(16)<<48
 #cmdseq 0
 #cmdbits 0
 
 :putcmd | --
-	msec $ffffffffff and 1 or 24 << cmdbits or vshare 8 + ! ;
+	msec $ffff and 1 or 48 << cmdbits or vshare 8 + ! ;
 
 ::*>beat putcmd ;				| I am alive (the vm leaves if this stops)
 
@@ -32,6 +32,8 @@
 ::*>stepo	$3 cmd! ; | 4 is the loop
 ::*>stepu	$5 cmd! ;
 ::*>restart	$6 cmd! ;		| data memory and vm as at the start
+::*>steps	| n -- ; run n steps (1 .. 16777215) and stop
+	$ffffff and 24 << $7 or cmd! ;
 
 ::vmSTATE	vshare @ $ffffffff and ;	| mode | error<<8
 ::vmACK		vshare @ 48 >>> ;
@@ -221,8 +223,8 @@
 ##cntinc ##strinc | includes in order
 ##realdicc
 
-#codeinc
-#codedicc #codedicc>
+##codeinc
+##codedicc #codedicc>
 ##codesrc ##codesrc>
 
 	
@@ -239,7 +241,7 @@
 
 |---- token -> definition that contains it
 | ftoken=(inc<<48)|(cnt<<40)|(pos<<24)|(xc<<12)|yc
-:ftkey | ftoken -- key ; (inc<<16)|pos
+::ftkey | ftoken -- key ; (inc<<16)|pos
 	dup 48 >> $ff and 16 << swap 24 >> $ffff and or ;
 
 #tkw

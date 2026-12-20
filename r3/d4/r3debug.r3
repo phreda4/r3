@@ -19,31 +19,75 @@
 |--- for show in code
 #codenow -1
 
+#helppage 0
+
+:hl | "text" "key" -- ; one line: the key in color and its text
+	fPr .write fTx fx 10 + .col .write fcr ;
+
+:help0
+	"run until it stops (any key stops it)" "R" hl
+	"step" "S" hl
+	"step over (next)" "N" hl
+	"step out" "O" hl
+	"run to the cursor" "C" hl
+	"run N steps" "U" hl
+	"restart the program (data memory too)" "X" hl
+	"quit" "Q" hl ;
+
+:help1
+	"add / remove a breakpoint at the cursor" "B" hl
+	"enable / disable it" "D" hl
+	"go to the next breakpoint" "." hl
+	"go to the definition of the word" "F" hl
+	"back (where F was pressed)" "< BS" hl
+	"walk the return stack (call sites)" "T" hl
+	"execution history (last 256 steps)" "H" hl
+	"move the cursor" "arrows" hl ;
+
+:help2
+	"variables panel" "V" hl
+	"select the variable" "[ ]" hl
+	"edit its value" "E" hl
+	"watch it (side panel)" "W" hl
+	"main file / all variables" "A" hl
+	"show it in the memory panel" "G" hl
+	"memory panel" "M" hl
+	"bytes words dwords qwords strings" "Enter" hl
+	"go to an address / variable" "J" hl
+	"follow the pointer" "P" hl
+	"back in the memory panel" "," hl
+	"scroll the memory" "Shift+arrows" hl
+	"number format of the stacks" "Ctrl+F" hl ;
+
+:helptitle | -- str
+	helppage 1 =? ( drop "Help 2/3: code and breakpoints" ; )
+	2 =? ( drop "Help 3/3: data" ; )
+	drop "Help 1/3: run" ;
+
+:helpbody
+	helppage 1 =? ( drop help1 ; )
+	2 =? ( drop help2 ; )
+	drop help0 ;
+
+:helpmove | d --
+	helppage + 0 max 2 min 'helppage ! tuR! ;
+
 :helpdlg
-	"r3DBG Help" 50 22 tuDlg
-	fcr
-	"R run   runto C ursor" .cw
-	"S step  N over  O out" .cw
-	"B break point / Watch" .cw
-	"M viewmem" .cw
-	fcr
-	"V vars  [ ] select  E edit" .cw
-	"W watch  G goto mem  A all" .cw
-	"T walk the return stack" .cw
-	"D enable/disable bp  . next bp" .cw
-	"X restart the program" .cw
-	"J go to  P pointer  , back" .cw
-	"H execution history" .cw
-	"Enter: bytes words dwords qwords str" .cw
-	fcr
-	"ctrl+K Help   ctrl+Q Quit   " .cw
-	fcr
-	fcr
-	
+	helptitle 62 18 tuDlg
+		fcr
+		helpbody
+		fcr fDi "left / right: page      Esc: close" .write
 	tuDlgEnd
 	uikey
+	[RI] =? ( 1 helpmove )
+	[LE] =? ( -1 helpmove )
 	[esc] =? ( tuiexit )
 	drop ;
+
+:helpkey
+	0 'helppage !
+	'helpdlg onTui
+	tuR! ;
 
 |-------------------------------------
 :showcode | n --
@@ -294,7 +338,7 @@
 
 :cursortoken | -- token|0 ; 0 if the cursor is not on a token of this source
 	fuente> fuente - | pos in src
-	findtoken
+	findtoken nip		| findtoken leaves pos under the result
 	codesrc <? ( drop 0 ; )
 	dup @ 48 >> $ff and codenow <>? ( 2drop 0 ; ) drop
 	ftoken>token ;
@@ -727,6 +771,42 @@
 	tuR! | redraw
 	;
 
+|------- run N steps (the vm counts them: it stops there, at a breakpoint or at an error)
+#stepsbuf * 32
+#stepsok 0
+
+:stepsmode | n --
+	0 'statusline c!
+	ftokenIP 48 >> $ff and 'codenow !
+	*>steps 100 *>wait drop
+	runloop
+	$ff >? (
+		ftokenIP
+		dup 48 >> $ff and showcode
+		24 >> $ffff and fuente + tuipos!
+		runtimerror
+		drop tuR! ; )
+	drop tuR! ;
+
+:stepsdlg
+	"Run N steps" 44 5 tuDlg
+		1 flxN fhome
+		fDi "number of steps (1 .. 16777215)" .lw
+		flxRest
+		'stepsbuf 20 tuInputLine
+	tuDlgEnd
+	tuX? 1? ( drop 1 'stepsok ! tuiexit ; ) drop
+	uikey [esc] =? ( tuiexit ) drop ;
+
+:stepskey
+	busy? 1? ( drop ; ) drop
+	0 'stepsbuf c! 0 'stepsok !
+	'stepsdlg onTui
+	stepsok 1? ( drop
+		'stepsbuf c@ 0? ( drop tuR! ; ) drop
+		'stepsbuf str>nro nip 1 max $ffffff min stepsmode ; ) drop
+	tuR! ;
+
 :runtocursor
 	cursortoken 0? ( drop ; )
 	inbp? 1? ( 2drop playmode ; ) drop	| already a breakpoint: it stays
@@ -792,6 +872,10 @@
 	tuR! ;
 
 |------- return stack: walk the frames
+:gotopos | ftoken -- ; the position of a definition (it has no token)
+	dup 48 >> $ff and showcode
+	24 >> $ffff and fuente + tuipos! ;
+
 :gotoftoken | ftoken --
 	dup 48 >> $ff and showcode
 	dup 24 >> $ffff and fuente + tuipos!
@@ -883,7 +967,7 @@
 	0 ( hrows <? dup histrow 1+ ) drop ;
 
 :histmove | d --
-	hsel + 0 max hrows 1- min 'hsel ! ;
+	hsel + 0 max hrows 1- min 'hsel ! tuR! ;
 
 :histgo
 	hrows 0? ( drop ; ) drop
@@ -905,6 +989,69 @@
 	'histdlg onTui
 	tuR! ;
 
+|------- go to the definition of the word under the cursor
+#tkname * 64
+#tkl #tks
+:toklen | -- n ; chars of the token text up to the first space (a word followed by ; is one token)
+	0 ( tkl <?
+		dup tks + c@ $ff and 33 <? ( drop ; ) drop
+		1+ ) ;
+
+:tokname | ftoken -- str ; text of the token (the leading ' is cut)
+	dup 40 >> $ff and 62 min 'tkl !
+	24 >> $ffff and fuente + 'tks !
+	toklen 'tkl !
+	0 ( tkl <?
+		dup tks + c@ over 'tkname + c!
+		1+ ) drop
+	0 tkl 'tkname + c!
+	'tkname c@ $27 =? ( drop 'tkname 1+ ; ) drop 'tkname ;
+
+#dnstr #dnp
+:nameat? | p -- f ; the text at p is exactly the name dnstr (=pre keeps its first argument)
+	dnstr =pre 0? ( 2drop 0 ; ) drop
+	dnstr count nip + c@ $ff and 33 <? ( drop 1 ; ) drop 0 ;
+
+:ismark? | c -- f
+	$3a =? ( drop 1 ; ) $23 =? ( drop 1 ; ) drop 0 ;
+
+:defname? | ft str -- f ; the definition at ft is called str (the text of the source says it)
+	'dnstr !
+	dup 24 >> $ffff and swap 48 >> $ff and
+	3 << codeinc + @ + 'dnp !
+	dnp c@ $ff and ismark? 0? ( ; ) drop		| a definition starts with : or # (": " alone is an anonymous word)
+	dnp 1+ nameat? 1? ( ; ) drop			| one marker before the name
+	dnp 1+ c@ $ff and ismark? 0? ( ; ) drop	| or two: :: ##
+	dnp 2 + nameat? ;
+
+:finddef | str n -- n|-1 ; last definition with that name up to the entry n (index of codedicc)
+	( 0 >=?
+		dup 3 << codedicc + @ pick2 defname? 1? ( drop nip ; ) drop
+		1- ) 2drop -1 ;
+
+#jstk * 64
+#jn 0
+#jd 0
+:jpush
+	cursortoken 0? ( drop ; ) token>ftoken @
+	jn 7 and 3 << 'jstk + !
+	1 'jn +!
+	jd 8 <? ( 1 'jd +! ) drop ;
+
+:jback | back to where F was pressed
+	jd 0? ( drop ; ) drop
+	-1 'jd +! -1 'jn +!
+	jn 7 and 3 << 'jstk + @ gotoftoken ;
+
+:gotodef
+	cursortoken 0? ( drop ; )
+	token>ftoken @ dup tokname swap tok>dicc
+	-? ( drop cntdicc 1- )
+	finddef -? ( drop ; )
+	3 << codedicc + @
+	jpush
+	gotopos ;
+
 |------- keys
 :keyext
 	[SHIFT+DN] =? ( memdn )
@@ -919,7 +1066,7 @@
 	3 =? ( tuiexit )	| CTRL+C
 	4 =? ( tuiexit )	| CTRL+D
 	6 =? ( chgfmt )	| CTRL+F
-	$b =? ( 'helpdlg onTui )	|c+K 
+	$b =? ( helpkey )		|c+K 
 	$d =? ( changemem ) 		| c+M
 	drop ;
 
@@ -930,12 +1077,15 @@
 	32 <? ( keyctrl ; )
 	$2E =? ( bpgo )			| . next breakpoint (before toUpp: it only works for letters)
 	$2C =? ( mpop )			| , back in the memory panel
+	$3F =? ( helpkey )		| ? help
+	$3C =? ( jback )		| < back from the definition
+	[BACK] =? ( jback )		| Backspace too
 	
 	toUpp
 	$42 =? ( breakpoint )	| B breakpoint
 	$43 =? ( runtocursor )	| C to cursor
 
-	$4C =? ( 'helpdlg onTui ) 
+	$4C =? ( helpkey )		| L help
 	$4D =? ( panelMemSize 7 xor 'panelMemSize ! )  | M memory panel
 	$4E =? ( stepout )		| N step over (next)`
 	$4F =? ( *>stepu ackw )	| O step out
@@ -952,6 +1102,8 @@
 	$50 =? ( followptr )		| P follow the pointer
 	$48 =? ( histkey )		| H execution history
 	$58 =? ( restartvm )		| X restart
+	$55 =? ( stepskey )		| U run N steps
+	$46 =? ( gotodef )		| F go to the definition of the word
 	$51 =? ( tuiexit ) 		| Q uit
 	$52 =? ( playmode )		| R un
 	$53 =? ( *>step ackw )	| S
