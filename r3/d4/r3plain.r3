@@ -46,7 +46,8 @@
 :addanon | tokaddr -- ; save the ] token, if the anon is a word apart
 	cw over anoninline? 1? ( 2drop ; ) drop	| it stays inline in the word
 	cnta 100 <? ( 3 << 'anon + ! 1 'cnta +! ; ) 
-	drop "too many anonymous words in one word" .println drop ;
+	drop 1 'optovf !
+	cw 4 << dic + @ dic>name "too many anonymous words in :%w (max 100)" .println drop ;
 
 :collectanon | nro -- ; address of every ] token of the word in 'anon
 	0 'cnta !
@@ -250,7 +251,7 @@
 |---------------------		
 :saveopt | --
 	error 1? ( drop ; ) drop
-	cntdef $ffff >? ( drop "too many definitions (max 65535)" .println ; ) drop
+	cntdef $ffff >? ( drop 1 'optovf ! "too many definitions (max 65535)" .println ; ) drop
 	0 'optovf !
 	mark
 	switchmem "|MEM %d" ,print ,cr

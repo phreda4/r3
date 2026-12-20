@@ -1197,22 +1197,3 @@
 ::wordanon | tok> tok --
 	reseta -1 'curword !
 	( over <? @+ ,ana ) 2drop ;
-
-| $..............04	1 es usado con direccion
-| $..............08	1 r esta desbalanceada		| var cte
-| $..............10	0 un ; 1 varios ;
-| $..............20	1 si es recursiva	
-| $3c and 1?
-::worduse? | nro -- 0/1
-	4 << dic + dup 8 + @  | dicc dicinfo2
-	dup 16 >> $ffff and 0? ( nip nip ; ) drop	| no calls-> NOT need code
-	32 >>> inlinelenmax >? ( 2drop 1 ; ) drop		| larger for inline -> need code
-	@ $7c and 1? ( drop 1 ; ) drop				| not inline-> need code (misma mascara + 'adr)
-	0 ;
-
-::datause? | nro -- 0/1
-	4 << dic + dup 8 + @
-	16 >> $ffff and 0? ( nip ; ) drop	| no calls-> NOT need code
-	@ 
-	$14 and? ( ; ) | not init var or used in adress
-	drop 0 ;

@@ -2,7 +2,8 @@
 | Demo de warplib.r3 solo con imagenes de la distro (media/img): sin video ni webcam.
 | PHREDA 2026
 |
-| 1 deformadores   2 tint shaders   3 malla (wpgrid) y recorte (wpuv)
+| paginas:  1 deformadores   2 tint shaders   3 combinaciones   4 papel y tela
+|           5 agua, lente y rotura
 | izq/der imagen   arriba/abajo cantidad   espacio pausa   esc salir
 
 ^r3/lib/sdl2.r3
@@ -21,41 +22,101 @@
 "media/img/cards.png" "media/img/tiles.png" "media/img/bdash.png" 0
 #imgs * 64
 
-#fxtab 0 'wpf.wave 'wpf.ripple 'wpf.twirl 'wpf.bulge 'wpf.skew 'wpf.tear 'wpf.flip 'wpf.jelly 'wpf.mirror 'wpf.mirror4
-#tftab 0 'wptf.rainbow 'wptf.vign 'wptf.scan 'wptf.pulse
+|----- ajustes extra de una celda (tint por esquina, color, alpha, recorte)
+:x.tint4 $ffff5050 $ffffff50 $ff50ff50 $ff5050ff wptint4 ;
+:x.color $ffff7070 wptint ;
+:x.alpha $70ffffff wptint ;
+:x.crop 0.25 0.25 0.75 0.75 wpuv ;
 
-#names1 "none" "wave" "ripple" "twirl" "bulge" "skew" "tear" "flip" "jelly" "mirror" "mirror4" "twirl+vign" 0
-#names2 "wave (sin tint)" "rainbow" "vignette" "scanlines" "pulse" "tint4 degradado" "wptint color" "wptint alpha 44%" 0
-#names3 "wpgrid 1 (2x2)" "wpgrid 2 (4x4)" "wpgrid 3 (8x8)" "wpgrid 4 (16x16)" "wpgrid 5 (32x32)" "wpuv recorte+bulge" "flip+scan" "mirror4" 0
-#nametab 'names1 'names2 'names3
-#ncs 12 8 8
+|----- paginas: cada celda son 3 valores: 'deformador 'tintshader 'ajuste (0 = ninguno)
+|      y su nombre, en el mismo orden, en la lista de nombres de la pagina
+
+#p1
+0 0 0
+'wpf.wave 0 0
+'wpf.ripple 0 0
+'wpf.twirl 0 0
+'wpf.bulge 0 0
+'wpf.skew 0 0
+'wpf.tear 0 0
+'wpf.flip 0 0
+'wpf.jelly 0 0
+'wpf.mirror 0 0
+'wpf.mirror4 0 0
+#n1 "none" "wave" "ripple" "twirl" "bulge" "skew" "tear" "flip" "jelly" "mirror" "mirror4" 0
+
+#p2
+'wpf.wave 0 0
+'wpf.wave 'wptf.rainbow 0
+'wpf.wave 'wptf.vign 0
+'wpf.wave 'wptf.scan 0
+'wpf.wave 'wptf.pulse 0
+'wpf.wave 0 'x.tint4
+'wpf.wave 0 'x.color
+'wpf.wave 0 'x.alpha
+'wpf.wave 'wptf.sepia 0
+'wpf.wave 'wptf.duo 0
+'wpf.wave 'wptf.grad 0
+'wpf.wave 'wptf.vhs 0
+'wpf.wave 'wptf.neon 0
+'wpf.wave 'wptf.burn 0
+#n2 "wave (sin tint)" "rainbow" "vignette" "scanlines" "pulse" "tint4 degradado" "wptint color" "wptint alpha 44%" "sepia" "duotono" "degradado animado" "vhs" "neon" "burn" 0
+
+#p3
+'wpf.twirl 'wptf.vign 0
+'wpf.bulge 0 'x.crop
+'wpf.flip 'wptf.scan 0
+'wpf.mirror4 'wptf.rainbow 0
+'wpf.crumple 'wptf.sepia 0
+'wpf.roll 'wptf.duo 0
+'wpf.curl 'wptf.vign 0
+'wpf.drops 'wptf.grad 0
+'wpf.heat 'wptf.vhs 0
+'wpf.glitch 'wptf.neon 0
+'wpf.melt 'wptf.burn 0
+'wpf.globe 'wptf.grad 0
+#n3 "twirl+vign" "wpuv recorte+bulge" "flip+scan" "mirror4+rainbow" "crumple+sepia" "roll+duotono" "curl+vign" "drops+degradado" "heat+vhs" "glitch+neon" "melt+burn" "globe+degradado" 0
+
+#p4
+'wpf.crumple 0 0
+'wpf.roll 0 0
+'wpf.curl 0 0
+'wpf.fold 0 0
+'wpf.accordion 0 0
+'wpf.flag 0 0
+'wpf.blinds 0 0
+'wpf.swing 0 0
+#n4 "crumple" "roll" "curl" "fold" "accordion" "flag" "blinds" "swing" 0
+
+#p5
+'wpf.drops 0 0
+'wpf.shock 0 0
+'wpf.fisheye 0 0
+'wpf.pinch 0 0
+'wpf.melt 0 0
+'wpf.heat 0 0
+'wpf.cylinder 0 0
+'wpf.globe 0 0
+'wpf.glitch 0 0
+'wpf.explode 0 0
+#n5 "drops" "shock" "fisheye" "pinch" "melt" "heat" "cylinder" "globe" "glitch" "explode" 0
+
+#pages 'p1 'p2 'p3 'p4 'p5
+#names 'n1 'n2 'n3 'n4 'n5
+#ncs 11 14 12 8 10
+#titles "deformadores" "tint shaders" "combinaciones" "papel y tela" "agua, lente y rotura" 0
 
 #img #mode #amt 0.2 #pause #tt #tprev
 #nc #rows #cw #ch #cx #cy #ci
 #clip * 16
 #lw
 
-|----- modos: configuran el estado de warplib para la celda i
-:m1 | i --
-	11 <? ( 'fxtab over ncell+ @ amt wpfx drop ; ) drop
-	'wpf.twirl amt wpfx 'wptf.vign wptfx ;
-
-:m2 | i --
-	'wpf.wave amt wpfx
-	5 <? ( 'tftab over ncell+ @ wptfx drop ; )
-	5 =? ( $ffff5050 $ffffff50 $ff50ff50 $ff5050ff wptint4 )
-	6 =? ( $ffff7070 wptint )
-	7 =? ( $70ffffff wptint )
-	drop ;
-
-:m3 | i --
-	5 <? ( 1 + wpgrid 'wpf.twirl amt 1 << wpfx ; )
-	5 =? ( 0.25 0.25 0.75 0.75 wpuv 'wpf.bulge amt wpfx )
-	6 =? ( 'wpf.flip 0.3 wpfx 'wptf.scan wptfx )
-	7 =? ( 'wpf.mirror4 0 wpfx )
-	drop ;
-
-#setups 'm1 'm2 'm3
+|----- configura el estado de warplib para la celda i de la pagina actual
+:setup | i --
+	3 * 'pages mode ncell+ @ swap ncell+ >a
+	a@+ amt wpfx
+	a@+ wptfx
+	a@ 1? ( dup ex ) drop ;
 
 |----- dibujo
 :layout | n --
@@ -79,11 +140,11 @@
 	2 >> ch * TOP + 'cy !
 	$25292e color cx 3 + cy 3 + cw 6 - ch 6 - frect
 	setclip
-	wpreset 4 wpgrid 1 wpblend
-	ci 'setups mode ncell+ @ ex
+	wpreset 1 wpblend
+	ci setup
 	cx cw 2/ + cy ch 2/ + 0 fit 'imgs img ncell+ @ wpsprite
 	SDLrenderer 0 SDL_RenderSetClipRect
-	'nametab mode ncell+ @ ci n>>0 pcsize drop 8 + 'lw !
+	'names mode ncell+ @ ci n>>0 pcsize drop 8 + 'lw !
 	$101418 color cx 4 + cy 4 + lw 18 frect
 	$ffff80 pccolor
 	cx 8 + cy 5 + pcat pcemits ;
@@ -91,11 +152,13 @@
 :hud
 	$80e0ff pccolor
 	8 6 pcat
+	'titles mode n>>0
+	mode 1 +
 	amt 100 * 32768 + 16 >> 'imgfiles img n>>0
-	"warp demo - %s - cantidad %d%%" pcprint
+	"warp demo - %s - cantidad %d%% - pagina %d: %s" pcprint
 	$a0a0a0 pccolor
 	8 RH 18 - pcat
-	"1 deformadores  2 tint  3 malla/uv   izq/der imagen   arriba/abajo cantidad   espacio pausa   esc" pcemits ;
+	"1 deformadores  2 tint  3 combinaciones  4 papel  5 agua/lente   izq/der imagen   arriba/abajo cantidad   espacio pausa   esc" pcemits ;
 
 :tick
 	msec dup tprev - swap 'tprev ! 100 min
@@ -112,6 +175,8 @@
 	$31 =? ( 0 'mode ! )
 	$32 =? ( 1 'mode ! )
 	$33 =? ( 2 'mode ! )
+	$34 =? ( 3 'mode ! )
+	$35 =? ( 4 'mode ! )
 	drop ;
 
 :frame
