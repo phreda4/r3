@@ -209,11 +209,35 @@
 ##keymd | key modifiers: bit 0 is set while a shift key is down
 ##btnMouse | mouse button mask (sdlb) of the last press on a widget
 
+##chx
+
+|--- pop-up area: the widgets under an open pop-up do not get the mouse
+#uilastwidget 0
+#ppx #ppy #ppw #pph	| area of the pop-up (its first zone), ppw=0 unknown
+#pox #poy #pow #poh	| widget that opened it
+#popin 0		| 1 while the pop-up is being drawn
+#poprec 0		| 1 until the area of the pop-up is recorded
+#popb 0			| mouse buttons of the previous check of uiPopClose
+#modal 0		| 1: the focus can not leave the pop-up
+#defer 0 #overlay 0	| executed once by uiEnd: before the pop-up / over everything
+#btnow 0
+##uibtnprev		| mouse buttons of the previous frame
+##uilx ##uily ##uilw ##uilh	| interaction area of the last widget
+
+::uiDefer | 'v -- ; execute 'v in uiEnd, before the pop-up (to open one after all the widgets)
+	'defer ! ;
+::uiOverlay | 'v -- ; execute 'v in uiEnd, drawn over everything (tooltips)
+	'overlay ! ;
+::uiModal | -- ; call it after uiSaveLast: the focus stays in the pop-up
+	1 'modal ! ;
+
 ::uiEx! | -- ; mark the last widget as activated (uiEx? is true)
 	uistate $100 or 'uistate ! ;
 ::uiEx? | -- flag ; not 0 if the last widget was activated (clicked or Enter pressed)
 	uistate $100 and ;
 
+::uiDrag | 'v -- ; execute 'v while the widget is active, also with the mouse out of its zone
+	uiState $f and 3 <? ( 2drop ; ) 4 >? ( 2drop ; ) drop ex ;
 ::uiOvr | 'v -- ; execute 'v while the mouse is over the widget
 	uiState $f and 1 <>? ( 2drop ; ) drop ex ;
 ::uiDwn | 'v -- ; execute 'v on the frame the button is pressed on the widget
@@ -232,6 +256,7 @@
 
 ::uiStart | -- ; start of a gui frame, once per frame before the widgets: frame = whole screen, ids and drag reset, shift key tracked
 	uiFull
+	btnow 'uibtnprev ! sdlb 'btnow !
 	idfh -? ( id nip ) id >? ( 0 nip ) dup 'idf ! 'idfh !
 	idh 'ida ! -1 'id !
 	mdragh 'mdrag ! -1 'mdragh ! 
@@ -240,7 +265,6 @@
 	>shift< =? ( keymd 1 nand 'keymd ! ) 
 	drop ;
 
-#uilastwidget 0
 ::uiPopup? | -- flag ; not 0 while a pop-up (combo list, color picker, file dialog) is open
 	uilastwidget ;
 #uilastpos 0 
@@ -259,11 +283,15 @@
 
 ::uiExitWidget | -- ; close the pending last widget (the open combo list)
 	idfs dup 'idfh ! 'idfa !
-	0 'uilastwidget ! ;
+	0 'uilastwidget ! 0 'modal ! ;
 
 ::uiSaveLast | x y w h 'vector -- ; save a widget (its box and font) to be executed by uiEnd after the others (used for pop-ups)
 	'uiLastWidget !	| save vector
+	0 'modal !
 	isavepos
+	cx 'pox ! cy 'poy ! cw 'pow ! chx 'poh !
+	'uilastpos w@+ 'pph ! w@+ 'ppw ! w@+ 'ppy ! w@ 'ppx !
+	sdlb 'popb !
 	| save style
 |	'cx dims>64 'uilastpos !
 |	'uilaststy 'cifil 3 move	|dsc style
@@ -281,11 +309,21 @@
 	uiLastfont txfont
 	;
 	
-::uiEnd | -- ; end of a gui frame: executes the pending last widget (the open combo list), drawn over the others
-	id 1+ 'idfl !
+:popend | --
+	defer 1? ( 0 'defer ! dup ex ) drop
 	uilastWidget 0? ( drop ; ) 
 	idfa idfl <? ( 2drop uiExitWidget ; ) drop
-	txfont@ >r uiBacklast ex r> txfont ;
+	1 'popin ! 1 'poprec !
+	modal 1? ( idfh idfl <? ( idfl 'idfh ! ) drop
+		idfa idfl <? ( idfl 'idfa ! ) drop ) drop
+	txfont@ >r uiBacklast ex r> txfont
+	0 'popin ! 0 'poprec ! ;
+
+::uiEnd | -- ; end of a gui frame: executes the pending last widget (the open combo list), drawn over the others
+	id 1+ 'idfl !
+	popend
+	overlay 0? ( drop ; ) 0 'overlay ! ex ;
+
 	
 | 0 = normal
 | 1 = over (not all sytems)
@@ -294,14 +332,46 @@
 | 4 = active(outside)
 | 5 = out
 | 6 = click
-##chx
+
+:inrect? | x y w h -- 0/-1 ; the mouse is inside
+	>r >r sdly swap - swap sdlx swap - $ffffffff and	| dy dx
+	r> >=? ( r> 3drop 0 ; ) drop
+	$ffffffff and r> >=? ( drop 0 ; ) drop -1 ;
+
+:poprec! | --
+	poprec 0? ( drop ; ) drop
+	0 'poprec !
+	chx pph <=? ( drop ; ) drop	| the list of the combo is higher than the saved box
+	cx 'ppx ! cy 'ppy ! cw 'ppw ! chx 'pph ! ;
+
+:covered? | -- flag ; the mouse is over an open pop-up and this widget is not part of it
+	uilastwidget 0? ( ; ) drop
+	popin 1? ( drop 0 ; ) drop
+	ppx ppy ppw pph inrect? ;
 
 :uIn? | x y -- 0/-1
+	poprec!
+	covered? 1? ( drop 0 ; ) drop
 	sdlx cx - $ffff and cw >? ( drop 0 ; ) drop
 	sdly cy - $ffff and chx >? ( drop 0 ; ) drop 
 	-1 ;
 
+::uiHover? | -- flag ; the mouse is over the last widget (and no pop-up covers it)
+	covered? 1? ( drop 0 ; ) drop
+	uilx uily uilw uilh inrect? ;
+
+::uiPopClose | -- ; call it inside a pop-up: ESC or a press out of the pop-up and of its widget closes it
+	sdlkey >esc< =? ( uiExitWidget ) drop
+	popb sdlb dup 'popb !
+	0? ( 2drop ; ) drop
+	1? ( drop ; ) drop
+	ppw 0? ( drop ; ) drop
+	ppx ppy ppw pph inrect? 1? ( drop ; ) drop
+	pox poy pow poh inrect? 1? ( drop ; ) drop
+	uiExitWidget ;
+
 :stMouse | -- state
+	cx 'uilx ! cy 'uily ! cw 'uilw ! chx 'uilh !
 |	0 'uistate !	
 	1 'id +! 
 	ida -1 =? ( drop 			| no active

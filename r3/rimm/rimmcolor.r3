@@ -115,9 +115,6 @@
 #cskip 0				| a press on the swatch closed the popup: its release must not open it again
 #ibx #iby #ibw #ibh
 
-:uiDrag | 'v -- ; execute 'v while the widget is active, also with the mouse out of its zone
-	uiState $f and 3 <? ( 2drop ; ) 4 >? ( 2drop ; ) drop ex ;
-
 :inbox? | x y w h -- flag ; the mouse is inside
 	'ibh ! 'ibw ! 'iby ! 'ibx !
 	sdlx ibx <? ( drop 0 ; ) ibx ibw + >=? ( drop 0 ; ) drop

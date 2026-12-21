@@ -404,6 +404,25 @@ The variable is a `dt64` (see `datetime.r3`). 0 = no value (the calendar starts 
 
 ---
 
+### Menus, dialogs, tooltip, switch, knobs, time
+
+Example: `r3/demo/rimm-extras.r3`.
+
+| File | Word | Stack |
+|---|---|---|
+| `rimmmenu.r3` | `uiMenuBar` / `uiMenuEnd` | `--` |
+| | `uiMenu` | `'items "title" --` |
+| | `uiMItem` / `uiMSep` (inside `'items`) | `'click "text" --` / `--` |
+| | `uiContext` (right click in the current frame) | `'items --` |
+| `rimmdlg.r3` | `uiMsgBox` | `'ok "title" "text" --` |
+| | `uiConfirm` | `'yes 'no "title" "text" --` |
+| | `uiTooltip` (after a widget) | `"text" --` |
+| `rimmwid.r3` | `uiSwitch` | `'var "text" --` |
+| | `uiKnobf` / `uiKnobi` (height = `ch`) | `min max 'value --` |
+| | `uiKnobSf` / `uiKnobSi` (simple) | `"name" min max 'value --` |
+| | `uiBarf` / `uiBari` | `min max 'value --` |
+| `rimmdate.r3` | `uiTime` / `uiDateTime` | `'var --` (dt64) |
+
 ## Backends
 
 A backend gives the drawing words (`color`, `frect`, `rect`, `line`, `lineH`, `lineHg`, `fround`, text with `txfont`...) and the clip.

@@ -639,6 +639,7 @@
 
 
 :evwmouse 
+	uiState $f and 0? ( drop ; ) 4 =? ( drop ; ) 5 =? ( drop ; ) drop | only over the box
 	SDLw 0? ( drop ; )
 	-? ( ( 1? 1+ scrolldw scrolldw ) drop ; )
 	( 1? 1- scrollup scrollup ) drop ;	

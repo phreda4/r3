@@ -267,11 +267,11 @@
 #info ( $1F $1F $1F $1F $1F $1F $1F )
 #r3_rimm_rimmcolor.r3 'name 'words 'info
 #name "r3/rimm/rimmcore.r3"
-#words  "fx" "fy" "fw" "fh" "flpadx" "flpady" "flcols" "flrows" "flcolm" "flrowm" "cx" "cy" "cw" "ch" "rowh" "rh" "uiRowH" "uiLnEnd" "uiAdvH" "uiColsW" "uiCols" "uiSpan" "uiCol#" "%cw" "%ch" "uiPad" "uiBox" "uiWinBox" "uiLn" "uiFull" "uiPush" "uiPop" "uiRest" "uiN" "uiS" "uiE" "uiO" "uiAt" "uiTo" "uiGrid" "uiNext" "uiNextV" "idfh" "mdrag" "uistate" "keymd" "btnMouse" "uiEx!" "uiEx?" "uiOvr" "uiDwn" "uiSel" "uiClk" "uiUp" "uiFocusIn" "uiFocus" "uiStart" "uiPopup?" "idfs" "uiExitWidget" "uiSaveLast" "uiEnd" "chx" "uiZone" "uiZoneL" "uiZoneW" "uiZoneBox" "uiBackBox" "wix" "wiy" "wiw" "wih" "immBox" "immFull" "immMouse" "immZone" "uiPlace" "uiRefocus" "uiFocus>>" "uiFocus<<" "tabfocus" 0
+#words  "fx" "fy" "fw" "fh" "flpadx" "flpady" "flcols" "flrows" "flcolm" "flrowm" "cx" "cy" "cw" "ch" "rowh" "rh" "uiRowH" "uiLnEnd" "uiAdvH" "uiColsW" "uiCols" "uiSpan" "uiCol#" "%cw" "%ch" "uiPad" "uiBox" "uiWinBox" "uiLn" "uiFull" "uiPush" "uiPop" "uiRest" "uiN" "uiS" "uiE" "uiO" "uiAt" "uiTo" "uiGrid" "uiNext" "uiNextV" "idfh" "mdrag" "uistate" "keymd" "btnMouse" "uiEx!" "uiEx?" "uiDrag" "uiPopClose" "uiDefer" "uiOverlay" "uiModal" "uiHover?" "uiOvr" "uiDwn" "uiSel" "uiClk" "uiUp" "uiFocusIn" "uiFocus" "uiStart" "uiPopup?" "idfs" "uiExitWidget" "uiSaveLast" "uiEnd" "chx" "uiZone" "uiZoneL" "uiZoneW" "uiZoneBox" "uiBackBox" "wix" "wiy" "wiw" "wih" "immBox" "immFull" "immMouse" "immZone" "uiPlace" "uiRefocus" "uiFocus>>" "uiFocus<<" "tabfocus" 0
 #info ( $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $1 $1F $0 $1F $2E $1F $1F $1 $10 $10 $2E $4C $4 $0 $0 $0 $0 $0 $1F $1F $1F $1F $2E $2E $2E $0 $0 $80 $80 $80 $80 $80 $0 $1 $1F $1F $1F $1F $1F $1F $1F $0 $1 $80 $0 $5B $0 $80 $0 $1F $0 $4C $0 $80 $80 $80 $80 $4C $0 $1 $0 $1F $0 $0 $0 $0 )
 #r3_rimm_rimmcore.r3 'name 'words 'info
 #name "r3/rimm/rimmdate.r3"
-#words  "uiDate" 0
+#words  "uiDate" "uiTime" "uiDateTime" 0
 #info ( $1F )
 #r3_rimm_rimmdate.r3 'name 'words 'info
 #name "r3/rimm/rimmedit.r3"
@@ -299,7 +299,7 @@
 #info ( $80 $80 $80 $80 $80 $80 $80 $80 $80 $0 $0 $0 $0 $0 $0 $0 $1F $80 $0 $1F $0 $0 $0 $0 $0 $0 $0 $80 $80 $80 $80 $4C $0 $0 $0 $1 $1 $1 $1 $1 $1 $1 $1 $1 $2E $5B $1F $0 $0 $0 $0 $0 $1F $0 $1 )
 #r3_rimm_rimmtheme.r3 'name 'words 'info
 #name "r3/rimm/rimmwid.r3"
-#words  "uiFill" "uiRect" "uiRFill" "uiRRect" "uiCRect" "uiCFill" "uiTex" "uilFill" "uilRFill" "uilCFill" "uilTex" "uilRect" "uilRRect" "uilCRect" "uiLineGridV" "uiLineGridH" "uiLineGrid" "uil.." "ui.." "ui--" "uiClip" "uiUnclip" "ttwrite" "ttwritec" "ttwriter" "ttinl" "ttinr" "uiTlabel" "uiLabel" "uiLabelC" "uiLabelR" "uiText" "ctLabel" "ctIcon" "uiBtnX" "uiBtn" "uiIBtn" "uiRBtn" "uiCBtn" "uiNBtn" "uiTBtn" "uiTBtnH" "uiSliderf" "uiSlideri" "uiProgressf" "uiProgressi" "uiSliderfL" "uiSlideriL" "uiVSliderf" "uiVSlideri" "uiNindx" "uiToggle" "uiNToggle" "uiCheck" "uiRadio" "uiTabs" "uiSection" "uiProps" "uiPanelBg" "uiList" "uiTree" "uiCombo" "uiInputLine" 0
+#words  "uiFill" "uiRect" "uiRFill" "uiRRect" "uiCRect" "uiCFill" "uiTex" "uilFill" "uilRFill" "uilCFill" "uilTex" "uilRect" "uilRRect" "uilCRect" "uiLineGridV" "uiLineGridH" "uiLineGrid" "uil.." "ui.." "ui--" "uiClip" "uiUnclip" "ttwrite" "ttwritec" "ttwriter" "ttinl" "ttinr" "uiTlabel" "uiLabel" "uiLabelC" "uiLabelR" "uiText" "ctLabel" "ctIcon" "uiBtnX" "uiBtn" "uiIBtn" "uiRBtn" "uiCBtn" "uiNBtn" "uiTBtn" "uiTBtnH" "uiSliderf" "uiSlideri" "uiProgressf" "uiProgressi" "uiBarf" "uiBari" "uiSwitch" "uiKnobf" "uiKnobi" "uiKnobSf" "uiKnobSi" "uiSliderfL" "uiSlideriL" "uiVSliderf" "uiVSlideri" "uiNindx" "uiToggle" "uiNToggle" "uiCheck" "uiRadio" "uiTabs" "uiSection" "uiProps" "uiPanelBg" "uiList" "uiTree" "uiCombo" "uiInputLine" 0
 #info ( $0 $0 $1F $1F $0 $0 $1F $0 $1F $0 $1F $0 $1F $0 $0 $0 $0 $0 $0 $0 $0 $0 $1F $1F $1F $1F $1F $1F $1F $1F $1F $2F $1F $1F $2E $1F $1F $1F $1F $2E $2E $3D $3E $3E $3E $3E $3D $3D $3D $3D $10 $2F $2F $2E $2E $2E $20 $1F $0 $3D $3D $2E $2E )
 #r3_rimm_rimmwid.r3 'name 'words 'info
 

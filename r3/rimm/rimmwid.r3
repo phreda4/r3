@@ -82,9 +82,9 @@
 	rh 2/ uiAdvH ;
 
 ::uiClip | -- ; clip the drawing to the interaction area
-	cx cy cw chx gclip ;
-::uiUnclip | -- ; remove the clip
-	gclip0 ;
+	cx cy cw chx gclipPush ;
+::uiUnclip | -- ; back to the clip before uiClip
+	gclipPop ;
 
 |---- text: centered vertically in the row, whatever the font
 :tty | -- y
@@ -223,7 +223,7 @@
 ::uiSliderf | min max 'value -- ; horizontal slider of a fixed point value (2 decimals)
 	0 'slstp !
 	uiZone
-	'slideh uiSel
+	'slideh uiDrag
 	slideshow
 	@ .f2 uiLabelC
 	2drop ;
@@ -231,7 +231,7 @@
 ::uiSlideri | min max 'value -- ; horizontal slider of an integer value
 	1 'slstp !
 	uiZone
-	'slideh uiSel
+	'slideh uiDrag
 	slideshow
 	@ .d uiLabelC
 	2drop ;
@@ -244,7 +244,7 @@
 ::uiSliderfL | "name" min max 'value -- ; slider with the name at the left and the value at the right
 	0 'slstp !
 	uiZone
-	'slideh uiSel
+	'slideh uiDrag
 	slideshow
 	colText pick3 ttinl
 	@ .f2 ttinr ui..
@@ -253,11 +253,23 @@
 ::uiSlideriL | "name" min max 'value -- ; like uiSlideri with the name at the left and the value at the right
 	1 'slstp !
 	uiZone
-	'slideh uiSel
+	'slideh uiDrag
 	slideshow
 	colText pick3 ttinl
 	@ .d ttinr ui..
 	2drop drop ;
+
+|---- Progress bar, read only (uiProgressf/i can be dragged)
+:bar | min max value -- ; uses the row and moves on
+	pick2 - rot rot swap -		| value-min range
+	0? ( 1+ ) cw 6 - swap */	| px
+	0 max cw 6 - min
+	skinSlide sk ;
+
+::uiBarf | min max 'value -- ; progress bar of a fixed point value, read only
+	rh 'chx ! @ dup >r bar r> .f2 uiLabelC ;
+::uiBari | min max 'value -- ; progress bar of an integer value, read only
+	rh 'chx ! @ dup >r bar r> .d uiLabelC ;
 
 |---- Vertical slide (uses the whole height of the cursor box)
 :slidev | 0.0 1.0 'value --
@@ -279,14 +291,14 @@
 
 ::uiVSliderf | min max 'value -- ; vertical slider of a fixed point value (ch = height; in flow mode set ch before: it is the height of the line)
 	uiZoneW
-	'slidev uiSel
+	'slidev uiDrag
 	slideshowv
 	@ .f2 ttwritec vadv
 	2drop ;
 
 ::uiVSlideri | min max 'value -- ; vertical slider of an integer value
 	uiZoneW
-	'slidev uiSel
+	'slidev uiDrag
 	slideshowv
 	@ .d ttwritec vadv
 	2drop ;
@@ -465,13 +477,18 @@
 	pick2 8 + @ chx pick2 - * cntlist pick3 - 1 max /
 	swap skinScroll sk ;
 
+:lsvis | 'var max -- 'var max ; scroll so the selected line is shown
+	over dup 8 + @ over @ min
+	over @ pick3 - 1+ max
+	swap 8 + ! ;
+
 :kbList
 	SDLw 1? ( wwlist ) drop
 	sdlkey
 	<ret> =? ( uiEx! )
 	<tab> =? ( tabfocus )
-	<up> =? ( pick2 dup @ 1- clamp0 swap ! uiEx! )
-	<dn> =? ( pick2 dup @ 1+ cntlist 1- clampmax swap ! uiEx! )
+	<up> =? ( pick2 dup @ 1- clamp0 swap ! uiEx! rot rot lsvis rot )
+	<dn> =? ( pick2 dup @ 1+ cntlist 1- clampmax swap ! uiEx! rot rot lsvis rot )
 	drop
 	cscroll ;
 
@@ -549,6 +566,8 @@
 	;
 
 :combolist | --
+	uiPopClose
+	uiPopup? 0? ( drop ; ) drop
 	uidata1 uidata2
 	mark makeindx
 	cntlist 6 min
@@ -566,6 +585,7 @@
 :iniCombo | 'var 'list -- 'var 'list ; the list opens below the combo (above if it does not fit)
 	2dup 'uidata2 ! 'uidata1 !
 	calcindx
+	over cntlist 6 min lsvis 2drop
 	cntlist 6 min rh *
 	cy rh + over + sh >? ( drop cx cy pick2 - cw ch 'combolist uiSaveLast drop ; ) drop
 	drop cx cy rh + cw ch 'combolist uiSaveLast ;
@@ -663,3 +683,123 @@
 	drop
 	colText ttinl ui.. ;
 
+|----- SWITCH: a toggle drawn as a sliding knob
+#swy
+:swknob | 'var -- ; pill and knob at the left of the box
+	cy 3 + 'swy !
+	@ 1? ( drop colFill rh 6 - 2/ cx 2 + swy rh 2* 12 - rh 6 - fround
+		colTxt $ffffff and color
+		rh 2/ 5 - cx 2 + rh 2* + 12 - rh 2/ - 3 + swy rh 2/ + 3 - fcircle ; ) drop
+	colBack rh 6 - 2/ cx 2 + swy rh 2* 12 - rh 6 - fround
+	colBorde rh 6 - 2/ cx 2 + swy rh 2* 12 - rh 6 - round
+	colTxt $ffffff and color
+	rh 2/ 5 - cx 2 + rh 2/ + 3 - swy rh 2/ + 3 - fcircle ;
+
+::uiSwitch | 'var "text" -- ; like uiToggle (variable 0 or 1) drawn as a switch with the text at its right
+	uiZone
+	'togglev uiClk
+	[ kbToggle skFocus ; ] uiFocus
+	over swknob
+	colText cx rh 2* + cy rh txh - 2/ + txat txwrite
+	drop ui.. ;
+
+|----- KNOB: rotary slider, drag up/right to increase, wheel and arrows too
+#kv0 #kx0 #ky0		| value and mouse when the drag started
+#kcx #kcy #kr #kt	| center, radius, position 0..1.0
+#kmin #kmax
+
+:kset | min max 'v value -- min max 'v
+	pick3 clampmin pick2 clampmax over ! uiEx! ;
+
+:kstart | min max 'v -- min max 'v
+	dup @ 'kv0 ! sdlx 'kx0 ! sdly 'ky0 ! ;
+
+:kdrag | min max 'v -- min max 'v ; 150 pixels = the whole range
+	sdlx kx0 - ky0 sdly - +
+	pick2 pick4 - 150 */
+	kv0 + kset ;
+
+:kwheel | min max 'v -- min max 'v
+	uiState $f and 0? ( drop ; ) 4 =? ( drop ; ) 5 =? ( drop ; ) drop
+	sdlw 0? ( drop ; )
+	pick3 pick3 slstep *
+	over @ + kset ;
+
+:kang | frac -- angle ; clockwise from bottom left to bottom right
+	0.75 *. neg 0.125 - ;
+
+:karc | -- ; 25 dots around the knob
+	0 ( 24 <=?
+		colBorde
+		dup 16 << 24 / kt <=? ( colLight ) drop
+		dup 16 << 24 / kang kr polar
+		kcy + swap kcx + swap
+		2 -rot fcircle
+		1+ ) drop ;
+
+:kdraw | min max 'v -- min max 'v
+	ch rh - 2/ 2 - cw 2/ 2 - min 8 max 'kr !
+	cx cw 2/ + 'kcx !
+	cy kr + 2 + 'kcy !
+	dup @ pick3 - 16 <<
+	pick2 pick4 - 0? ( 1+ ) / 'kt !
+	karc ;
+:kbody | --
+	colBack kr 6 - 4 max kcx kcy fcircle
+	colBorde kr 6 - 4 max kcx kcy circle
+	colTxt $ffffff and color
+	kcx kcy kt kang kr 8 - 2 max polar	| x y dx dy
+	rot + -rot + swap kcx kcy line ;
+
+:ksense | min max 'v -- min max 'v ; size and input of both knobs
+	ch rh 2* <? ( drop rh 3 * ) 'ch !
+	uiZoneW
+	'kstart uiDwn
+	'kdrag uiDrag
+	kwheel
+	[ kbSlide skFocus ; ] uiFocus ;
+
+:knob | min max 'v -- min max 'v ; the knob uses the height of the cursor box (3 rows if it is one row)
+	ksense kdraw kbody ;
+
+:kvalue | "text" -- ; value under the knob, then the widget is done
+	cy >r ch rh - 'ch ! ch 'cy +! ttwritec r> 'cy !
+	ch rh + 'ch !
+	uiCol# 1 >? ( drop ch uiAdvH ; ) drop ch uiAdvH ;
+
+::uiKnobf | min max 'value -- ; rotary knob of a fixed point value (set ch for its height)
+	0 'slstp ! knob
+	@ .f2 kvalue 2drop ;
+
+::uiKnobi | min max 'value -- ; rotary knob of an integer value
+	1 'slstp ! knob
+	@ .d kvalue 2drop ;
+
+|----- SIMPLE KNOB: name, ring and a mark; the value replaces the name while dragging
+:kpoint | len -- x y
+	kt kang swap polar kcy + swap kcx + swap ;
+
+:sdraw | min max 'v -- min max 'v ; below the row of the name
+	ch rh - 2/ 2 - cw 2/ 2 - min 8 max 'kr !
+	cx cw 2/ + 'kcx !
+	cy rh + kr + 2 + 'kcy !
+	dup @ pick3 - 16 <<
+	pick2 pick4 - 0? ( 1+ ) / 'kt !
+	colTxt $ffffff and color
+	kr kcx kcy circle
+	kr 1- kcx kcy circle
+	kr 2/ kpoint kr 3 - kpoint line
+	colText ;
+
+:sdrag? | -- flag
+	uiState $f and 3 <? ( drop 0 ; ) 4 >? ( drop 0 ; ) drop 1 ;
+
+::uiKnobSf | "name" min max 'value -- ; simple rotary knob of a fixed point value (set ch for its height)
+	0 'slstp ! ksense sdraw
+	sdrag? 1? ( drop dup @ .f2 ttwritec ch uiAdvH 2drop 2drop ; ) drop
+	pick3 ttwritec ch uiAdvH 2drop 2drop ;
+
+::uiKnobSi | "name" min max 'value -- ; simple rotary knob of an integer value
+	1 'slstp ! ksense sdraw
+	sdrag? 1? ( drop dup @ .d ttwritec ch uiAdvH 2drop 2drop ; ) drop
+	pick3 ttwritec ch uiAdvH 2drop 2drop ;

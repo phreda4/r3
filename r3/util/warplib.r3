@@ -199,7 +199,28 @@
 	wpc wpshade da!+
 	wpfu da!+ wpfv da!+ ;
 
+#wpbx #wpby		| parte del x e y de pantalla que no cambia en la fila
+#wprow			| palabra que arma una fila
+
+:wprowfx | --	fila con deformador o tint shader: vertice por vertice
+	0 ( WPG <=? dup wpvertex 1 + ) drop ;
+
+:wprowplain | --	fila sin deformador ni tint shader: solo posicion, color y uv
+	wpx wpny wpeyx *. - 'wpbx !
+	wpny wpeyy *. wpy + 'wpby !
+	wpc00 'wpc !
+	0 ( WPG <=?
+		dup 12 << 1.0 -				| i nx   (12 = WPS + 1)
+		dup wpexx *. wpbx + f2fp da!+
+		wpexy *. wpby + f2fp da!+		| i
+		wptg 1? ( wprl wprr pick3 WPS << lerpc 'wpc ! ) drop
+		wpc da!+
+		dup 2 << 'wpuf + d@ da!+ wpvf da!+
+		1 + ) drop ;
+
 :wpmesh
+	'wprowplain 'wprow !
+	wpfxw wptfw or 1? ( 'wprowfx 'wprow ! ) drop
 	'wpuf >a
 	0 ( WPG <=? dup WPS << wpuw *. wpu0 + f2fp da!+ 1 + ) drop
 	'wpvert >a
@@ -208,7 +229,7 @@
 		wpgv 1 << 1.0 - 'wpny !
 		wpgv wpvh *. wpv0 + f2fp 'wpvf !
 		wptg 1? ( wpc00 wpc01 wpgv lerpc 'wprl ! wpc10 wpc11 wpgv lerpc 'wprr ! ) drop
-		0 ( WPG <=? dup wpvertex 1 + ) drop
+		wprow ex
 		1 + ) drop ;
 
 |----- estado
