@@ -19,9 +19,7 @@
 ^r3/d4/r3token.r3
 ^r3/d4/r3opt1.r3
 ^r3/d4/r3ir.r3
-
-#filename "mem/plain.r3"
-#osnames "WIN" "LIN" "MAC" "RPI" "HAI"
+^r3/d4/r3cbase.r3
 
 |---------------------------------------------------------------
 | FRAGMENTS of the system words (names as in r3base)
@@ -95,7 +93,6 @@
 	here 0 pick2 cfill
 	'here +! drop ;
 
-:,lf 10 ,c ;
 :,tab 9 ,c ;
 :,wlab "w" ,s ,h ;
 :,lab "l_" ,s ,h ;
@@ -436,9 +433,6 @@
 |---------------------------------------------------------------
 | FILES
 |---------------------------------------------------------------
-:savefile | "file" --
-	savemem empty ;
-
 :filecode
 	mark
 	"; r3 simple compiler - code" ,s ,lf
@@ -455,35 +449,19 @@
 	gendatas
 	"asm/data.asm" savefile ;
 
-:fileset
-	mark
-	"; r3 simple compiler - settings" ,s ,lf
-	switchmem 20 << "MEMSIZE equ 0x%h" ,print ,lf
-	"VEROPT equ 1" ,s ,lf
-	"asm/set.asm" savefile ;
-
-|---------------------------------------------------------------
-| the target is in the header of plain.r3 ( | target LIN )
-:targetplain
-	src "| target " findstr 0? ( drop ; )
-	9 + 0
-	( 5 <?
-		over over 2 << 'osnames + =pre
-		1? ( pick2 'osgen ! ) 2drop
-		1+ ) 2drop ;
-
 :selos | -- adr
 	osgen 0? ( drop 'fragwin ; ) drop 'fraglin ;
 
 :checktab
 	5 ( dup basename c@ 1? drop
 		dup 3 << 'ftab + @ 0?
-			( over vs.handled? 0? ( pick2 basename "no handler or fragment: %s" .println ) drop )
+			( over vs.handled? 0? ( pick2 basename "no handler or fragment: %s" blog ) drop )
 		drop
 		1+ ) 2drop ;
 
 :compiling..
 	targetplain
+	osgen bo.osname "target: %s" blog
 	osgen 4 =? ( 1 'opt.noalias ! ) drop		| Haiku: nasm , without the alias of labels
 	selos 'osfrag ! buildtab
 	checktab
@@ -496,21 +474,18 @@
 	filecode
 	filedata
 	fileset
-	cnttok cntdef "words:%d tokens:%d" .println
-	nout nins "instructions: %d -> %d" .println
-	irfail irok "blocks: %d in registers, %d failed" .println
-	irwin irlab "label states: %d defined, %d with a window of registers" .println
-	ircall irfw "fast words: %d , calls in registers: %d" .println ;
+	cnttok cntdef "words:%d tokens:%d" blog
+	nout nins "instructions: %d -> %d" blog
+	irfail irok "blocks: %d in registers, %d failed" blog
+	irwin irlab "label states: %d defined, %d with a window of registers" blog
+	ircall irfw "fast words: %d , calls in registers: %d" blog
+	irfail irok nout nins cntdef "words %d  instructions %d -> %d  blocks in registers %d (%d failed)" blog.sum ;
 
 :
 	.reset
-	"r3 compiler 4 ir" .println
-	'osnames osgen $7 and 2 << + "target: %s" .println
+	"mem/asm" blog.start
+	"r3 compiler 4 ir" blog
 	'filename r3load
-	error 1? ( .println drop ; ) drop
+	error 1? ( "ERROR: %s" blog.sum blog.end ; ) drop
 	compiling..
-	
-|WIN|	"asm\compile.bat" sys "r3fasm.exe" sys	
-|LIN|	"./asm/compilelin.sh" sys "./r3forth" sys
-|HAI|	"./asm/compilehai.sh" sys "./r3forth" sys
-	;
+	blog.end ;

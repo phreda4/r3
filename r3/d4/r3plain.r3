@@ -14,8 +14,10 @@
 ^r3/util/utfg.r3
 ^r3/d4/r3token.r3
 ^r3/d4/r3plainopt.r3
+^r3/d4/buildopt.r3
+^r3/d4/blog.r3
 
-#osnames "WIN" "LIN" "MAC" "RPI" "HAI"
+#plainmsg * 128	| reason of the failure ( 0 = none )
 
 |----------------------------------------
 :dataw | n -- n
@@ -47,7 +49,7 @@
 	cw over anoninline? 1? ( 2drop ; ) drop	| it stays inline in the word
 	cnta 100 <? ( 3 << 'anon + ! 1 'cnta +! ; ) 
 	drop 1 'optovf !
-	cw 4 << dic + @ dic>name "too many anonymous words in :%w (max 100)" .println drop ;
+	cw 4 << dic + @ dic>name "too many anonymous words in :%w (max 100)" sprint 'plainmsg strcpy drop ;
 
 :collectanon | nro -- ; address of every ] token of the word in 'anon
 	0 'cnta !
@@ -208,9 +210,12 @@
 :cleardead | --
 	0 ( cntdef <? dup 'deadv + 0 swap c! 1+ ) drop ;
 
+#nrnd 0
+
 :rounds | -- ; marks for good (mk) with the final set of dead vars
 	cleardead
 	0 ( 64 <?
+		dup 1+ 'nrnd !
 		markall
 		0 'dchg !
 		0 ( cntdef <? dup chkvar 1+ ) drop
@@ -238,76 +243,75 @@
 
 |--------------------------------			
 :showvar
-	cntdef "def:%d" .print  
-	dic> dic - 4 >> "(%d) " .print
-	cnttok "tok:%d" .print  
-	tok> tok - 3 >> "(%d) " .print
-	cntstr "str:%d" .print  
-	strm> strm - "(%d) " .print
-	fmem> fmem - "m:%d" .print
-	.cr
-	;
+	fmem> fmem -
+	strm> strm - cntstr
+	tok> tok - 3 >> cnttok
+	dic> dic - 4 >> cntdef
+	"def:%d (%d) tok:%d (%d) str:%d (%d) m:%d" blog ;
+
+:nlive | -- n ; definitions that stay in plain.r3
+	0 'dn !
+	0 ( cntdef <? dup marked? 1? ( 1 'dn +! ) drop 1+ ) drop
+	dn ;
+
+:plainerr | -- str
+	'plainmsg c@ 1? ( drop 'plainmsg ; ) drop
+	"optimizer buffer overflow (word too long or too many big literals)" ;
 
 |---------------------		
 :saveopt | --
 	error 1? ( drop ; ) drop
-	cntdef $ffff >? ( drop 1 'optovf ! "too many definitions (max 65535)" .println ; ) drop
-	0 'optovf !
+	cntdef $ffff >? ( drop 1 'optovf ! "ERROR: too many definitions (max 65535), plain.r3 not saved" blog.sum ; ) drop
+	0 'optovf ! 0 'plainmsg c!
 	mark
 	switchmem "|MEM %d" ,print ,cr
 	"| " ,s 'filename ,s ,cr
 	"| r3 optimizer" ,s ,cr
 	inlinelenmax "| inlinelenmax %d" ,print ,cr
-	'osnames osgen $7 and 2 << + "| target %s" ,print ,cr
+	osgen bo.osname "| target %s" ,print ,cr
 	
 	generate
-	optovf 1? ( drop empty "ERROR: optimizer buffer overflow (word too long or too many big literals), plain.r3 not saved" .println ; ) drop
-	ndead "dead vars: %d" .println
+	optovf 1? ( drop empty plainerr "ERROR: %s, plain.r3 not saved" blog.sum ; ) drop
+	nrnd "rounds of dead vars: %d" blog
+	ndead nlive cntdef "defs %d -> %d  dead vars %d" blog.sum
 	"mem/plain.r3" savemem
 	empty			| free buffer
 	;
 
 ::r3plain | str --
-	dup "loading %s..." .println
+	dup "loading %s..." blog
 	r3load
-	error 1? ( .println ; ) drop
-	"tokenized" .println
+	error 1? ( "ERROR: %s" blog.sum ; ) drop
+	"tokenized" blog
 	deferwi | for opt and inline
 	showvar 
-	"generating..." .println
+	"generating..." blog
 	saveopt
-	optovf 0? ( "done" .println ) drop
+	optovf 0? ( "done" blog ) drop
 	;
 	
 |--------------------- BOOT
-#optbuf * 128
-
-:loadopts | -- ; mem/build.mem: osgen inlinelenmax inlinebudget fmtunroll (written by r3build)
-	'optbuf "mem/build.mem" load 'optbuf -
-	16 <? ( drop ; )
-	'optbuf @ $7 and 'osgen !
-	'optbuf 8 + @ 0 max 99 min 'inlinelenmax !
-	32 <? ( drop ; ) drop
-	'optbuf 16 + @ 1 max 16 min 'inlinebudget !
-	'optbuf 24 + @ 1 and 'fmtunroll ! ;
-
 : 	
 	'filename "mem/menu.mem" load drop
 	
 	.cr
 	.reset 
-	"Make plain.r3" .println
+	"mem/plain" blog.start
+	"Make plain.r3" blog
 	|--- generation parameters: set by r3build in mem/build.mem
 	|--- (or uncomment to change by hand)
 	|1 'osgen !			| target: 0 WIN, 1 LIN, 2 MAC, 3 RPI, 4 HAI (default: this system)
 	|7 'inlinelenmax !	| max tokens of a word to inline (default 7, 0 = no inline)
-	loadopts
-	'osnames osgen $7 and 2 << + "target: %s" .println
-	inlinelenmax "inline: %d" .println
-	inlinebudget "inline budget: x%d" .println
-	fmtunroll "unroll formats: %d" .println
+	osgen 'bo.target ! inlinelenmax 'bo.inline ! inlinebudget 'bo.budget ! fmtunroll 'bo.unroll !
+	bo.load	| the defaults of this system, changed by mem/build.mem
+	bo.target 'osgen ! bo.inline 'inlinelenmax ! bo.budget 'inlinebudget ! bo.unroll 'fmtunroll !
+	osgen bo.osname "target: %s" blog
+	inlinelenmax "inline: %d" blog
+	inlinebudget "inline budget: x%d" blog
+	fmtunroll "unroll formats: %d" blog
 	mark
 	'filename r3plain
+	blog.end
 	cols .hline
 	|.cr "press any key to continue..." .print waitkey	
 	;

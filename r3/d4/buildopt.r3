@@ -1,26 +1,41 @@
 | buildopt - options of the build, shared by r3build (edits and saves) and r3plain (reads)
-| file mem/build.mem = 4 qwords: target inline budget unroll
+| file mem/build.mem = 6 qwords: target inline budget unroll gen term
 | PHREDA 2026
 |
 | usage: set the defaults in the bo.* variables, call bo.load, then read them back
-|        ( fields that are not in the file keep the value they had )
+|        ( fields that are not in the file keep the value they had:
+|          a file of 4 qwords, from an older r3build, is valid )
+|
+| bo.osname is the only table of target names: r3build, r3plain and the generators use it
 
-|---- options (keep together: saved as 4 qwords)
+^r3/lib/core.r3
+
+|---- options (keep together: saved as 6 qwords)
 ##bo.target 0		| 0 WIN, 1 LIN, 2 MAC, 3 RPI, 4 HAI (osgen)
 ##bo.inline 7		| max tokens of a word to inline (0 = no inline)
 ##bo.budget 2		| growth allowed when inlining a word with several calls (x inline)
 ##bo.unroll 0		| 1 = unroll format strings of ,print / sprint
+##bo.gen 1			| generator of the assembler text: 0 simple (r3comp), 1 ir (r3comp4)
+##bo.term 0		| 1 = terminal-safe container (the _t files of asm/)
 
-#bo.buf * 64
+#bo.buf * 256
+
+#bo.osn "WIN" "LIN" "MAC" "RPI" "HAI"
+
+::bo.osname | n -- str ; name of the target n (out of range: the last one)
+	0 max 4 min 2 << 'bo.osn + ;
 
 ::bo.save | --
-	'bo.target 32 "mem/build.mem" save ;
+	'bo.target 48 "mem/build.mem" save ;
 
 ::bo.load | --
 	'bo.buf "mem/build.mem" load 'bo.buf -
 	16 <? ( drop ; )
-	'bo.buf @ $7 and 'bo.target !
+	'bo.buf @ 4 >? ( drop bo.target ) 'bo.target !
 	'bo.buf 8 + @ 0 max 99 min 'bo.inline !
-	32 <? ( drop ; ) drop
+	32 <? ( drop ; )
 	'bo.buf 16 + @ 1 max 16 min 'bo.budget !
-	'bo.buf 24 + @ 1 and 'bo.unroll ! ;
+	'bo.buf 24 + @ 1 and 'bo.unroll !
+	48 <? ( drop ; ) drop
+	'bo.buf 32 + @ 1 and 'bo.gen !
+	'bo.buf 40 + @ 1 and 'bo.term ! ;
