@@ -83,7 +83,7 @@ jobs:
           TAG="latest"
           SHA_SHORT=$(git rev-parse --short HEAD)
           COMMIT_DATE=$(git show -s --format=%cI HEAD)
-          BODY="Último push: \`${SHA_SHORT}\` (${COMMIT_DATE}). Paquetes por sistema operativo (se sobrescriben en cada push)."
+          BODY="Último push: \`${SHA_SHORT}\` (${COMMIT_DATE}). for every OS."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
