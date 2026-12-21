@@ -81,11 +81,19 @@ jobs:
         run: |
           set -euo pipefail
           TAG="latest"
+          SHA_SHORT=$(git rev-parse --short HEAD)
+          COMMIT_DATE=$(git show -s --format=%cI HEAD)
+          BODY="Último push: \`${SHA_SHORT}\` (${COMMIT_DATE}). Paquetes por sistema operativo (se sobrescriben en cada push)."
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes "$BODY"
+            RELEASE_ID=$(gh release view "$TAG" --json databaseId -q .databaseId)
+            gh api --method PATCH "repos/${GH_REPO}/releases/${RELEASE_ID}" \
+              -f published_at="$COMMIT_DATE" >/dev/null
           else
             gh release create "$TAG" dist/* \
               --title "Latest Build" \
-              --notes "Paquetes por sistema operativo (se sobrescriben en cada push)." \
+              --notes "$BODY" \
               --latest
           fi
