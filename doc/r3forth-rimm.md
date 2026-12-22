@@ -423,6 +423,21 @@ Example: `r3/demo/rimm-extras.r3`.
 | | `uiBarf` / `uiBari` | `min max 'value --` |
 | `rimmdate.r3` | `uiTime` / `uiDateTime` | `'var --` (dt64) |
 
+| File | Word | Stack |
+|---|---|---|
+| `rimmdlg.r3` | `uiDialog` / `uiDialogClose` | `'vec "title" w h --` / `--` |
+| `rimmtable.r3` | `uiTableHead` | `'wts "headers" --` |
+| | `uiTable` (`'var` = 2 cells) | `'var lines nrows 'cell --` |
+| `rimmwid.r3` | `uiDragi` / `uiDragf` | `min max 'value --` |
+| | `uiScroll` (`'var` = 2 cells) / `uiEndScroll` | `'var h --` / `--` |
+| | `uiSplit` (then `uiRest`) | `'var --` |
+| | `uiDisable` (1 ... 0) | `flag --` |
+| `rimmcore.r3` | `uiKey` (before a widget) | `'key --` |
+
+`uiInputLine`: horizontal scroll, click and drag, Shift+arrows, Ctrl-A C X V.
+Popups can be nested (4 levels). Scroll panels do not nest.
+Full example: `r3/demo/rimm-demo.r3`.
+
 ## Backends
 
 A backend gives the drawing words (`color`, `frect`, `rect`, `line`, `lineH`, `lineHg`, `fround`, text with `txfont`...) and the clip.

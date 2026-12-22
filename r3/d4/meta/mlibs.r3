@@ -6,13 +6,17 @@
 #words  "mat>" "matini" "matinim" "mpush" "mpushi" "mpop" "nmpop" "getfmat" "gettfmat" "midf" "mcpyf" "mcpyft" "mperspective" "mortho" "mlookat" "mtran" "mtranx" "mtrany" "mtranz" "mrotx" "mroty" "mrotz" "mscale" "mscalei" "muscalei" "transform" "transformr" "ztransform" "oztransform" "oxyztransform" "matinv" "mcpy" "m*" "mm*" "mmi*" "mview" "mproj" "mtra" "mrot" "mpos" "mrpos" "mortho01" "mperspectiverz" "minvrz" "mrot3" "cpymatif" "cpymatif3" "packrota" "+rota" "pack21" "+p21" 0
 #info ( $80 $0 $1F $0 $0 $0 $1F $1 $0 $1F $1F $1F $4C $6A $3D $3D $1F $1F $1F $1F $1F $1F $3D $3D $1F $30 $30 $3E $1 $3 $0 $1F $0 $1F $1F $3D $4C $3D $3D $3D $4C $6A $4C $0 $3D $2E $2E $3E $2F $3E $2F )
 #r3_lib_3dgl.r3 'name 'words 'info
+#name "r3/lib/args.r3"
+#words  "argc" "arg" "getenv" 0
+#info ( $80 $10 $10 )
+#r3_lib_args.r3 'name 'words 'info
 #name "r3/lib/base64.r3"
 #words  "base64decode" "base64encode" 0
 #info ( $2F $3E )
 #r3_lib_base64.r3 'name 'words 'info
 #name "r3/lib/clipboard.r3"
 #words  "copyclipboard" "pasteclipboard" 0
-#info ( $2F $1F )
+#info ( $2E $1F )
 #r3_lib_clipboard.r3 'name 'words 'info
 #name "r3/lib/color.r3"
 #words  "swapcolor" "colavg" "col50%" "col25%" "col33%" "colmix" "colmul" "colmix4" "colmul4" "diffrgb2" "yuv2rgb" "yuv32" "hsv2rgb" "rgb2hsv" "rgb2ycocg" "ycocg2rgb" "rgb2ycc" "rgb2yuv2" "yuv2rgb2" "RGB>Gbr" "Gbr>RGB" "shadow8" "light8" "blend2" "b2color" "bgr2rgb" "4bcol" "4bicol" 0
@@ -24,7 +28,7 @@
 #r3_lib_console.r3 'name 'words 'info
 #name "r3/lib/core.r3"
 #words  "ms" "msec" "load" "save" "append" "delete" "filexist" "fileisize" "fileijul" "fileinfo" "filecreatetime" "filelastactime" "filelastwrtime" "filetimeD" "FNAME" "FDIR" "FSIZEF" "FCREADT" "FLASTDT" "FWRITEDT" "findata" "ffirst" "fnext" "date.d" "time.ms" "date.dw" "time.s" "date.m" "time.m" "date.y" "time.h" "time" "date" "sysdate" "sinfo" "pinfo" "sys" "sysnew" "sysdebug" 0
-#info ( $1F $1 $2F $3D $3D $1F $10 $1 $1 $10 $1 $1 $1 $10 $10 $10 $10 $10 $10 $10 $1 $10 $1 $0 $10 $0 $10 $0 $10 $0 $10 $1 $1 $1 $80 $80 $1F $1F $1F )
+#info ( $1F $1 $2F $3D $3D $1F $10 $1 $1 $10 $1 $1 $1 $10 $10 $10 $10 $10 $10 $10 $1 $10 $1 $10 $10 $10 $10 $10 $10 $10 $10 $1 $1 $1 $80 $80 $1F $1F $0 )
 #r3_lib_core.r3 'name 'words 'info
 #name "r3/lib/crc32.r3"
 #words  "crc32" "crc32n" "adler32" 0
@@ -34,6 +38,10 @@
 #words  "*.d" "*.df" "/.d" "ceil.d" ".d>i" "i>.d" "f>.d" ".d>f" "cos.d" "sin.d" "tan.d" "tan.dc" "sqrt.d" "log2.d" "pow2.d" "pow.d" "root.d" "ln.d" "exp.d" "tanh.d" "gamma.d" "beta.d" "str>f.d" "f32!" 0
 #info ( $2F $2F $2F $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $2F $2F $10 $10 $10 $10 $2F $11 $2E )
 #r3_lib_dmath.r3 'name 'words 'info
+#name "r3/lib/ffmpeg.r3"
+#words  "IniVideo" "LoadVideo" "VideoBox" "VideoPoly" "VideoFlag" "VideoTex" "PlayVideo" "StopVideo" "PauseVideo" "SeekVideo" "SeekVideoFrame" "SpeedVideo" "VideoPos" "ShutdownVideo" "LOADING" "VID_NO_AUDIO" "VID_LOOP" "VID_WAIT" "VID_KEEP" "VID_ENDED" "VID_LIVE" "VideoTime" "VideoSize" "VideoEnded" "SeekVideoSec" "SeekVideoMs" "VideoPosMs" "vshow" "vshowZ" "vshowR" "vshowRZ" 0
+#info ( $1F $2F $2E $5B $10 $10 $1F $1F $2E $2E $2E $2E $10 $0 $80 $80 $80 $80 $80 $80 $80 $10 $11 $10 $2E $2E $10 $3D $4C $4C $5B )
+#r3_lib_ffmpeg.r3 'name 'words 'info
 #name "r3/lib/glutil.r3"
 #words  "loadShaderv" "loadShader" "shadera!i" "shader!i" "shader!v3" "shader!v4" "shader!m4" "shader!f1" "glimgw" "glimgh" "glLoadImg" "glImgFnt" "glImgTex" "glColorTex" "initcube" "rendercube" 0
 #info ( $10 $10 $3D $3D $3D $3D $3D $3D $80 $80 $10 $10 $10 $10 $0 $0 )
@@ -64,11 +72,11 @@
 #r3_lib_memavx.r3 'name 'words 'info
 #name "r3/lib/memshare.r3"
 #words  "inisharev" "endSharev" "unlinkshare" 0
-#info ( $1F $2F $1F )
+#info ( $1F $1F $1F )
 #r3_lib_memshare.r3 'name 'words 'info
 #name "r3/lib/netsock.r3"
-#words  "socket-ini" "socket-end" "socket-create" "socket-set-nonblock" "socket-set-reuseaddr" "socket-bind" "socket-listen" "socket-accept" "socket-connect" "socket-send" "socket-recv" "socket-close" "net-addr-to-int" "net-htons" "net-get-last-error" "server-socket" "server-socket-ip" "client-socket" "client-connect" "socket-final" "server-accept" "peer-ip" "peer-port" "socket-ready" "socket-read" "socket-write" 0
-#info ( $0 $0 $3E $10 $10 $3E $2F $3E $3E $4D $4D $10 $10 $10 $1 $10 $1 $1F )
+#words  "socket-ini" "socket-end" "socket-create" "socket-set-nonblock" "socket-set-reuseaddr" "socket-bind" "socket-listen" "socket-accept" "socket-connect" "socket-send" "socket-recv" "socket-close" "net-addr-to-int" "net-htons" "net-get-last-error" "socket-final" "server-socket" "server-socket-ip" "client-socket" "client-connect" "server-accept" "peer-ip" "peer-port" "socket-ready" "socket-write" "socket-read" 0
+#info ( $0 $0 $3E $10 $10 $3E $2F $3E $3E $4D $4D $10 $10 $10 $1 $1F $10 $2F $1 $2F $10 $1 $1 $2F $3E $3E )
 #r3_lib_netsock.r3 'name 'words 'info
 #name "r3/lib/parse.r3"
 #words  "str$>nro" "str%>nro" "str>nro" "?sint" "?numero" "getnro" "str>fnro" "str>fix" "str>anro" "getfenro" "isHex" "isBin" "isNro" "scanp" "scanstr" "scannro" "scanc" "scann" 0
@@ -262,25 +270,33 @@
 #words  "vscreen" "vscreenf" "vini" "vredraw" "vfree" "sdlx" "sdly" "%w" "%h" 0
 #info ( $2E $2E $0 $0 $0 $1 $1 $10 $10 )
 #r3_util_vscreen.r3 'name 'words 'info
+#name "r3/util/warplib.r3"
+#words  "wpnv" "wpni" "wpvert" "wpidx" "wptex" "wpamt" "wpt" "wpnx" "wpny" "wpdx" "wpdy" "wpdu" "wpdv" "wpdl" "wpda" "wpc" "wprgdraw" "wpfx" "wptfx" "wptint" "wptint4" "wpuv" "wpuvall" "wpblend" "wptime" "wpdrawer!" "wpreset" "wpquad" "wpsprite" "wpimage" "wpf.wave" "wpf.ripple" "wpf.twirl" "wpf.bulge" "wpf.skew" "wpf.tear" "wpf.flip" "wpf.jelly" "wpf.mirror" "wpf.mirror4" "wpf.crumple" "wpf.roll" "wpf.swing" "wpf.curl" "wpf.fold" "wpf.accordion" "wpf.flag" "wpf.blinds" "wpf.drops" "wpf.shock" "wpf.fisheye" "wpf.pinch" "wpf.melt" "wpf.heat" "wpf.cylinder" "wpf.globe" "wpf.glitch" "wpf.explode" "wptf.rainbow" "wptf.vign" "wptf.scan" "wptf.pulse" "wptf.sepia" "wptf.duo" "wptf.grad" "wptf.vhs" "wptf.neon" "wptf.burn" 0
+#info ( $1 $1 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $0 $2E $1F $1F $4C $4C $0 $1F $1F $1F $0 $6A $5B $5B $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 )
+#r3_util_warplib.r3 'name 'words 'info
 #name "r3/rimm/rimmcolor.r3"
 #words  "color!" "uiColor" "uiColorH" "uiColorAlpha" "uiColorAlphaH" "uiColorMat" "uiColorMatH" 0
 #info ( $1F $1F $1F $1F $1F $1F $1F )
 #r3_rimm_rimmcolor.r3 'name 'words 'info
 #name "r3/rimm/rimmcore.r3"
-#words  "fx" "fy" "fw" "fh" "flpadx" "flpady" "flcols" "flrows" "flcolm" "flrowm" "cx" "cy" "cw" "ch" "rowh" "rh" "uiRowH" "uiLnEnd" "uiAdvH" "uiColsW" "uiCols" "uiSpan" "uiCol#" "%cw" "%ch" "uiPad" "uiBox" "uiWinBox" "uiLn" "uiFull" "uiPush" "uiPop" "uiRest" "uiN" "uiS" "uiE" "uiO" "uiAt" "uiTo" "uiGrid" "uiNext" "uiNextV" "idfh" "mdrag" "uistate" "keymd" "btnMouse" "uiEx!" "uiEx?" "uiDrag" "uiPopClose" "uiDefer" "uiOverlay" "uiModal" "uiHover?" "uiOvr" "uiDwn" "uiSel" "uiClk" "uiUp" "uiFocusIn" "uiFocus" "uiStart" "uiPopup?" "idfs" "uiExitWidget" "uiSaveLast" "uiEnd" "chx" "uiZone" "uiZoneL" "uiZoneW" "uiZoneBox" "uiBackBox" "wix" "wiy" "wiw" "wih" "immBox" "immFull" "immMouse" "immZone" "uiPlace" "uiRefocus" "uiFocus>>" "uiFocus<<" "tabfocus" 0
-#info ( $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $1 $1F $0 $1F $2E $1F $1F $1 $10 $10 $2E $4C $4 $0 $0 $0 $0 $0 $1F $1F $1F $1F $2E $2E $2E $0 $0 $80 $80 $80 $80 $80 $0 $1 $1F $1F $1F $1F $1F $1F $1F $0 $1 $80 $0 $5B $0 $80 $0 $1F $0 $4C $0 $80 $80 $80 $80 $4C $0 $1 $0 $1F $0 $0 $0 $0 )
+#words  "fx" "fy" "fw" "fh" "flpadx" "flpady" "flcols" "flrows" "flcolm" "flrowm" "cx" "cy" "cw" "ch" "rowh" "rh" "uiRowH" "uiLnEnd" "uiAdvH" "uiColsW" "uiCols" "uiSpan" "uiCol#" "%cw" "%ch" "uiPad" "uiBox" "uiWinBox" "uiLn" "uiFull" "uiPush" "uiPop" "uiRest" "uiN" "uiS" "uiE" "uiO" "uiAt" "uiTo" "uiGrid" "uiNext" "uiNextV" "idfh" "mdrag" "uistate" "keymd" "btnMouse" "chx" "uioff" "uiKey" "uiMClip" "uiMClip0" "uibtnprev" "uilx" "uily" "uilw" "uilh" "uiDefer" "uiOverlay" "uiModal" "uiEx!" "uiEx?" "uiDrag" "uiOvr" "uiDwn" "uiSel" "uiClk" "uiUp" "uiFocusIn" "uiFocus" "uiStart" "uiPopup?" "idfs" "uiExitWidget" "uiSaveLast" "uiEnd" "uiHover?" "uiMouseIn?" "uiPopClose" "uiZone" "uiZoneL" "uiZoneW" "uiZoneBox" "uiBackBox" "wix" "wiy" "wiw" "wih" "immBox" "immFull" "immMouse" "immZone" "uiPlace" "uiRefocus" "uiFocus>>" "uiFocus<<" "tabfocus" 0
+#info ( $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $1 $1F $0 $1F $2E $1F $1F $1 $10 $10 $2E $4C $4 $0 $0 $0 $0 $0 $1F $1F $1F $1F $2E $2E $2E $0 $0 $80 $80 $80 $80 $80 $80 $80 $1F $4C $0 $80 $80 $80 $80 $80 $1F $1F $0 $0 $1 $1F $1F $1F $1F $1F $1F $1F $1F $0 $1 $80 $0 $5B $0 $1 $4D $0 $0 $1F $0 $4C $0 $80 $80 $80 $80 $4C $0 $1 $0 $1F $0 $0 $0 $0 )
 #r3_rimm_rimmcore.r3 'name 'words 'info
 #name "r3/rimm/rimmdate.r3"
-#words  "uiDate" "uiTime" "uiDateTime" 0
-#info ( $1F )
+#words  "uiDate" "uiDateTime" "uiTime" 0
+#info ( $1F $1F $1F )
 #r3_rimm_rimmdate.r3 'name 'words 'info
+#name "r3/rimm/rimmdlg.r3"
+#words  "uiMsgBox" "uiConfirm" "uiDialog" "uiDialogClose" "uiTooltip" 0
+#info ( $3D $4C $4C $0 $1F )
+#r3_rimm_rimmdlg.r3 'name 'words 'info
 #name "r3/rimm/rimmedit.r3"
 #words  "ycursor" "xcursor" "edfilename" "inisel" "finsel" "fuente" "fuente>" "edlinenum!" "edlinenum" "edcodedraw" "edfill" "edtoolbar" "edfocus" "edfocusro" "clearmark" "addmark" "addsrcmark" "showmark" "edram" "edwin" "edloadmem" "edload" "edsave" "edattach" "edtolf" "uiTextArea" "uiTextView" "uiCodeEdit" "uiTextAreaH" "uiCodeEditH" "uiEdit" 0
 #info ( $80 $80 $80 $80 $80 $80 $80 $1F $1 $0 $0 $0 $0 $0 $0 $1F $2E $0 $0 $4C $1F $1F $0 $2E $1F $2E $2E $2E $3D $3D $0 )
 #r3_rimm_rimmedit.r3 'name 'words 'info
 #name "r3/rimm/rimmfile.r3"
 #words  "uiFileFull" "uiFileName" "uiFileOpen" "uiFileSave" "uiFileFilter" "uiFileAsk" "uiFileDone?" 0
-#info ( $1 $2E $2E $2E $1F $3F $1 )
+#info ( $1 $2E $2E $2E $1F $3D $1 )
 #r3_rimm_rimmfile.r3 'name 'words 'info
 #name "r3/rimm/rimmgl.r3"
 #words  "rimmGLini" "gclipPush" "gclipPop" 0
@@ -290,17 +306,25 @@
 #words  "ICCHK" "ICX" "ICRIGHT" "ICDOWN" "ICLEFT" "ICUP" "ICPLUS" "ICMINUS" "uiIcon" 0
 #info ( $1 $1 $1 $1 $1 $1 $1 $1 $4C )
 #r3_rimm_rimmicon.r3 'name 'words 'info
+#name "r3/rimm/rimmmenu.r3"
+#words  "uiMItem" "uiMSep" "uiMenuBar" "uiMenu" "uiMenuEnd" "uiContext" 0
+#info ( $2E $0 $0 $2E $0 $1F )
+#r3_rimm_rimmmenu.r3 'name 'words 'info
 #name "r3/rimm/rimmsdl.r3"
 #words  "gclip" "gclip0" "gclipPush" "gclipPop" 0
 #info ( $4C $0 $4C $0 )
 #r3_rimm_rimmsdl.r3 'name 'words 'info
+#name "r3/rimm/rimmtable.r3"
+#words  "uiTableHead" "uiTable" 0
+#info ( $2E $4C )
+#r3_rimm_rimmtable.r3 'name 'words 'info
 #name "r3/rimm/rimmtheme.r3"
 #words  "colBac" "colFil" "colTxt" "colFoc" "colBrd" "colPan" "rrad" "rbrd" "tpad" "stDang" "stWarn" "stSucc" "stInfo" "stLink" "stDark" "stLigt" "stColor" "colFilT" "stTheme" "stRad" "colFill" "colFillN" "colLight" "colBack" "colFocus" "colText" "colBorde" "bx" "by" "bw" "bh" "box!" "fshape" "oshape" "skFocus" "skinBtn" "skinField" "skinCheck" "skinRadio" "skinSlide" "skinPanel" "skinTab" "skinScroll" "skinSect" "skin!" "skAt" "sk" "thDark" "thLight" "thBlender" "thGodot" "thMagica" "uiTheme" "thNext" "thNow" 0
 #info ( $80 $80 $80 $80 $80 $80 $80 $80 $80 $0 $0 $0 $0 $0 $0 $0 $1F $80 $0 $1F $0 $0 $0 $0 $0 $0 $0 $80 $80 $80 $80 $4C $0 $0 $0 $1 $1 $1 $1 $1 $1 $1 $1 $1 $2E $5B $1F $0 $0 $0 $0 $0 $1F $0 $1 )
 #r3_rimm_rimmtheme.r3 'name 'words 'info
 #name "r3/rimm/rimmwid.r3"
-#words  "uiFill" "uiRect" "uiRFill" "uiRRect" "uiCRect" "uiCFill" "uiTex" "uilFill" "uilRFill" "uilCFill" "uilTex" "uilRect" "uilRRect" "uilCRect" "uiLineGridV" "uiLineGridH" "uiLineGrid" "uil.." "ui.." "ui--" "uiClip" "uiUnclip" "ttwrite" "ttwritec" "ttwriter" "ttinl" "ttinr" "uiTlabel" "uiLabel" "uiLabelC" "uiLabelR" "uiText" "ctLabel" "ctIcon" "uiBtnX" "uiBtn" "uiIBtn" "uiRBtn" "uiCBtn" "uiNBtn" "uiTBtn" "uiTBtnH" "uiSliderf" "uiSlideri" "uiProgressf" "uiProgressi" "uiBarf" "uiBari" "uiSwitch" "uiKnobf" "uiKnobi" "uiKnobSf" "uiKnobSi" "uiSliderfL" "uiSlideriL" "uiVSliderf" "uiVSlideri" "uiNindx" "uiToggle" "uiNToggle" "uiCheck" "uiRadio" "uiTabs" "uiSection" "uiProps" "uiPanelBg" "uiList" "uiTree" "uiCombo" "uiInputLine" 0
-#info ( $0 $0 $1F $1F $0 $0 $1F $0 $1F $0 $1F $0 $1F $0 $0 $0 $0 $0 $0 $0 $0 $0 $1F $1F $1F $1F $1F $1F $1F $1F $1F $2F $1F $1F $2E $1F $1F $1F $1F $2E $2E $3D $3E $3E $3E $3E $3D $3D $3D $3D $10 $2F $2F $2E $2E $2E $20 $1F $0 $3D $3D $2E $2E )
+#words  "uiFill" "uiRect" "uiRFill" "uiRRect" "uiCRect" "uiCFill" "uiTex" "uilFill" "uilRFill" "uilCFill" "uilTex" "uilRect" "uilRRect" "uilCRect" "uiLineGridV" "uiLineGridH" "uiLineGrid" "uil.." "ui.." "ui--" "uiClip" "uiUnclip" "ttwrite" "ttwritec" "ttwriter" "ttinl" "ttinr" "uiTlabel" "uiLabel" "uiLabelC" "uiLabelR" "uiText" "ctLabel" "ctIcon" "uiBtnX" "uiBtn" "uiIBtn" "uiRBtn" "uiCBtn" "uiNBtn" "uiTBtn" "uiTBtnH" "uiSliderf" "uiSlideri" "uiProgressf" "uiProgressi" "uiSliderfL" "uiSlideriL" "uiBarf" "uiBari" "uiVSliderf" "uiVSlideri" "uiNindx" "uiToggle" "uiNToggle" "uiCheck" "uiRadio" "uiTabs" "uiSection" "uiProps" "uiPanelBg" "uiList" "uiTree" "uiCombo" "uiInputLine" "uiSwitch" "uiKnobf" "uiKnobi" "uiKnobSf" "uiKnobSi" "uiDisable" "uiDragf" "uiDragi" "uiSplit" "uiScroll" "uiEndScroll" 0
+#info ( $0 $0 $1F $1F $0 $0 $1F $0 $1F $0 $1F $0 $1F $0 $0 $0 $0 $0 $0 $0 $0 $0 $1F $1F $1F $1F $1F $1F $1F $1F $1F $2F $1F $1F $2E $1F $1F $1F $1F $2E $2E $3D $3E $3E $3E $3E $3D $3D $3E $3E $3D $3D $10 $2F $2F $2E $2E $2E $20 $1F $0 $3D $3D $2E $2E $2E $3D $3D $4C $4C $1F $3D $3D $1F $2E $0 )
 #r3_rimm_rimmwid.r3 'name 'words 'info
 
-##liblist 'r3_lib_3d.r3 'r3_lib_3dgl.r3 'r3_lib_base64.r3 'r3_lib_clipboard.r3 'r3_lib_color.r3 'r3_lib_console.r3 'r3_lib_core.r3 'r3_lib_crc32.r3 'r3_lib_dmath.r3 'r3_lib_glutil.r3 'r3_lib_gui.r3 'r3_lib_input.r3 'r3_lib_jul.r3 'r3_lib_math.r3 'r3_lib_mem.r3 'r3_lib_memavx.r3 'r3_lib_memshare.r3 'r3_lib_netsock.r3 'r3_lib_parse.r3 'r3_lib_rand.r3 'r3_lib_sdl2.r3 'r3_lib_sdl2gfx.r3 'r3_lib_sdl2gl-const.r3 'r3_lib_sdl2gl.r3 'r3_lib_sdl2image.r3 'r3_lib_sdl2mixer.r3 'r3_lib_sdl2net.r3 'r3_lib_sdl2poly.r3 'r3_lib_sdl2ttf.r3 'r3_lib_sdlkeys.r3 'r3_lib_str.r3 'r3_lib_trace.r3 'r3_lib_vdraw.r3 'r3_lib_vec2.r3 'r3_lib_vec3.r3 'r3_lib_vtin.r3 'r3_lib_webcam.r3 'r3_util_arr16.r3 'r3_util_arr8.r3 'r3_util_bfont.r3 'r3_util_blist.r3 'r3_util_bmap.r3 'r3_util_datetime.r3 'r3_util_dbtxt.r3 'r3_util_dlist.r3 'r3_util_filedirs.r3 'r3_util_glgfx.r3 'r3_util_gltxfont.r3 'r3_util_hash2d.r3 'r3_util_heap.r3 'r3_util_loadobj.r3 'r3_util_pcfont.r3 'r3_util_penner.r3 'r3_util_sort.r3 'r3_util_sortradix.r3 'r3_util_sortradixm.r3 'r3_util_textb.r3 'r3_util_tilesheet.r3 'r3_util_ttext.r3 'r3_util_ttfont.r3 'r3_util_tui.r3 'r3_util_tuiedit.r3 'r3_util_txfont.r3 'r3_util_utfg.r3 'r3_util_varanim.r3 'r3_util_vscreen.r3 'r3_rimm_rimmcolor.r3 'r3_rimm_rimmcore.r3 'r3_rimm_rimmdate.r3 'r3_rimm_rimmedit.r3 'r3_rimm_rimmfile.r3 'r3_rimm_rimmgl.r3 'r3_rimm_rimmicon.r3 'r3_rimm_rimmsdl.r3 'r3_rimm_rimmtheme.r3 'r3_rimm_rimmwid.r3 0
+##liblist 'r3_lib_3d.r3 'r3_lib_3dgl.r3 'r3_lib_args.r3 'r3_lib_base64.r3 'r3_lib_clipboard.r3 'r3_lib_color.r3 'r3_lib_console.r3 'r3_lib_core.r3 'r3_lib_crc32.r3 'r3_lib_dmath.r3 'r3_lib_ffmpeg.r3 'r3_lib_glutil.r3 'r3_lib_gui.r3 'r3_lib_input.r3 'r3_lib_jul.r3 'r3_lib_math.r3 'r3_lib_mem.r3 'r3_lib_memavx.r3 'r3_lib_memshare.r3 'r3_lib_netsock.r3 'r3_lib_parse.r3 'r3_lib_rand.r3 'r3_lib_sdl2.r3 'r3_lib_sdl2gfx.r3 'r3_lib_sdl2gl-const.r3 'r3_lib_sdl2gl.r3 'r3_lib_sdl2image.r3 'r3_lib_sdl2mixer.r3 'r3_lib_sdl2net.r3 'r3_lib_sdl2poly.r3 'r3_lib_sdl2ttf.r3 'r3_lib_sdlkeys.r3 'r3_lib_str.r3 'r3_lib_trace.r3 'r3_lib_vdraw.r3 'r3_lib_vec2.r3 'r3_lib_vec3.r3 'r3_lib_vtin.r3 'r3_lib_webcam.r3 'r3_util_arr16.r3 'r3_util_arr8.r3 'r3_util_bfont.r3 'r3_util_blist.r3 'r3_util_bmap.r3 'r3_util_datetime.r3 'r3_util_dbtxt.r3 'r3_util_dlist.r3 'r3_util_filedirs.r3 'r3_util_glgfx.r3 'r3_util_gltxfont.r3 'r3_util_hash2d.r3 'r3_util_heap.r3 'r3_util_loadobj.r3 'r3_util_pcfont.r3 'r3_util_penner.r3 'r3_util_sort.r3 'r3_util_sortradix.r3 'r3_util_sortradixm.r3 'r3_util_textb.r3 'r3_util_tilesheet.r3 'r3_util_ttext.r3 'r3_util_ttfont.r3 'r3_util_tui.r3 'r3_util_tuiedit.r3 'r3_util_txfont.r3 'r3_util_utfg.r3 'r3_util_varanim.r3 'r3_util_vscreen.r3 'r3_util_warplib.r3 'r3_rimm_rimmcolor.r3 'r3_rimm_rimmcore.r3 'r3_rimm_rimmdate.r3 'r3_rimm_rimmdlg.r3 'r3_rimm_rimmedit.r3 'r3_rimm_rimmfile.r3 'r3_rimm_rimmgl.r3 'r3_rimm_rimmicon.r3 'r3_rimm_rimmmenu.r3 'r3_rimm_rimmsdl.r3 'r3_rimm_rimmtable.r3 'r3_rimm_rimmtheme.r3 'r3_rimm_rimmwid.r3 0

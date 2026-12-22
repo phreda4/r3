@@ -2,6 +2,7 @@
 |
 |   uiMsgBox  | 'ok "title" "text" --       modal message; 'ok is executed on close (0 = nothing)
 |   uiConfirm | 'yes 'no "title" "text" --  modal question: Aceptar / Cancelar (0 = nothing)
+|   uiDialog  | 'vec "title" w h --          modal dialog with your widgets; uiDialogClose closes it
 |   uiTooltip | "text" --                   call it after a widget: shown when the mouse rests on it
 |
 | The strings are copied: temporary strings (sprint) can be used.
@@ -73,6 +74,40 @@
 
 ::uiConfirm | 'yes 'no "title" "text" -- ; modal question
 	2swap 'dno ! 'dyes ! 1 'dtwo ! dopen ;
+
+|---- dialog with your own widgets
+#uvec #uw #uh
+#utit * 1024
+
+:ukeys | --
+	sdlkey <tab> =? ( uiFocus>> ) drop ;
+
+:udlg | --
+	flpadx flpady
+	sw uw - 2/ sh uh - 2/ uw uh uiBox
+	10 8 uiPad
+	uiZoneW
+	uiPanelBg
+	colBorde fx fy fw fh rect
+	'ukeys uiFocus
+	colFillN fx fy fw rh 8 + frect
+	colText 'utit ttwritec
+	sdlkey >esc< =? ( uiExitWidget ) drop
+	fx fy rh 8 + + fw fh rh 8 + - uiBox
+	10 8 uiPad
+	uvec ex
+	1 uiCols
+	uiPad ;
+
+::uiDialog | 'vec "title" w h -- ; modal dialog of w x h pixels; 'vec draws its widgets every frame
+	sh min 'uh ! sw min 'uw !
+	'utit 250 utf8ncpy 0 swap c!
+	'uvec !
+	0 0 sw sh 'udlg uiSaveLast
+	uiModal ;
+
+::uiDialogClose | -- ; close the dialog (call it from its widgets)
+	uiExitWidget ;
 
 |---- tooltip
 #ttkey #tttime

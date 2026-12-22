@@ -20,62 +20,69 @@
 #codenow -1
 
 #helppage 0
+#ended 0
+#errf 0		| the last run stopped with a runtime error
+#running 0
+#msgw 0		| visible width of the message in statusline
+
+|--- key table, filled by keytab: help | short | name | foot mask | page | word | key
+| foot mask: 1 stopped, 2 breakpoint, 4 running, 8 ended, 16 error. page 9: not in help
+#ktab * 4096
+#nk 0
+
+:k, | key 'word page foot "name" "short" "help" --
+	nk 56 * 'ktab + >a
+	a!+ a!+ a!+ a!+ a!+ a!+ a!
+	1 'nk +! ;
+
+:nomsg
+	0 'statusline c! 0 'msgw ! ;
+
+:msg | "text" --
+	count 'msgw !
+	.cl fRd .write 'statusline strcpybuf ;
+
+:hline | y -- ; +-----+ on the row y
+	fx swap .at "+" .write
+	fw 2 - ( 1? 1- "-" .write ) drop
+	"+" .write ;
+
+:asciibox | -- ; frame around the active panel
+	fy hline
+	fy fh + 1- hline
+	1 ( fh 1- <?
+		fx over fy + .at "|" .write
+		fx fw + 1- over fy + .at "|" .write
+		1+ ) drop ;
+
+:asciidlg | "title" w h -- ; like tuDlg, close it with tuDlgEnd
+	flxpush flxRoot flxC
+	bg2 .wfill
+	fDi asciibox
+	fPr .Bold $4 swap " %s " sprint .wtitle .NBold
+	fTx 1 1 flpad fhome
+	flxpush ;
 
 :hl | "text" "key" -- ; one line: the key in color and its text
-	fPr .write fTx fx 10 + .col .write fcr ;
+	fPr .write fTx fx 14 + .col .write fcr ;
 
-:help0
-	"run until it stops (any key stops it)" "R" hl
-	"step" "S" hl
-	"step over (next)" "N" hl
-	"step out" "O" hl
-	"run to the cursor" "C" hl
-	"run N steps" "U" hl
-	"restart the program (data memory too)" "X" hl
-	"quit" "Q" hl ;
-
-:help1
-	"add / remove a breakpoint at the cursor" "B" hl
-	"enable / disable it" "D" hl
-	"go to the next breakpoint" "." hl
-	"go to the definition of the word" "F" hl
-	"back (where F was pressed)" "< BS" hl
-	"walk the return stack (call sites)" "T" hl
-	"execution history (last 256 steps)" "H" hl
-	"move the cursor" "arrows" hl ;
-
-:help2
-	"variables panel" "V" hl
-	"select the variable" "[ ]" hl
-	"edit its value" "E" hl
-	"watch it (side panel)" "W" hl
-	"main file / all variables" "A" hl
-	"show it in the memory panel" "G" hl
-	"memory panel" "M" hl
-	"bytes words dwords qwords strings" "Enter" hl
-	"go to an address / variable" "J" hl
-	"follow the pointer" "P" hl
-	"back in the memory panel" "," hl
-	"scroll the memory" "Shift+arrows" hl
-	"number format of the stacks" "Ctrl+F" hl ;
+:helpline | i --
+	56 * 'ktab +
+	dup 32 + @ helppage <>? ( 2drop ; ) drop
+	dup @ swap 16 + @ hl ;
 
 :helptitle | -- str
 	helppage 1 =? ( drop "Help 2/3: code and breakpoints" ; )
 	2 =? ( drop "Help 3/3: data" ; )
 	drop "Help 1/3: run" ;
 
-:helpbody
-	helppage 1 =? ( drop help1 ; )
-	2 =? ( drop help2 ; )
-	drop help0 ;
-
 :helpmove | d --
 	helppage + 0 max 2 min 'helppage ! tuR! ;
 
 :helpdlg
-	helptitle 62 18 tuDlg
+	helptitle 62 19 asciidlg
 		fcr
-		helpbody
+		0 ( nk <? dup helpline 1+ ) drop
 		fcr fDi "left / right: page      Esc: close" .write
 	tuDlgEnd
 	uikey
@@ -343,23 +350,51 @@
 	dup @ 48 >> $ff and codenow <>? ( 2drop 0 ; ) drop
 	ftoken>token ;
 
+:ontoken | -- token|0 ; the cursor is over the text of the token
+	cursortoken 0? ( ; )
+	dup token>ftoken @
+	dup 24 >> $ffff and fuente +		| tok ft start
+	swap 40 >> $ff and over + 1-		| tok start end
+	fuente> -rot in? ( drop ; )
+	2drop 0 ;
+
+:curline | -- y ; line of the cursor, from 0
+	0 fuente ( fuente> <?
+		c@+ 13 =? ( rot 1+ -rot ) drop ) drop ;
+
+:online? | y tok -- y f ; the token is on the line y of the shown source
+	token>ftoken @
+	dup 48 >> $ff and codenow <>? ( 2drop 0 ; ) drop
+	$fff and over =? ( drop 1 ; ) drop 0 ;
+
+:linefirst | -- token|0 ; first token on the line of the cursor
+	curline
+	1 ( codesrc> codesrc - 3 >> <=?
+		dup rot swap online? 1? ( 2drop ; ) drop
+		swap 1+ ) 2drop 0 ;
+
+:linebp | -- token|0 ; a breakpoint on the line of the cursor
+	curline
+	0 ( nbpm <?
+		dup bpm@ $ffffff and		| y i tok
+		rot over online?		| i tok y f
+		1? ( 2drop nip ; ) drop
+		nip swap 1+ ) 2drop 0 ;
+
+:linetok | -- token|0 ; the token under the cursor, or the first of the line
+	ontoken 1? ( ; ) drop linefirst ;
+
 :breakpoint		| B: add / remove
-	cursortoken 0? ( drop ; ) bptoggle ;
+	ontoken 1? ( bptoggle ; ) drop
+	linebp 1? ( bptoggle ; ) drop
+	linefirst 1? ( bptoggle ; ) drop
+	"no code on this line" msg ;
 
 :breakpointflip	| D: enable / disable
-	cursortoken 0? ( drop ; ) bpflip ;
+	ontoken 1? ( bpfind 0 >=? ( drop bpflip ; ) 2drop 0 ) drop
+	linebp 1? ( bpflip ; ) drop ;
 
 |---------
-:slnormal
-	.cl fMu
-	fPr " ^B" .write fTx "reakPoint" .write 
-	fPr " ^R" .write fTx "un" .write 
-	fPr " ^C" .write fTx "ursor run" .write 	
-	fPr " ^S" .write fTx "tep" .write 
-	fPr " ^N" .write fTx "ext step" .write 
-	fPr " ^O" .write fTx "ut step" .write 
-	'statusline strcpybuf ;
-
 :.strerr
 	errorst
 |WIN|	$05 =? ( "Invalid memory (access violation)" .write )
@@ -395,15 +430,15 @@
 
 :runtimerror
 	stoponerror 'errorst !
+	1 'errf ! 46 'msgw !
 	.cl fRd "x " .write fTx
 	errorst "runtime error %h  " .print fMu .strerr
 	'statusline strcpybuf ;
 
 :runtimeend
+	15 'msgw !
 	.cl fGr "+ " .write fMu "program ended" .write
 	'statusline strcpybuf ;
-
-#ended 0
 
 :checkerror
 	vmState 
@@ -663,16 +698,55 @@
 	;
 
 |------ header / footer
+|--- the vm runs in another process
+:busy? | -- f ; the vm is playing or stepping
+	vmState 1 <? ( drop 0 ; ) 5 >? ( drop 0 ; ) drop 1 ;
+
+:curbp? | -- f ; the IP is on an enabled breakpoint
+	vmIP bpfind -? ( 2drop 0 ; )
+	nip bpm@ $1000000 and ;
+
+:dbgstate | -- s ; the bit of the state, as in the foot mask
+	running 1? ( drop 4 ; ) drop
+	busy? 1? ( drop 4 ; ) drop
+	errf 1? ( drop 16 ; ) drop
+	ended 1? ( drop 8 ; ) drop
+	curbp? 1? ( drop 2 ; ) drop
+	1 ;
+
+:badge | s --
+	4 =? ( drop 2 .bc 0 .fc " RUNNING " .write ; )
+	16 =? ( drop 1 .bc 15 .fc " ERROR " .write ; )
+	8 =? ( drop 8 .bc 15 .fc " ENDED " .write ; )
+	2 =? ( drop 3 .bc 0 .fc " BREAKPOINT " .write ; )
+	drop 4 .bc 15 .fc " STOPPED " .write ;
+
 :drawhead
 	bg3 fhome fw .ndel
-	fTx .rev " DEBUG " .write .nrev .sp 'topline .write 
+	fTx .rev " DEBUG " .write .nrev dbgstate badge bg3 fTx .sp 'topline .write
 	cols 35 - .col fMu "IP:" .write fTx 8 vmIP .nh
 	vmState $fe <? ( vmalive? 0? ( fRd " no response" .write ) drop ) drop
 	;
 
+#footw		| free columns in the footer
+
+:footkey | adr --
+	dup 16 + @ count nip over 8 + @ count nip + 2 +	| adr w
+	footw >? ( 2drop ; )
+	neg 'footw +!
+	fPr .sp dup 16 + @ .write
+	fTx .sp 8 + @ .write ;
+
 :drawfoot
 	bg3 fhome fw .ndel
-	'statusline .write ;
+	cols 1- msgw - 2 - 'footw !
+	'statusline .write bg3
+	msgw 1? ( "  " .write ) drop
+	dbgstate
+	0 ( nk <?
+		dup 56 * 'ktab +		| s i adr
+		dup 24 + @ pick3 and? ( drop footkey 0 0 ) 2drop
+		1+ ) 2drop ;
 
 :cls0 .reset bg0 fTx .cls ;
 
@@ -695,21 +769,53 @@
 	tuReadCode 
 	;
 
+|--- marks in the margin of the code (column 4, after the line number)
+:lineat | y -- f ; go to the margin of the line y if it is visible
+	ylinea <? ( drop 0 ; )
+	ylinea - fh >=? ( drop 0 ; )
+	fy + fx 4 + swap .at 1 ;
+
+:ipline | -- y|-1 ; line of the IP in the shown source
+	vmIP 0? ( drop -1 ; ) drop
+	ftokenIP dup 48 >> $ff and codenow <>? ( 2drop -1 ; ) drop
+	$fff and ;
+
+:bpline | e --
+	dup $ffffff and token>ftoken @
+	dup 48 >> $ff and codenow <>? ( 3drop ; ) drop
+	$fff and lineat 0? ( 2drop ; ) drop
+	9 tcol .bc
+	$1000000 and? ( drop 196 .fc "*" .write ; ) drop
+	244 .fc "o" .write ;
+
+:bpon? | y -- f ; an enabled breakpoint on the line y
+	0 ( nbpm <?
+		dup bpm@ $1000000 and? (
+			dup $ffffff and pick3 swap online?	| y i e y f
+			1? ( 2drop 2drop drop 1 ; ) 2drop )
+		drop 1+ ) 2drop 0 ;
+
+:margins
+	0 ( nbpm <? dup bpm@ bpline 1+ ) drop
+	ipline -? ( drop ; )
+	dup lineat 0? ( 2drop ; ) drop
+	9 tcol .bc 226 .fc
+	bpon? 1? ( 196 .bc 15 .fc ) drop
+	">" .write ;
+
+:followip | -- ; move the cursor only if the IP is in the source shown
+	ftokenIP dup 48 >> $ff and codenow <>? ( 2drop ; ) drop
+	24 >> $ffff and fuente + tuiposq! ;
+
 :playshow
-	ftokenIP
-	dup 48 >> $ff and codenow <>? ( 2drop ; ) drop
-	24 >> $ffff and fuente + tuiposq!
-	.cl 
-|	.hidec 
+	followip
+	.cl
 	cls0 tui
 	drawscreen
-|	.showc
+	margins
 	.flush ;
 
 |--- the vm runs in another process: never wait for it without a limit
-:busy? | -- f ; the vm is playing or stepping
-	vmState 1 <? ( drop 0 ; ) 5 >? ( drop 0 ; ) drop 1 ;
-
 :idlewait | -- ; until the vm stops (about 0.5 sec)
 	100 ( 1? 1-
 		busy? 0? ( 2drop ; ) drop
@@ -719,15 +825,17 @@
 	ftokenIP 0? ( ; )
 	48 >> $ff and codenow <>? ( drop 1 ; ) drop 0 ;
 
-:stepland
-	*>stepo ackw idlewait ;
+:stepland | -- f ; 1 if the step did not end and was stopped
+	*>stepo ackw idlewait
+	busy? 0? ( ; )
+	*>stop ackw idlewait ;
 
 | land in src (limited: the vm can be inside a call that does not return)
 :landinsrc
 	20 ( 1? 1-
 		inlib? 0? ( 2drop ; ) drop
 		inkey [esc] =? ( 2drop ; ) drop
-		stepland ) drop ;
+		stepland 1? ( 2drop ; ) drop ) drop ;
 
 #stopn 0
 #lastdraw 0
@@ -742,82 +850,64 @@
 
 | until stop or error, returns the state
 :runloop | -- state
-	0 'stopn !
-	( vmState 1 =? drop
+	0 'stopn ! 1 'running !
+	( busy? 1? drop
 		*>beat
-		inkey 1 127 in? ( stopreq ) drop	| any key
+		inkey 1? ( stopreq ) drop		| any key
 		stopn 1? ( 1 'stopn +! ) drop
 		drawdue? 1? ( drop playshow 0 ) drop
 		checkerror
-		stopn 400 >? ( drop 0 ; )	| the vm does not answer the stop: give up
+		stopn 400 >? ( drop vmState ; )	| the vm does not answer the stop: give up
 		drop
 		10 ms
-		) ;
+		) drop vmState ;
+
+| the source of the IP must be the one loaded: the view follows it while running
+:prerun
+	nomsg 0 'errf !
+	vmIP 1? ( ftokenIP 48 >> $ff and showcode ) drop ;
+
+:afterrun
+	0 'running ! -1 'lastIP !	| place the cursor again
+	tuR! ;
 
 | play only in the source
 :playmode
-	0 'statusline c!
-	ftokenIP 48 >> $ff and 'codenow !
+	prerun
 	*>play 100 *>wait drop	| wait the ack, not a state: it can be 1 for a moment only
 	runloop
-	$ff >? (
-		ftokenIP
-		dup 48 >> $ff and showcode
-		24 >> $ffff and fuente + tuipos!
-		runtimerror
-		drop tuR! ; )
-	drop
-	landinsrc
-	tuR! | redraw
-	;
+	$ff >? ( runtimerror ) drop
+	errf busy? or 0? ( landinsrc ) drop	| never step after an error
+	afterrun ;
 
 |------- run N steps (the vm counts them: it stops there, at a breakpoint or at an error)
-#stepsbuf * 32
-#stepsok 0
-
 :stepsmode | n --
-	0 'statusline c!
-	ftokenIP 48 >> $ff and 'codenow !
+	prerun
 	*>steps 100 *>wait drop
 	runloop
-	$ff >? (
-		ftokenIP
-		dup 48 >> $ff and showcode
-		24 >> $ffff and fuente + tuipos!
-		runtimerror
-		drop tuR! ; )
-	drop tuR! ;
-
-:stepsdlg
-	"Run N steps" 44 5 tuDlg
-		1 flxN fhome
-		fDi "number of steps (1 .. 16777215)" .lw
-		flxRest
-		'stepsbuf 20 tuInputLine
-	tuDlgEnd
-	tuX? 1? ( drop 1 'stepsok ! tuiexit ; ) drop
-	uikey [esc] =? ( tuiexit ) drop ;
-
-:stepskey
-	busy? 1? ( drop ; ) drop
-	0 'stepsbuf c! 0 'stepsok !
-	'stepsdlg onTui
-	stepsok 1? ( drop
-		'stepsbuf c@ 0? ( drop tuR! ; ) drop
-		'stepsbuf str>nro nip 1 max $ffffff min stepsmode ; ) drop
-	tuR! ;
+	$ff >? ( runtimerror ) drop
+	afterrun ;
 
 :runtocursor
-	cursortoken 0? ( drop ; )
-	inbp? 1? ( 2drop playmode ; ) drop	| already a breakpoint: it stays
-	dup addBP
-	playmode
-	| delBP wants the address in the list (it got the token and the debugger died)
-	inbp? 1? ( nip delBP ; ) 2drop
-	;
-	
+	linetok 0? ( drop "no code on this line" msg ; )
+	addbp playmode syncbp ;	| temporary: syncbp restores the list
+
+:follow | -- ; a step that does not end soon is shown as running, any key stops it
+	idlewait
+	busy? 0? ( drop ; ) drop
+	runloop $ff >? ( runtimerror ) drop
+	afterrun ;
+
+:stepin		nomsg 0 'errf ! *>step ackw follow ;
+:stepover	nomsg 0 'errf ! stepout follow ;
+:steproutine	nomsg 0 'errf ! *>stepu ackw follow ;
+
 |------- variables: keys
+:needvar	panelVarSize 0? ( 8 'panelVarSize ! ) drop ;
+:needmem	panelMemSize 0? ( 7 'panelMemSize ! ) drop ;
+
 :varmove | d --
+	needvar
 	nvars 0? ( 2drop ; ) drop
 	varsel + 0 max nvars 1- min
 	dup 'varsel !
@@ -826,19 +916,22 @@
 	drop ;
 
 :varmemgo
+	needvar
 	nvars 0? ( drop ; ) drop
 	varsel varidx dmem dataini + gotomem ;
 
 :varalltoggle
+	needvar
 	varall 1 xor 'varall !
 	buildvars 0 'varsel ! 0 'vartop ! ;
 
-:varwatch
-	nvars 0? ( drop ; ) drop
-	varsel varidx 16384 <? ( dup 'pinned + dup c@ 1 xor swap c! ) drop ;
+:watchn | n --
+	16384 <? ( dup 'pinned + dup c@ 1 xor swap c! ) drop ;
 
-#editn 0
-#editbuf * 64
+:varwatch
+	needvar
+	nvars 0? ( drop ; ) drop
+	varsel varidx watchn ;
 
 :varstore | val n --
 	dup dsize swap dmem dataini + swap
@@ -846,30 +939,6 @@
 	4 >=? ( drop d! ; )
 	2 >=? ( drop w! ; )
 	drop c! ;
-
-:applyedit
-	'editbuf c@ 0? ( drop ; ) drop
-	'editbuf str>nro nip editn varstore ;
-
-:editdlg
-	"Set value" 44 5 tuDlg
-		1 flxN fhome
-		editn ndicc@ dicc>name fDi .lw
-		flxRest
-		'editbuf 60 tuInputLine
-	tuDlgEnd
-	tuX? 1? ( drop applyedit tuiexit ; ) drop
-	uikey [esc] =? ( tuiexit ) drop ;
-
-:varedit
-	nvars 0? ( drop ; ) drop
-	busy? 1? ( drop ; ) drop		| only with the vm stopped
-	varsel varidx dup varok? 0? ( 2drop ; ) drop
-	dup dsize over dmem dataini + swap isstr? 1? ( 2drop ; ) drop	| a string is not a number
-	dup 'editn !
-	dup dsize swap dmem dataini + swap rdval .d 'editbuf strcpy
-	'editdlg onTui
-	tuR! ;
 
 |------- return stack: walk the frames
 :gotopos | ftoken -- ; the position of a definition (it has no token)
@@ -908,17 +977,48 @@
 |------- restart: data memory and vm as at the start (the world outside the vm is not reset)
 :restartvm
 	*>restart 100 *>wait drop
-	-1 'lastIP ! -1 'curframe ! 0 'ended !
-	slnormal tuR! ;
+	-1 'lastIP ! -1 'curframe ! 0 'ended ! 0 'errf !
+	nomsg tuR! ;
 
-|------- memory: go to / follow a pointer
-#jumpbuf * 64
+|------- command prompt: goto, steps, set, watch (with history)
+#cmdbuf * 64
+#cmdok 0
+#hist * 512		| 8 lines of 64 bytes, ring
+#hn 0			| lines saved
+#hpos 0			| lines back from the newest, 0 = new line
 
-:findvarname | str -- off|-1 ; data offset of the variable with that name
-	0 ( cntdicc <?
-		dup ndicc@ $10 and 1? ( drop dup ndicc@ dicc>name pick2 =s
-			1? ( drop nip dmem ; ) ) drop
-		1+ ) 2drop -1 ;
+:histline | k -- adr ; k = 1 is the newest
+	hn swap - 7 and 6 << 'hist + ;
+
+:histadd
+	'cmdbuf c@ 0? ( drop ; ) drop
+	'cmdbuf hn 7 and 6 << 'hist + strcpy
+	1 'hn +! ;
+
+:histkeys | d -- ; +1 older, -1 newer
+	hpos + 0 max hn min 8 min
+	dup 'hpos !
+	0? ( drop 0 'cmdbuf c! tuRefocus tuR! ; )
+	histline 'cmdbuf strcpy tuRefocus tuR! ;
+
+:cmddlg
+	"Command" 60 5 asciidlg
+		1 flxN fhome
+		fDi "goto x | steps n | set name value | watch name" .lw
+		flxRest
+		'cmdbuf 60 tuInputLine
+	tuDlgEnd
+	tuX? 1? ( drop 1 'cmdok ! tuiexit ; ) drop
+	uikey
+	[UP] =? ( 1 histkeys )
+	[DN] =? ( -1 histkeys )
+	[esc] =? ( tuiexit )
+	drop ;
+
+:findvar | str -- n|-1 ; variable with that name, the main file first
+	cntdicc ( 1? 1-
+		dup ndicc@ $10 and 1? ( over ndicc@ dicc>name pick3 =s 1? ( 2drop nip ; ) drop ) drop
+		) 2drop -1 ;
 
 :isnum? | c -- f
 	$24 =? ( drop 1 ; ) $25 =? ( drop 1 ; ) $2d =? ( drop 1 ; )
@@ -927,29 +1027,75 @@
 :jumpgo | off --
 	0 max dataini + gotomem ;
 
-:jumpapply
-	'jumpbuf c@ 0? ( drop ; ) isnum?
-	1? ( drop 'jumpbuf str>nro nip
+:cmdgoto | str --
+	dup c@ isnum?
+	1? ( drop str>nro nip
 		dup inmem? 1? ( drop memdata - 0 ) drop
 		jumpgo ; ) drop
-	'jumpbuf findvarname -? ( drop ; ) jumpgo ;
+	findvar -? ( drop "variable not found" msg ; )
+	dmem jumpgo ;
 
-:jumpdlg
-	"Go to" 44 5 tuDlg
-		1 flxN fhome
-		fDi "variable, $hex, offset or vm address" .lw
-		flxRest
-		'jumpbuf 60 tuInputLine
-	tuDlgEnd
-	tuX? 1? ( drop jumpapply tuiexit ; ) drop
-	uikey [esc] =? ( tuiexit ) drop ;
+:cmdsteps | str --
+	busy? 1? ( 2drop ; ) drop
+	str>nro nip 0 <=? ( drop "steps: a number from 1" msg ; )
+	$ffffff min stepsmode ;
 
-:jumpkey
-	0 'jumpbuf c!
-	'jumpdlg onTui
+#valn
+:cmdset | str -- ; "name value"
+	busy? 1? ( 2drop "stop the program first" msg ; ) drop
+	dup findvar -? ( 2drop "variable not found" msg ; )	| str n
+	swap >>sp trim			| n value
+	dup c@ 0? ( 3drop "set: name value" msg ; ) drop
+	dup str>nro 'valn !		| n value end
+	over =? ( 3drop "set: name value" msg ; )
+	trim c@ 1? ( 3drop "set: bad value" msg ; ) drop	| n value
+	drop
+	dup varok? 0? ( 2drop ; ) drop
+	dup dsize over dmem dataini + swap isstr? 1? ( 2drop "it is a string" msg ; ) drop
+	valn swap varstore
+	needvar ;
+
+:cmdwatch | str --
+	findvar -? ( drop "variable not found" msg ; )
+	watchn ;
+
+:runcmd
+	nomsg
+	'cmdbuf trim
+	dup c@ 0? ( 2drop ; ) drop
+	dup >>sp trim swap		| arg cmd
+	dup "goto" =s 1? ( 2drop cmdgoto ; ) drop
+	dup "steps" =s 1? ( 2drop cmdsteps ; ) drop
+	dup "set" =s 1? ( 2drop cmdset ; ) drop
+	dup "watch" =s 1? ( 2drop cmdwatch ; ) drop
+	2drop "unknown command" msg ;
+
+:prompt | "prefill" --
+	'cmdbuf strcpy
+	0 'cmdok ! 0 'hpos !
+	'cmddlg onTui
+	cmdok 1? ( histadd runcmd ) drop
 	tuR! ;
 
+:cmdkey		"" prompt ;
+:jumpkey	"goto " prompt ;
+:stepskey	busy? 1? ( drop ; ) drop "steps " prompt ;
+
+#prebuf * 64
+:varedit
+	needvar
+	nvars 0? ( drop ; ) drop
+	busy? 1? ( drop ; ) drop		| only with the vm stopped
+	varsel varidx dup varok? 0? ( 2drop ; ) drop
+	dup dsize over dmem dataini + swap isstr? 1? ( 2drop "it is a string" msg ; ) drop
+	"set " 'prebuf strcpy
+	dup ndicc@ dicc>name 'prebuf strcat
+	" " 'prebuf strcat
+	dup dsize swap dmem dataini + swap rdval .d 'prebuf strcat
+	'prebuf prompt ;
+
 :followptr
+	needmem
 	lmem @ dup inmem? 1? ( drop memdata - dataini + gotomem ; ) 2drop ;
 
 |------- execution history (the last 256 instructions)
@@ -974,7 +1120,7 @@
 	hsel histip token>ftoken @ gotoftoken ;
 
 :histdlg
-	"Execution history (newest first)" 54 19 tuDlg
+	"Execution history (newest first)" 54 19 asciidlg
 		histrows
 	tuDlgEnd
 	uikey
@@ -1052,63 +1198,90 @@
 	jpush
 	gotopos ;
 
-|------- keys
-:keyext
-	[SHIFT+DN] =? ( memdn )
-	[SHIFT+UP] =? ( memup )
-	[SHIFT+PGDN] =? ( mempgdn )
-	[SHIFT+PGUP] =? ( mempgup )
-	|[SHIFT+TAB] =? ( changemem )
-	drop ;
+|------- keys: one table gives the dispatch, the help and the footer
+:quit		tuiexit ;
+:escape		| close the panels, never quit
+	panelMemSize 1? ( drop 0 'panelMemSize ! ; ) drop
+	panelVarSize 1? ( drop 0 'panelVarSize ! ; ) drop
+	"Q quits" msg ;
+:memtoggle	panelMemSize 7 xor 'panelMemSize ! ;
+:vartoggle	panelVarSize 8 xor 'panelVarSize ! ;
+:varprev	-1 varmove ;
+:varnext	1 varmove ;
+:memback	needmem mpop ;
+:mchange	needmem changemem ;
+:sdn		needmem memdn ;
+:sup		needmem memup ;
+:spgdn		needmem mempgdn ;
+:spgup		needmem mempgup ;
 
-:keyctrl
-	[esc] =? ( tuiexit ) 
-	3 =? ( tuiexit )	| CTRL+C
-	4 =? ( tuiexit )	| CTRL+D
-	6 =? ( chgfmt )	| CTRL+F
-	$b =? ( helpkey )		|c+K 
-	$d =? ( changemem ) 		| c+M
-	drop ;
+:keytab
+	0 'nk !
+	| key word page foot "name" "short" "help"
+	$72 'playmode 0 3 "R" "run" "run until it stops (any key stops it)" k,
+	$73 'stepin 0 3 "S" "step" "step" k,
+	$6e 'stepover 0 3 "N" "over" "step over (next)" k,
+	$6f 'steproutine 0 3 "O" "out" "step out" k,
+	$63 'runtocursor 0 3 "C" "here" "run to the cursor / line" k,
+	$75 'stepskey 0 0 "U" "" "run N steps" k,
+	$78 'restartvm 0 27 "X" "reset" "restart the program (data too)" k,
+	$71 'quit 0 27 "Q" "quit" "quit" k,
+	$3f 'helpkey 0 27 "?" "help" "this help" k,
+	$3a 'cmdkey 0 27 ":" "cmd" "command: goto steps set watch" k,
+	[ESC] 'escape 0 0 "Esc" "" "close the panels" k,
+	0 0 4 4 "any key" "stop" "" k,
+	$6c 'helpkey 9 0 "" "" "" k,
+	$b 'helpkey 9 0 "" "" "" k,
+	3 'quit 9 0 "" "" "" k,
+	4 'quit 9 0 "" "" "" k,
+
+	$62 'breakpoint 1 27 "B" "break" "add / remove a breakpoint" k,
+	$64 'breakpointflip 1 2 "D" "on/off" "enable / disable it" k,
+	$2e 'bpgo 1 0 "." "" "go to the next breakpoint" k,
+	$66 'gotodef 1 0 "F" "" "go to the definition of the word" k,
+	$3c 'jback 1 0 "< BS" "" "back (where F was pressed)" k,
+	[BACK] 'jback 9 0 "" "" "" k,
+	$74 'framenext 1 16 "T" "stack" "walk the return stack (call sites)" k,
+	$68 'histkey 1 24 "H" "history" "execution history (last 256 steps)" k,
+	0 0 1 0 "arrows" "" "move the cursor" k,
+
+	$76 'vartoggle 2 27 "V" "vars" "variables panel" k,
+	$5b 'varprev 2 0 "[ ]" "" "select the variable" k,
+	$5d 'varnext 9 0 "" "" "" k,
+	$65 'varedit 2 0 "E" "" "edit its value" k,
+	$77 'varwatch 2 0 "W" "" "watch it (side panel)" k,
+	$61 'varalltoggle 2 0 "A" "" "main file / all variables" k,
+	$67 'varmemgo 2 0 "G" "" "show it in the memory panel" k,
+	$6d 'memtoggle 2 27 "M" "mem" "memory panel" k,
+	$d 'mchange 2 0 "Enter" "" "bytes words dwords qwords str" k,
+	$6a 'jumpkey 2 0 "J" "" "go to an address / variable" k,
+	$70 'followptr 2 0 "P" "" "follow the pointer" k,
+	$2c 'memback 2 0 "," "" "back in the memory panel" k,
+	[SHIFT+DN] 'sdn 2 0 "Shift+arrows" "" "scroll the memory" k,
+	[SHIFT+UP] 'sup 9 0 "" "" "" k,
+	[SHIFT+PGDN] 'spgdn 9 0 "" "" "" k,
+	[SHIFT+PGUP] 'spgup 9 0 "" "" "" k,
+	6 'chgfmt 2 0 "Ctrl+F" "" "number format of the stacks" k,
+	;
+
+:keyrun | key --
+	0 ( nk <?			| key i
+		dup 56 * 'ktab +	| key i adr
+		dup 48 + @ pick3 =? ( drop
+			40 + @ nip nip 0? ( drop ; ) ex ; )
+		2drop 1+ ) 2drop ;
+
+:keymain | key --
+	tueKeyMove
+	$41 $5a in? ( $20 or )		| letters in either case
+	keyrun ;
 
 :teclado
-	uiKey
-	tueKeyMove
-	$7f >? ( keyext ; )
-	32 <? ( keyctrl ; )
-	$2E =? ( bpgo )			| . next breakpoint (before toUpp: it only works for letters)
-	$2C =? ( mpop )			| , back in the memory panel
-	$3F =? ( helpkey )		| ? help
-	$3C =? ( jback )		| < back from the definition
-	[BACK] =? ( jback )		| Backspace too
-	
-	toUpp
-	$42 =? ( breakpoint )	| B breakpoint
-	$43 =? ( runtocursor )	| C to cursor
-
-	$4C =? ( helpkey )		| L help
-	$4D =? ( panelMemSize 7 xor 'panelMemSize ! )  | M memory panel
-	$4E =? ( stepout )		| N step over (next)`
-	$4F =? ( *>stepu ackw )	| O step out
-	$56 =? ( panelVarSize 8 xor 'panelVarSize ! )	| V variables panel
-	$5B =? ( -1 varmove )		| [ previous variable
-	$5D =? ( 1 varmove )		| ] next variable
-	$47 =? ( varmemgo )		| G variable in the memory panel
-	$45 =? ( varedit )		| E edit the variable
-	$57 =? ( varwatch )		| W watch
-	$41 =? ( varalltoggle )	| A all variables / main file
-	$54 =? ( framenext )		| T walk the return stack
-	$44 =? ( breakpointflip )	| D enable / disable the breakpoint
-	$4A =? ( jumpkey )		| J go to an address / variable
-	$50 =? ( followptr )		| P follow the pointer
-	$48 =? ( histkey )		| H execution history
-	$58 =? ( restartvm )		| X restart
-	$55 =? ( stepskey )		| U run N steps
-	$46 =? ( gotodef )		| F go to the definition of the word
-	$51 =? ( tuiexit ) 		| Q uit
-	$52 =? ( playmode )		| R un
-	$53 =? ( *>step ackw )	| S
-	drop
-	;
+	uiKey 0? ( drop ; )
+	busy? 0? ( drop keymain ; ) drop	| still running (the stop was not answered)
+	$71 =? ( drop quit ; )
+	$51 =? ( drop quit ; )
+	drop *>stop ;
 
 |-----------------
 :maindb
@@ -1119,6 +1292,7 @@
 	remakecursor
 	tuC! | show user cursor
 	showbreakpoint
+	margins
 	| 'IP tokenCursor
 	checkerror
 	;
@@ -1145,7 +1319,8 @@
 	
 	loadbps			| breakpoints (mem/dbg.bp)
 	cntinc showcode
-	slnormal
+	keytab
+	nomsg
 	.blockc .flush
 	5 tuEditLN!
 	'maindb onTuia | << a

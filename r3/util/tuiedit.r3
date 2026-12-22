@@ -10,7 +10,7 @@
 
 #nlw		| ancho linea 0=hidden
 #xlinea 0
-#ylinea 0	| primera linea visible
+##ylinea 0	| primera linea visible
 #ycursor
 #xcursor
 

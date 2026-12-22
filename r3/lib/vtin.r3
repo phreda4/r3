@@ -13,8 +13,8 @@
 | Alternative sequences of other terminals (ESC O A, ESC [ 1 ~, ESC [ 11 ~, linux console ...)
 | are translated to those codes with the table vtmap.
 | Several keys in one read (key repeat, paste) are returned one by one.
-| A lone ESC is the ESC key; an unfinished sequence (ESC [ 1, half of a UTF-8 char)
-| waits for the rest, and after 100 ms is returned byte by byte.
+| A lone ESC and an unfinished sequence (ESC [ 1, half of a UTF-8 char) wait for
+| the rest; after 100 ms they are returned byte by byte (a lone ESC is the ESC key).
 |LIN| ^r3/lib/posix/lin-term.r3
 |MAC| ^r3/lib/mac/mac-term.r3
 |HAI| ^r3/lib/posix/hai-term.r3
@@ -95,7 +95,7 @@
 		1+ ) drop 0 ;
 
 :vt.esclen | -- n
-	vt.have 2 <? ( drop 1 ; ) drop	| lone ESC
+	vt.have 2 <? ( drop 0 ; ) drop	| lone ESC: it may be the start of a sequence
 	1 vt.b
 	$5b =? ( drop vt.csi ; )
 	$4f =? ( drop vt.have 3 <? ( drop 0 ; ) drop 3 ; )	| ESC O P

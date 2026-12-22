@@ -335,9 +335,9 @@
 :maketree |
 	0 'lvl !
 	here dup 'indlist ! >a
-	( dup a!+ >>0
-		dup c@ 1? 
-		$1f and getval 'lvl ! 
+	( dup c@ 1? drop	| the list can end after a closed folder
+		dup a!+ >>0
+		dup c@ 1? ( $1f and getval 'lvl ! dup ) drop
 		) 2drop
 	a> dup here - 3 >> 'cntlist !
 	'here ! ;
@@ -441,6 +441,7 @@
 	uiZone
 	'togglev uiClk
 	over @ skinSect sk
+	[ kbToggle skFocus ; ] uiFocus
 	colText cx rh + tty txat txwrite
 	rh uiAdvH
 	@ ;
@@ -466,6 +467,12 @@
 :backline
 	lx ly cw rh frect ;
 
+:lwheel | 'var max -- 'var max ; the wheel scrolls the list under the mouse
+	uilx uily uilw uilh uiMouseIn? 0? ( drop ; ) drop
+	SDLw 0? ( drop ; )
+	neg wwlist drop 0 'sdlw ! ;
+
+#sbon	| 1: the drag started on the scroll bar
 :lsclick | 'var max -- 'var max
 	cntlist over - 1+
 	sdly cy - chx 1- clamp0max
@@ -482,8 +489,14 @@
 	over @ pick3 - 1+ max
 	swap 8 + ! ;
 
+:lsdrag | 'var max -- 'var max ; drag the scroll bar
+	cntlist >=? ( ; )
+	uiState $f and 2 =? ( 0 'sbon ! sdlx cx - cw 12 - >? ( 1 'sbon ! ) drop )
+	3 <? ( drop ; ) 4 >? ( drop ; ) drop
+	sbon 0? ( drop ; ) drop
+	lsclick ;
+
 :kbList
-	SDLw 1? ( wwlist ) drop
 	sdlkey
 	<ret> =? ( uiEx! )
 	<tab> =? ( tabfocus )
@@ -493,6 +506,7 @@
 	cscroll ;
 
 :cklist | 'var max --
+	sbon 1? ( drop ; ) drop
 	cntlist <? ( sdlx cx - cw 12 - >? ( drop lsclick ; ) drop )
 	sdly cy - rh / pick2 8 + @ + cntlist 1- clampmax pick2 !
 	uiEx! ;
@@ -512,6 +526,7 @@
 	cx 'lx ! cy 'ly !
 	uiClip 0 ( over <? ilist 1+ ) drop uiUnclip
 	[ kblist skFocus ; ] uiFocus
+	lwheel lsdrag
 	'cklist uiClk
 	2drop
 	empty
@@ -519,6 +534,7 @@
 
 |----- TREE
 :cktree | 'var cnt --
+	sbon 1? ( drop ; ) drop
 	cntlist <? ( sdlx cx - cw 12 - >? ( drop lsclick ; ) drop )
 	sdly cy - rh / pick2 8 + @ + cntlist 1- clampmax
 	pick2 @ <>? ( pick2 ! ; )
@@ -550,6 +566,7 @@
 	cx 'lx ! cy 'ly !
 	uiClip 0 ( over <? itree 1+ ) drop uiUnclip
 	[ kblist skFocus ; ] uiFocus
+	lwheel lsdrag
 	'cktree uiClk
 	2drop
 	empty
@@ -577,6 +594,7 @@
 	uiClip 0 ( over <? ilist 1+ ) drop uiUnclip
 	cscroll
 	skFocus
+	lwheel lsdrag
 	kblist
 	'comboclk uiClk
 	2drop
@@ -611,6 +629,10 @@
 
 |--- Edita linea
 #cmax
+#psel 0		| anchor of the selection, 0 = none
+#pscr 0		| horizontal scroll in pixels
+#pmx
+#sa #sb		| selection, ordered
 #padi>	| inicio
 #pad>	| cursor
 #padf>	| fin
@@ -642,46 +664,131 @@
 :cursor | 'var max
 	msec $100 and? ( drop ; ) drop
 	$a0a0a0 color
-	cx tpad + cy rh txh - 2/ + txat 
-	padi> pad> 
+	cx tpad + pscr - cy rh txh - 2/ + txat
+	padi> pad>
 	modo 'lins =? ( drop txcur ; ) drop
 	txcuri ;
-	
+
 |----- ALFANUMERICO
+:mpos | -- adr ; position of the text under the mouse
+	sdlx cx - tpad - pscr + 'pmx !
+	padi> ( c@+ 1? txcw
+		dup 2/ pmx >? ( 2drop 1- ; ) drop
+		neg 'pmx +! ) drop 1- ;
+
+:wpos | adr -- px ; width of the text up to adr
+	dup c@ 0 pick2 c! padi> txw nip	| adr c w
+	rot rot swap c! ;
+
+:sel? | -- flag ; not 0 if there is a selection (sa sb)
+	psel 0? ( ; )
+	pad> =? ( drop 0 ; )
+	pad> over min 'sa ! pad> max 'sb ! 1 ;
+
+:seldel | -- ; delete the selection
+	sel? 0? ( drop 0 'psel ! ; ) drop
+	sa sb padf> over - 1+ cmove
+	sa sb - 'padf> +!
+	sa 'pad> ! 0 'psel ! ;
+
 :iniinput | 'var max -- 'var max
 	dup 1- 'cmax !
 	over dup 'padi> !
 	( c@+ 1? drop ) drop 1-
 	dup 'pad> ! 'padf> !
 	'lins 'modo !
-	;
+	0 'psel ! 0 'pscr !
+	uiState $f and 3 <>? ( drop ; ) drop
+	mpos dup 'pad> ! 'psel ! ;
+
+:mouseinput | -- ; click places the cursor, drag selects
+	uiState $f and
+	2 =? ( drop mpos dup 'pad> ! 'psel ! ; )
+	3 <? ( drop ; ) 4 >? ( drop ; ) drop
+	mpos 'pad> ! ;
 
 :chmode
 	modo 'lins =? ( drop 'lover 'modo ! ; )
 	drop 'lins 'modo ! ;
 
-:proinputa | --
-	skFocus
-	$ffffff color
-	cursor
-	SDLchar 1? ( modo ex ; ) drop
+:copysel | --
+	sel? 0? ( drop ; ) drop
+	sb c@ 0 sb c!
+	sa SDL_SetClipboardText drop
+	sb c! ;
+
+:pastec | c -- ; control characters are not inserted
+	32 <? ( drop ; )
+	modo ex ;
+
+:paste | --
+	SDL_HasClipboardText 0? ( drop ; ) drop
+	seldel
+	SDL_GetClipboardText
+	dup ( c@+ 1? $ff and pastec ) 2drop
+	SDL_free ;
+
+:selall | --
+	padi> 'psel ! padf> 'pad> ! ;
+
+:ctrlkey | key -- ; shortcuts
+	<a> =? ( selall )
+	<c> =? ( copysel )
+	<x> =? ( copysel seldel )
+	<v> =? ( paste )
+	drop ;
+
+:shsel | -- ; before a movement: shift extends the selection
+	keymd 1 and 0? ( 'psel ! ; ) drop
+	psel 1? ( drop ; ) drop
+	pad> 'psel ! ;
+
+:delback | 'word -- ; delete the selection or run 'word
+	sel? 1? ( 2drop seldel ; ) drop
+	0 'psel ! ex ;
+
+:inkey | --
+	SDLchar 1? ( seldel modo ex ; ) drop
 	SDLkey 0? ( drop ; )
+	keymd 2 and 1? ( drop ctrlkey ; ) drop
 	<ins> =? ( chmode )
-	<le> =? ( kizq ) <ri> =? ( kder )
-	<back> =? ( kback ) <del> =? ( kdel )
-	<home> =? ( padi> 'pad> ! ) <end> =? ( padf> 'pad> ! )
+	<le> =? ( shsel kizq ) <ri> =? ( shsel kder )
+	<home> =? ( shsel padi> 'pad> ! ) <end> =? ( shsel padf> 'pad> ! )
+	<back> =? ( 'kback delback ) <del> =? ( 'kdel delback )
 	<ret> =? ( uiEx! )
 	<tab> =? ( tabfocus )
-	drop
-	;
+	drop ;
 
-::uiInputLine | 'buff max -- ; text line editor on the buffer (max bytes): insert or overwrite (Ins), left, right, home, end, backspace, delete, Tab and Enter
+:scrollin | -- ; keep the cursor in the box
+	pad> wpos
+	pscr <? ( 'pscr ! ; )
+	cw tpad 2* - 2 - -
+	pscr max 'pscr ! ;
+
+:selshow | --
+	sel? 0? ( drop ; ) drop
+	colFill
+	sa wpos pscr - cx + tpad +
+	cy rh txh - 2/ +
+	sb wpos sa wpos - txh frect ;
+
+:proinputa | --
+	skFocus
+	mouseinput
+	inkey
+	scrollin
+	uiClip selshow $ffffff color cursor uiUnclip ;
+
+::uiInputLine | 'buff max -- ; text line editor on the buffer (max bytes): insert or overwrite (Ins), click and drag, shift+arrows, Ctrl-A C X V, Tab and Enter
 	uiZone
 	skinField sk
 	'iniinput uiFocusIn
 	'proinputa uiFocus
 	drop
-	colText ttinl ui.. ;
+	uiClip colText
+	cx tpad + uiState $30 and 1? ( pscr rot swap - swap ) drop
+	cy rh txh - 2/ + txat txwrite
+	uiUnclip ui.. ;
 
 |----- SWITCH: a toggle drawn as a sliding knob
 #swy
@@ -723,7 +830,7 @@
 	uiState $f and 0? ( drop ; ) 4 =? ( drop ; ) 5 =? ( drop ; ) drop
 	sdlw 0? ( drop ; )
 	pick3 pick3 slstep *
-	over @ + kset ;
+	over @ + kset 0 'sdlw ! ;
 
 :kang | frac -- angle ; clockwise from bottom left to bottom right
 	0.75 *. neg 0.125 - ;
@@ -803,3 +910,96 @@
 	1 'slstp ! ksense sdraw
 	sdrag? 1? ( drop dup @ .d ttwritec ch uiAdvH 2drop 2drop ; ) drop
 	pick3 ttwritec ch uiAdvH 2drop 2drop ;
+
+|----- DISABLE
+#dson #dstxt #dsfil
+
+::uiDisable | flag -- ; 1: the next widgets are gray and can not be used; 0 ends it
+	0? ( 'uioff !
+		dson 0? ( drop ; ) drop
+		0 'dson ! dstxt 'colTxt ! dsfil 'colFil ! ; )
+	'uioff !
+	dson 1? ( drop ; ) drop
+	1 'dson ! colTxt 'dstxt ! colFil 'dsfil !
+	$ff808080ff808080 'colTxt ! $ff555555ff444444 'colFil ! ;
+
+|----- DRAG NUMBER: drag left/right, wheel or arrows
+:ndrag | min max 'v -- min max 'v
+	sdlx kx0 - slstp 1? ( drop 2/ kv0 + kset ; ) drop
+	655 * kv0 + kset ;
+
+:dnum | min max 'v -- min max 'v
+	uiZone
+	skinField sk
+	'kstart uiDwn
+	'ndrag uiDrag
+	kwheel
+	[ kbSlide skFocus ; ] uiFocus
+	colTxt $ffffff and color
+	ICLEFT cx 2 + cy 4 + rh 8 - uiIcon
+	ICRIGHT cx cw + rh - 6 + cy 4 + rh 8 - uiIcon
+	colText ;
+
+::uiDragf | min max 'value -- ; number field of a fixed point value: drag it to change it
+	0 'slstp ! dnum @ .f2 uiLabelC 2drop ;
+::uiDragi | min max 'value -- ; number field of an integer value
+	1 'slstp ! dnum @ .d uiLabelC 2drop ;
+
+|----- SPLITTER
+#spv
+
+:spdrag | --
+	sdlx fx - 40 max fw 40 - min spv ! ;
+
+::uiSplit | 'var -- ; draggable bar: takes a strip of 'var pixels from the left of the rest of the frame (like uiO), then uiRest gives the other side
+	'spv ! uiRest
+	fx spv @ + 6 - fy 6 fh uiZoneBox
+	colBorde uiState $f and 1? ( colLight ) drop
+	cx 2 + cy 2 ch frect
+	'spdrag uiDrag
+	uiBackBox
+	spv @ uiO ;
+
+|----- SCROLL PANEL (one level): uiScroll ... uiEndScroll, one column inside
+#scv #scx #scy #scw #sch		| variable and box
+#sfx #sfy #sfw #sfh			| frame outside
+#scn					| height of the content
+
+:scmax | -- max ; largest offset
+	scn sch - 0 max ;
+
+:scclamp | n --
+	0 max scmax min scv ! ;
+
+::uiScroll | 'var h -- ; scroll panel of h pixels in the cursor box; 'var has TWO cells (offset, content height)
+	'sch ! 'scv !
+	cx 'scx ! cy 'scy ! cw 'scw !
+	fx 'sfx ! fy 'sfy ! fw 'sfw ! fh 'sfh !
+	scv 8 + @ 'scn ! scv @ scclamp
+	scx scy scw sch skinPanel skAt
+	scx scy scw sch gclipPush
+	scx scy scw sch uiMClip
+	scx 'fx ! scy scv @ - 'fy ! scw 10 - 'fw ! sch 'fh !
+	flpadx flpady uiPad ;
+
+:sth | -- h ; height of the thumb
+	sch dup * scn 1 max / 12 max ;
+
+:sbdrag | --
+	sdly scy - sth 2/ - scmax sch sth - 1 max */ scclamp ;
+
+:scbar | --
+	scx scw + 9 - scy 8 sch uiZoneBox
+	'sbdrag uiDrag
+	colBorde cx cy 8 ch frect
+	colFillN
+	cx scv @ sch sth - scmax 1 max */ scy + 8 sth frect
+	uiBackBox ;
+
+::uiEndScroll | -- ; end of the scroll panel
+	cy fy - 'scn ! scn scv 8 + !
+	gclipPop uiMClip0
+	sfx 'fx ! sfy 'fy ! sfw 'fw ! sfh 'fh !
+	scx scy scw sch uiMouseIn? 1? ( scv @ sdlw rh 2* * - scclamp ) drop
+	scn sch >? ( scbar ) drop
+	scx 'cx ! scw 'cw ! scy 'cy ! sch uiAdvH ;

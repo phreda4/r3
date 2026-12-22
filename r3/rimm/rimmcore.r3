@@ -200,7 +200,7 @@
 
 |---- IMMGUI
 #id	#idh #ida 	| now hot active
-#idf ##idfh #idfa | focus
+#idf ##idfh #idfa -1 | focus
 ##mdrag | number of the place (uiPlace) under the mouse while dragging, -1 if none
 #mdragh	
 #idfl		| idf last
@@ -221,6 +221,21 @@
 #modal 0		| 1: the focus can not leave the pop-up
 #defer 0 #overlay 0	| executed once by uiEnd: before the pop-up / over everything
 #btnow 0
+#pdepth 0		| pop-ups below the current one
+#pstk * 448		| their state: 4 levels of 14 cells
+#newpop 0		| a pop-up was just opened: it takes the focus
+#under 0		| 1 while a pop-up below the current one is drawn
+#mcon 0 #mcx #mcy #mcw #mch	| mouse clip (scroll panels)
+##uioff 0		| 1: the widgets take no mouse and no focus
+#tabdir 1
+#nkey 0 #curkey 0 #fkey 0 #fseen 0 #fink 0	| stable focus (uiKey)
+
+::uiKey | 'key -- ; name the next widget: its focus follows it if widgets appear or go before it
+	'nkey ! ;
+::uiMClip | x y w h -- ; only that rectangle gets the mouse (until uiMClip0)
+	'mch ! 'mcw ! 'mcy ! 'mcx ! 1 'mcon ! ;
+::uiMClip0 | -- ; no mouse clip
+	0 'mcon ! ;
 ##uibtnprev		| mouse buttons of the previous frame
 ##uilx ##uily ##uilw ##uilh	| interaction area of the last widget
 
@@ -254,15 +269,30 @@
 ::uiFocus | 'v -- ; execute 'v while the widget keeps the keyboard focus (after the first frame)
 	uiState $20 nand? ( 2drop ; ) drop ex ;
 
+| sdlkeys.r3 names the keypad codes for these: the dedicated keys are translated
+:navkeys | --
+	sdlkey
+	$404a =? ( <home> 'sdlkey ! )
+	$404d =? ( <end> 'sdlkey ! )
+	$404b =? ( <pgup> 'sdlkey ! )
+	$404e =? ( <pgdn> 'sdlkey ! )
+	$4049 =? ( <ins> 'sdlkey ! )
+	drop ;
+
 ::uiStart | -- ; start of a gui frame, once per frame before the widgets: frame = whole screen, ids and drag reset, shift key tracked
 	uiFull
 	btnow 'uibtnprev ! sdlb 'btnow !
+	0 'uioff ! 0 'mcon !
+	fseen 0? ( 0 'fkey ! ) drop 0 'fseen !
 	idfh -? ( id nip ) id >? ( 0 nip ) dup 'idf ! 'idfh !
 	idh 'ida ! -1 'id !
 	mdragh 'mdrag ! -1 'mdragh ! 
+	navkeys
 	sdlkey
 	<shift> =? ( keymd 1 or 'keymd ! ) 
 	>shift< =? ( keymd 1 nand 'keymd ! ) 
+	<ctrl> =? ( keymd 2 or 'keymd ! )
+	>ctrl< =? ( keymd 2 nand 'keymd ! )
 	drop ;
 
 ::uiPopup? | -- flag ; not 0 while a pop-up (combo list, color picker, file dialog) is open
@@ -281,11 +311,33 @@
 |------- LAST WIDGET
 ##idfs
 
+|--- stack of pop-ups
+:psave | n --
+	112 * 'pstk + >a
+	uilastwidget a!+ uilastpos a!+
+	ppx a!+ ppy a!+ ppw a!+ pph a!+ pox a!+ poy a!+ pow a!+ poh a!+
+	popb a!+ modal a!+ idfs a!+ uiLastfont a! ;
+:pload | n --
+	112 * 'pstk + >a
+	a@+ 'uilastwidget ! a@+ 'uilastpos !
+	a@+ 'ppx ! a@+ 'ppy ! a@+ 'ppw ! a@+ 'pph ! a@+ 'pox ! a@+ 'poy ! a@+ 'pow ! a@+ 'poh !
+	a@+ 'popb ! a@+ 'modal ! a@+ 'idfs ! a@ 'uiLastfont ! ;
+
+:ppush | -- ; a pop-up opened from a pop-up keeps the one below
+	popin 0? ( drop 0 'pdepth ! ; ) drop
+	uilastwidget 0? ( drop ; ) drop
+	pdepth 3 >=? ( drop ; )
+	ab[ dup psave ]ba
+	1+ 'pdepth ! ;
+
 ::uiExitWidget | -- ; close the pending last widget (the open combo list)
 	idfs dup 'idfh ! 'idfa !
-	0 'uilastwidget ! 0 'modal ! ;
+	pdepth 0? ( drop 0 'uilastwidget ! 0 'modal ! ; )
+	1- dup 'pdepth ! ab[ pload ]ba ;
 
 ::uiSaveLast | x y w h 'vector -- ; save a widget (its box and font) to be executed by uiEnd after the others (used for pop-ups)
+	ppush
+	1 'newpop ! 0 'fkey !
 	'uiLastWidget !	| save vector
 	0 'modal !
 	isavepos
@@ -299,7 +351,6 @@
 	txfont@ 'uiLastfont !		| save font
 	
 	idfa 'idfs !
-	idfl dup 'idfh ! 'idfa !
 	;
 	
 :uiBacklast |--
@@ -309,14 +360,31 @@
 	uiLastfont txfont
 	;
 	
+:popdraw | --
+	txfont@ >r uiBacklast uilastwidget ex r> txfont ;
+
+:drawunder | -- ; the pop-ups below: drawn without mouse nor keys
+	ab[ pdepth psave ]ba
+	sdlkey sdlchar sdlw
+	0 'sdlkey ! 0 'sdlchar ! 0 'sdlw !
+	1 'under !
+	0 ( pdepth <?
+		dup >r ab[ pload ]ba popdraw r> dup ab[ psave ]ba 1+ ) drop
+	0 'under !
+	'sdlw ! 'sdlchar ! 'sdlkey !
+	pdepth ab[ pload ]ba ;
+
 :popend | --
 	defer 1? ( 0 'defer ! dup ex ) drop
-	uilastWidget 0? ( drop ; ) 
-	idfa idfl <? ( 2drop uiExitWidget ; ) drop
-	1 'popin ! 1 'poprec !
+	uilastWidget 0? ( drop ; ) drop
+	pdepth 1? ( drawunder ) drop
+	id 1+ 'idfl !
+	newpop 1? ( idfl 'idfh ! idfl 'idfa ! 0 'newpop ! ) drop
 	modal 1? ( idfh idfl <? ( idfl 'idfh ! ) drop
 		idfa idfl <? ( idfl 'idfa ! ) drop ) drop
-	txfont@ >r uiBacklast ex r> txfont
+	idfa idfl <? ( drop uiExitWidget ; ) drop
+	1 'popin ! 1 'poprec !
+	popdraw
 	0 'popin ! 0 'poprec ! ;
 
 ::uiEnd | -- ; end of a gui frame: executes the pending last widget (the open combo list), drawn over the others
@@ -344,10 +412,21 @@
 	chx pph <=? ( drop ; ) drop	| the list of the combo is higher than the saved box
 	cx 'ppx ! cy 'ppy ! cw 'ppw ! chx 'pph ! ;
 
-:covered? | -- flag ; the mouse is over an open pop-up and this widget is not part of it
+:underrect? | -- flag ; the mouse is over a pop-up below the current one
+	0 ( pdepth <?
+		dup 112 * 'pstk + 16 +
+		dup @ swap 8 + dup @ swap 8 + dup @ swap 8 + @
+		inrect? 1? ( 2drop -1 ; ) drop
+		1+ ) drop 0 ;
+
+:covered? | -- flag ; the mouse can not reach this widget
+	under 1? ( drop -1 ; ) drop
+	mcon 1? ( drop mcx mcy mcw mch inrect? 0? ( drop -1 ; ) ) drop
+	uioff 1? ( drop -1 ; ) drop
 	uilastwidget 0? ( ; ) drop
 	popin 1? ( drop 0 ; ) drop
-	ppx ppy ppw pph inrect? ;
+	ppx ppy ppw pph inrect? 1? ( ; ) drop
+	underrect? ;
 
 :uIn? | x y -- 0/-1
 	poprec!
@@ -360,8 +439,12 @@
 	covered? 1? ( drop 0 ; ) drop
 	uilx uily uilw uilh inrect? ;
 
+::uiMouseIn? | x y w h -- flag ; the mouse is inside that rectangle and can reach it
+	inrect? 0? ( ; ) drop covered? 1? ( drop 0 ; ) drop -1 ;
+
 ::uiPopClose | -- ; call it inside a pop-up: ESC or a press out of the pop-up and of its widget closes it
-	sdlkey >esc< =? ( uiExitWidget ) drop
+	under 1? ( drop ; ) drop
+	sdlkey >esc< =? ( drop uiExitWidget ; ) drop
 	popb sdlb dup 'popb !
 	0? ( 2drop ; ) drop
 	1? ( drop ; ) drop
@@ -372,6 +455,7 @@
 
 :stMouse | -- state
 	cx 'uilx ! cy 'uily ! cw 'uilw ! chx 'uilh !
+	nkey 'curkey ! 0 'nkey !
 |	0 'uistate !	
 	1 'id +! 
 	ida -1 =? ( drop 			| no active
@@ -379,7 +463,7 @@
 		sdlb 0? ( drop 1 ; ) |drop	| over->1
 		'BtnMouse !
 |		id dup 'idh ! 'idfh ! -1 'idfx ! 1 ; )	| in->2(prev)
-		id dup 'idh ! 'idfh ! 2 ; )	| in->2(prev)
+		id dup 'idh ! 'idfh ! curkey 'fkey ! 1 'fseen ! 2 ; )	| in->2(prev)
 	id <>? ( drop 0 ; ) 	|	 active no this->0
 |	idfx <>? ( 'idfx ! 2 ; ) | in->2
 	drop
@@ -392,7 +476,18 @@
 | 0 - No
 | 1 - Start focus
 | 2 - In focus
+:fkeep | -- ; the focus follows the keyed widget
+	fkey 0? ( 'fink ! ; )
+	curkey <>? ( drop id idf =? ( -1 'idf ! ) drop ; ) drop
+	1 'fseen !
+	id dup 'idf ! 'idfh !
+	curkey fink =? ( drop id 'idfa ! ; )	| already in
+	'fink ! -1 'idfa ! ;
+
 :stFocus | -- flag
+	uioff 1? ( drop id idf =? ( tabdir 'idfh +! ) drop 0 ; ) drop
+	fkeep
+	id idf =? ( idfh =? ( curkey 'fkey ! 1 'fseen ! ) ) drop	| not if the focus is leaving
 	id 
 	idf <>? ( drop 0 ; )
 	idfa <>? ( 'idfa ! $10 ; ) | in 
@@ -445,9 +540,9 @@
 ::uiRefocus | -- ; clear the keyboard focus (the first widget takes it)
 	-1 'idfa ! ;
 ::uiFocus>> | -- ; move the keyboard focus to the next widget
-	1 'idfh +! ;
+	1 'tabdir ! 0 'fkey ! 1 'idfh +! ;
 ::uiFocus<< | -- ; move the keyboard focus to the previous widget
-	-1 'idfh +! ;
+	-1 'tabdir ! 0 'fkey ! -1 'idfh +! ;
 
 ::tabfocus | -- ; action of the Tab key: next widget, or the previous one if shift is down
 	keymd 1 and? ( drop uiFocus<< ; ) drop uiFocus>> ;
