@@ -177,8 +177,6 @@
 	pxp pzp 2.0 + pyp
 	rl_point_light | int cr cg cb x y z --
 	
-	camera
-	
 	|--- jump
 	pzp vpz +
 	0 <=? ( drop 0 'pzp ! 0 'vpz ! ; )
@@ -199,6 +197,7 @@
 |-------------------------------
 :juego
 	vupdate
+	camera				| antes de rl_frame_begin, que sube las matrices
 	rl_frame_begin
 	|draw_lunar
 	draw_grid

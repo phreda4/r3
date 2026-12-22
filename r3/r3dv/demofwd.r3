@@ -15,8 +15,9 @@
 |  F1: +1 objeto movil   F2: +50   F3: culling de celdas si/no   F4: distancia de dibujo
 |  F5: objetos que tapan al jugador (entre la camara y el jugador): no / transparentes / ocultos
 |      los transparentes salen de la lista de ss3d y se dibujan con rlforward.r3 (fwd_copy + alpha)
+|  F9: culling por caja de los moviles si/no
 |  F6: sombras del sol si/no (el sol se define en lightsun; la direccion de la luz es la de las sombras)
-|  F7: recuadro de preview si/no   RePag/AvPag: cambia el sprite del preview (fwd_preview, arriba a la derecha)
+|  F7: recuadro de preview si/no   RePag/AvPag: cambia el sprite del preview (fwd_preview, abajo a la izquierda)
 |  F8: busca el limite de objetos: agrega hasta que los fps bajen de FPSMIN y refina por biseccion
 |      (otra vez F8 cancela). Los fps se miden cada FPSWIN ms y se ven en la primera linea.
 |-----
@@ -25,6 +26,7 @@
 ^./renderlib.r3
 ^r3/util/glgfx.r3
 ^./ss3d.r3
+^./rlcull.r3
 ^./ss3dshadow.r3
 ^./rlforward.r3
 ^./rlgrid.r3
@@ -36,6 +38,7 @@
 #objcnt 0
 #objlst 0
 #nvis 0				| instancias escritas este frame (incluye al jugador)
+#cullmov 1			| 1 = culling por caja XZ de los moviles
 #cullon 1			| 1 = culling de celdas de la ciudad activo
 #occmode 1			| lo que tapa al jugador: 0 = nada, 1 = transparente, 2 = oculto
 #prview 1			| 1 = recuadro de preview
@@ -48,6 +51,7 @@
 :CELLSZ  16.0 ;			| lado de una celda
 :STREET  4 ;			| una calle cada STREET celdas
 :CITYHALF CITYN CELLSZ * 2/ ;
+#c_rmax 0				| radio de la celda mas grande
 #ncity 0				| objetos de la ciudad (cada piso de edificio es un objeto)
 #c_start 0 #c_count 0 #c_high 0	| por celda: primer objeto, cantidad y altura maxima (CITYN*CITYN qwords)
 #c_lst 0				| registros de los objetos de la ciudad ordenados por celda (128 bytes c/u)
@@ -75,13 +79,15 @@
 |---------------------------------
 |--- crear objetos
 | radio de la esfera que envuelve la caja del sprite (16.16)
+#maxr 0
 :objrad | scale spr -- r
 	>b
 	b> ss3dLX dup *
 	b> ss3dLY dup * +
 	b> ss3dLZ dup * +
 	32 << sqrt		| sqrt(suma)<<16 = raiz en 16.16
-	*. 0.005 *. ;
+	*. 0.005 *.
+	dup maxr max 'maxr ! ;		| radio mayor: margen de la caja
 
 | ciudad: cada edificio es una pila de pisos; un piso es el sprite BLOQUE (16x16x16 voxeles, ver mkcity.r3)
 | escalado para que mida c_bw de lado. Los registros son iguales a los de los moviles.
@@ -148,6 +154,7 @@
 		c_i c_block? 1? ( drop c_i c_block 0 ) drop
 		ncity c_i c_s@ - c_i 3 << c_count + !
 		c_maxh c_i 3 << c_high + !
+		c_maxh 2/ CELLSZ 0.72 *. + c_rmax max 'c_rmax !
 		1+ ) drop ;
 
 :+obj
@@ -222,6 +229,7 @@
 	'cU 'cR v3= 'cU 'cF v3vec
 	camFov 'tanV !
 	camFov rl_w rl_h 16 <</ *. 'tanH !
+	tanH tanV cull_lens
 	1.0 tanV dup *. + sqrt. 'secV !
 	1.0 tanH dup *. + sqrt. 'secH ! ;
 
@@ -358,9 +366,29 @@
 	c_slow? 0? ( drop c_fast nvis c_nv0 - 'cdraw +! ; ) drop
 	c_slow nvis c_nv0 - 'cdraw +! ;
 
+:SHADOWM 8.0 ;		| margen extra: una sombra puede entrar desde fuera de la vista
+
+:c_idx | v -- i		; celda de una coordenada x o z
+	CITYHALF + CELLSZ / 0 max CITYN 1- min ;
+
+#c_i0 #c_i1 #c_j1
+:c_range | --			; solo las celdas dentro de la caja (mismo orden que el recorrido total)
+	'camEye 'cF 'cR 'cU drawdist c_rmax cullframe
+	cl_xa c_idx 'c_i0 !  cl_xb c_idx 'c_i1 !  cl_zb c_idx 'c_j1 !
+	cl_za c_idx ( c_j1 <=?
+		c_i0 ( c_i1 <=?
+			over CITYN * over + c_cell
+			1+ ) drop
+		1+ ) drop ;
+
 :c_frame
 	0 'cvis ! 0 'cdraw !
+	cullon 1? ( drop c_range ; ) drop
 	0 ( CITYN CITYN * <? dup c_cell 1+ ) drop ;
+
+:addmov | adr --
+	cullmov 0? ( drop addvis ; ) drop
+	boxvis? 0? ( 2drop ; ) drop addvis ;
 
 | rehace la lista de instancias: jugador (0) + ciudad + moviles (sin culling por objeto)
 :cullobjs
@@ -368,8 +396,9 @@
 	1 'nvis !
 	occsetup
 	c_frame
+	'camEye 'cF 'cR 'cU drawdist maxr SHADOWM + cullframe
 	0 ( objcnt <?
-		dup ]obj upobj addvis
+		dup ]obj upobj addmov
 		1+ ) drop
 	nvis ss3dlen!
 	'camEye fwd_sort ;
@@ -393,8 +422,6 @@
 	1.0 1.0 1.0
 	pxp pzp 2.0 + pyp 1.0 +
 	rl_point_light | int cr cg cb x y z --
-
-	camera
 
 	|--- update
 	prot neg sincos
@@ -474,6 +501,8 @@
 	fps ncity objcnt + nvis 1 - "visibles:%d  total:%d  fps:%d" sprint ftext
 	16 48 fat
 	cullon drawdist 16 >> cdraw cvis "celdas:%d  ciudad:%d  dist:%d  cull:%d" sprint ftext
+	16 240 fat
+	cullmov "F9 caja moviles:%d" sprint ftext
 	16 80 fat
 	fwd_n occmode "tapan:%d  transp:%d" sprint ftext
 	16 112 fat
@@ -483,6 +512,7 @@
 	fend ;
 
 :juego
+	camera				| antes de rl_frame_begin, que sube las matrices
 	rl_frame_begin
 
 	draw_grid
@@ -507,6 +537,7 @@
 	<f1> =? ( +obj )
 	<f2> =? ( 50 ( 1? 1- +obj ) drop )
 	<f3> =? ( 1 cullon - 'cullon ! )
+	<f9> =? ( 1 cullmov - 'cullmov ! )
 	<f4> =? ( nextdd )
 	<f5> =? ( occmode 1 + 3 mod 'occmode ! )
 	<f6> =? ( ss3dshadow@ 1 xor ss3dshadow! )

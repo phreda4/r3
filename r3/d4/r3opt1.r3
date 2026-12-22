@@ -435,12 +435,16 @@
 	dup "mov rsp,r12" = 1? ( 2drop 1 'rsa ! 0 'rsk ! ; ) drop
 	ins1 ;
 
+##opt.align 0		| 1 = the next label is aligned
+
 ::opt.label | "label:" --
 	0 'trk ! rflush plb.out
 	dead 1? ( drop pk 0? ( drop opt.noalias 0? ( drop dup "l_" =pre 1? ( 2drop 'plab strcpy 1 'plb ! ; ) drop ) ) ) drop
 	0 'dead !
 	pk 3 =? ( drop cclose ; ) drop
-	pflush flushadd emitl ;
+	pflush flushadd
+	opt.align 1? ( "align 16" emitl ) drop		| head of a loop
+	emitl ;
 
 ::opt.clear | -- ; the state of the optimizer ( the counters stay )
 	0 'rsa ! 0 'rsk ! 0 'rbd ! 0 'pk ! 0 'dead ! 0 'plb ! 0 'hk ! 0 'trk ! ;

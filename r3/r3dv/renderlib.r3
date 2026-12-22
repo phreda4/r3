@@ -66,6 +66,7 @@ layout(std140, binding = 0) uniform Matrices {
 };
 layout(std140, binding = 1) uniform DirectLight { vec4 lightDir; vec4 lightColor; };
 
+uniform int aoOn;                                     // rl_ao_on
 // sombra del sol (la llena ss3dshadow.r3): sp.x = activa, sp.y = normal offset, sp.z = bias de profundidad
 layout(std140, binding = 3) uniform ShadowU { mat4 lightVP; vec4 ldir; vec4 sp; };
 layout(binding = 4) uniform sampler2DShadow gShadow;
@@ -135,7 +136,7 @@ vec3 reconstructWorldPos(vec2 uv, float depth) {
 // a2 = alpha^2, con alpha = roughness^2
 float DistributionGGX(float NdotH, float a2) {
     float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
-    return a2 / (PI * d * d + EPS);
+    return a2 / max(PI * d * d, 1e-9);    // el piso solo evita 0/0: no recorta el brillo
 }
 float GeometrySchlickGGX(float NdotX, float k) {
     return NdotX / (NdotX * (1.0 - k) + k);
@@ -203,7 +204,7 @@ void main() {
     float NdotV    = max(dot(N, V), 0.0001);
 
     // ---- ambiente (difuso + especular) con AO ----
-    float ao      = aoUpsample(px, viewZ(depth), N);
+    float ao      = (aoOn != 0) ? aoUpsample(px, viewZ(depth), N) : 1.0;
     vec3  aoMB    = aoMultiBounce(ao, albedo);
     vec3  hemi    = mix(AMB_GROUND, AMB_SKY, dot(N, UP_AXIS) * 0.5 + 0.5);
     vec3  Rv      = reflect(-V, N);
@@ -333,6 +334,7 @@ layout(binding=0) uniform sampler2D scene;
 layout(binding=1) uniform sampler2D bloom;
 uniform float bloomIntensity;
 uniform float exposure;
+uniform int lumaAlpha;   // 1 = guarda la luma en alfa (la lee FXAA)
 vec3 ACES(vec3 x){
     const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14;
     return clamp((x*(a*x+b))/(x*(c*x+d)+e),0,1);}
@@ -344,7 +346,7 @@ void main(){
     // dither (evita banding en degradados a 8 bits)
     float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     col += (n - 0.5) / 255.0;
-    FragColor = vec4(col, 1.0);
+    FragColor = vec4(col, (lumaAlpha != 0) ? dot(col, vec3(0.299, 0.587, 0.114)) : 1.0);
 }
 @---"
 
@@ -420,6 +422,7 @@ void main() {
     vec2  sz = vec2(textureSize(gDepth, 0));
     vec2  pr = vec2(proj[0][0], proj[1][1]);
     float zc = viewZ(d);
+    if (-zc >= RADIUS * FADE_END_K) { FragAO = 1.0; return; }   // ya desvanecido
     vec3  P  = vpos(fp, zc, sz, pr);
     vec3  N  = normalize(mat3(view) * octDecode(texelFetch(gNormal, fp, 0).rg));
     vec3  V  = normalize(-P);
@@ -538,7 +541,7 @@ void main() {
 in vec2 uv;
 out vec4 FragColor;
 
-layout(binding = 0) uniform sampler2D tex;   // LDR sRGB, filtro LINEAR + CLAMP_TO_EDGE
+layout(binding = 0) uniform sampler2D tex;   // LDR sRGB + luma en alfa, filtro LINEAR + CLAMP_TO_EDGE
 
 // ---- PARAMETROS FXAA 3.11 (calidad) ----
 const float EDGE_THRESHOLD_MIN = 0.0312;   // contraste minimo absoluto
@@ -554,17 +557,17 @@ float QUALITY(int q) {
     return 8.0;
 }
 
-float rgb2luma(vec3 rgb) { return dot(rgb, vec3(0.299, 0.587, 0.114)); }
 
 void main() {
     vec2 inv = 1.0 / vec2(textureSize(tex, 0));
 
-    vec3  colorCenter = texture(tex, uv).rgb;
-    float lumaCenter  = rgb2luma(colorCenter);
-    float lumaDown    = rgb2luma(textureOffset(tex, uv, ivec2( 0, -1)).rgb);
-    float lumaUp      = rgb2luma(textureOffset(tex, uv, ivec2( 0,  1)).rgb);
-    float lumaLeft    = rgb2luma(textureOffset(tex, uv, ivec2(-1,  0)).rgb);
-    float lumaRight   = rgb2luma(textureOffset(tex, uv, ivec2( 1,  0)).rgb);
+    vec4  center      = texture(tex, uv);          // a = luma (la escribe el composite)
+    vec3  colorCenter = center.rgb;
+    float lumaCenter  = center.a;
+    float lumaDown    = textureOffset(tex, uv, ivec2( 0, -1)).a;
+    float lumaUp      = textureOffset(tex, uv, ivec2( 0,  1)).a;
+    float lumaLeft    = textureOffset(tex, uv, ivec2(-1,  0)).a;
+    float lumaRight   = textureOffset(tex, uv, ivec2( 1,  0)).a;
 
     float lumaMin   = min(lumaCenter, min(min(lumaDown, lumaUp), min(lumaLeft, lumaRight)));
     float lumaMax   = max(lumaCenter, max(max(lumaDown, lumaUp), max(lumaLeft, lumaRight)));
@@ -576,10 +579,10 @@ void main() {
         return;
     }
 
-    float lumaDownLeft  = rgb2luma(textureOffset(tex, uv, ivec2(-1, -1)).rgb);
-    float lumaUpRight   = rgb2luma(textureOffset(tex, uv, ivec2( 1,  1)).rgb);
-    float lumaUpLeft    = rgb2luma(textureOffset(tex, uv, ivec2(-1,  1)).rgb);
-    float lumaDownRight = rgb2luma(textureOffset(tex, uv, ivec2( 1, -1)).rgb);
+    float lumaDownLeft  = textureOffset(tex, uv, ivec2(-1, -1)).a;
+    float lumaUpRight   = textureOffset(tex, uv, ivec2( 1,  1)).a;
+    float lumaUpLeft    = textureOffset(tex, uv, ivec2(-1,  1)).a;
+    float lumaDownRight = textureOffset(tex, uv, ivec2( 1, -1)).a;
 
     float lumaDownUp       = lumaDown + lumaUp;
     float lumaLeftRight    = lumaLeft + lumaRight;
@@ -623,8 +626,8 @@ void main() {
     vec2 uv1 = currentUv - offset;
     vec2 uv2 = currentUv + offset;
 
-    float lumaEnd1 = rgb2luma(texture(tex, uv1).rgb) - lumaLocalAverage;
-    float lumaEnd2 = rgb2luma(texture(tex, uv2).rgb) - lumaLocalAverage;
+    float lumaEnd1 = texture(tex, uv1).a - lumaLocalAverage;
+    float lumaEnd2 = texture(tex, uv2).a - lumaLocalAverage;
 
     bool reached1    = abs(lumaEnd1) >= gradientScaled;
     bool reached2    = abs(lumaEnd2) >= gradientScaled;
@@ -635,8 +638,8 @@ void main() {
 
     if (!reachedBoth) {
         for (int i = 2; i < ITERATIONS; i++) {
-            if (!reached1) lumaEnd1 = rgb2luma(texture(tex, uv1).rgb) - lumaLocalAverage;
-            if (!reached2) lumaEnd2 = rgb2luma(texture(tex, uv2).rgb) - lumaLocalAverage;
+            if (!reached1) lumaEnd1 = texture(tex, uv1).a - lumaLocalAverage;
+            if (!reached2) lumaEnd2 = texture(tex, uv2).a - lumaLocalAverage;
             reached1    = abs(lumaEnd1) >= gradientScaled;
             reached2    = abs(lumaEnd2) >= gradientScaled;
             reachedBoth = reached1 && reached2;
@@ -748,6 +751,8 @@ void main() {
 ##rl_ambient 1.0
 #rl_ambf 0		| rl_ambient en float32 (se sube como uniform en cada lightpass)
 #rl_u_ambient -1
+#rl_u_ao_on -1
+#rl_u_composite_luma -1
 
 #tid
 
@@ -1016,6 +1021,8 @@ void main() {
     rl_sh_aoblur     "dir"            glGetUniformLocation 'rl_u_aoblur_dir          !
     rl_sh_ao         "RADIUS"         glGetUniformLocation 'rl_u_ao_radius           !
     rl_sh_light      "ambScale"       glGetUniformLocation 'rl_u_ambient             !
+    rl_sh_light      "aoOn"           glGetUniformLocation 'rl_u_ao_on               !
+    rl_sh_composite  "lumaAlpha"      glGetUniformLocation 'rl_u_composite_luma      !
     
     GL_CULL_FACE glEnable
     GL_BACK glCullFace
@@ -1077,7 +1084,7 @@ void main() {
 	mpop mpop
 	;
 
-::rl_camera | 'eye 'to 'up --
+::rl_camera | 'eye 'to 'up --	; llamar antes de rl_frame_begin, que sube las matrices
 	3 pick3 'ubo_matViewPos mem2float | cnt sr ds
 	cache_proj
 	mat> >r
@@ -1139,6 +1146,7 @@ void main() {
 :lightpass
 	rl_ambient f2fp 'rl_ambf d!
 	rl_u_ambient 1 'rl_ambf glUniform1fv
+	rl_u_ao_on rl_ao_on glUniform1i
 	rl_plight_count 'rl_ubo_pl_buf d!
 	
 	rl_ubo_plights 0 16 rl_plight_count 5 << + 'rl_ubo_pl_buf glNamedBufferSubData
@@ -1271,8 +1279,10 @@ void main() {
 	0 0 rl_w rl_h glViewport
 	
 	$1800 0 'vcolorgl glClearBufferfv
+	GL_BLEND glDisable			| el alfa lleva la luma, no se mezcla
 	
 	rl_sh_composite glUseProgram
+	rl_u_composite_luma rl_aa_on glUniform1i
 	GL_TEXTURE0 glActiveTexture GL_TEXTURE_2D rl_scene_tex glBindTexture
 	GL_TEXTURE1 glActiveTexture GL_TEXTURE_2D 1 ]tex glBindTexture | bloom_texs[1]
 	rl_u_composite_intensity 1 'RL_BLOOM_INTENSITY glUniform1fv

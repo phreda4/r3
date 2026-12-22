@@ -74,7 +74,7 @@
 	dup date.dw >dianame ,s ", " ,s
 	dup date.d ,d " " ,s
 	dup date.m 1- >mesname ,s " " ,s
-	dup date.y ,d " " ,s
+	date.y ,d " " ,s
 	0 ,c
 	empty here ;
 

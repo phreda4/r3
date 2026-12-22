@@ -15,14 +15,19 @@
 #memflds> 'memflds
 
 |------------------------------------------
-:FNAME | adr -- adrname
-	44 + ;
+#dbname * 512
 
-::getnfilename | n "path" -- filename/0 ; name of the nth file of a folder (Windows only: it uses the Windows directory entry layout); 0 if there are fewer
-	"%s/*" sprint
-	ffirst drop fnext drop
-	( fnext 0? ( nip ; ) swap 1? 1 - nip ) drop
-	FNAME ;
+:dbdir | "path" -- entry/0 ; first entry of a folder
+|WIN|	"%s/*" sprint
+	ffirst ;
+
+::getnfilename | n "path" -- filename/0 ; name of the nth file of a folder, not counting names that start with '.'; 0 if there are fewer. It reads the whole folder, so the handle is closed
+	0 'dbname !
+	dbdir			| n entry
+	( 1?
+		FNAME dup c@ 46 <>? ( drop over 0? ( drop dup 'dbname strcpy dup ) drop swap 1 - swap dup )
+		drop drop fnext ) 2drop
+	'dbname c@ 0? ( ; ) drop 'dbname ;
 
 :loadrow | "" -- ""
 	'rowdb over "%s.now" sprint load
@@ -32,7 +37,7 @@
 	1 'rowdb +!
 	'rowdb 8 rot "%s.now" sprint save ;
 
-::loadnfile | "path" -- filename ; incremental: each call returns the next file name of the folder, the position is kept in the file "path.now" and wraps to the first (Windows only)
+::loadnfile | "path" -- filename ; incremental: each call returns the next file name of the folder, the position is kept in the file "path.now" and wraps to the first
 	loadrow
 	rowdb over getnfilename
 	0? ( over getnfilename 0 'rowdb ! )

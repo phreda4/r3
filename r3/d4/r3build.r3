@@ -223,10 +223,10 @@
 	sysrun "mem/plain.r3" r3run backtui ;
 
 |---- options changed: the stages that depend on them are stale
-#lopt 0 0 0 0 0 0	| the options of the last frame ( same order as bo.* )
+#lopt 0 0 0 0 0 0 0	| the options of the last frame ( same order as bo.* )
 
 :lcopy
-	0 ( 6 <? dup 3 << dup 'bo.target + @ swap 'lopt + ! 1+ ) drop ;
+	0 ( 7 <? dup 3 << dup 'bo.target + @ swap 'lopt + ! 1+ ) drop ;
 
 :chg? | 'var 'last -- 0/1 ; the option changed ( remember it )
 	over @ over @ =? ( 3drop 0 ; )
@@ -239,6 +239,7 @@
 	'bo.budget 'lopt 16 + chg?	1? ( 0 stale tuR! ) drop
 	'bo.unroll 'lopt 24 + chg?	1? ( 0 stale tuR! ) drop
 	'bo.gen 'lopt 32 + chg?		1? ( 1 stale tuR! ) drop
+	'bo.align 'lopt 48 + chg?	1? ( 1 stale tuR! ) drop
 	'bo.term 'lopt 40 + chg?	1? ( 2 stale tuR! ) drop ;
 
 |---- focus by panel: Tab / Shift+Tab change panel, up / down move inside the first four
@@ -308,6 +309,7 @@
 	1 'bo.gen "generator ir  (r3comp4)" tuRadio
 	0 'bo.gen "generator simple (r3comp)" tuRadio
 	'bo.term "terminal safe" tuCheck
+	'bo.align "align loops" tuCheck
 	fDi fhome
 	bo.target bk.ok? 0? ( drop "no assembler for this target" tuLabel fTx ; ) drop
 	bo.target bo.term bk.container tuLabel

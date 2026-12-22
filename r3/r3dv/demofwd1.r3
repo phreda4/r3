@@ -14,7 +14,7 @@
 |  F5: objetos que tapan al jugador (entre la camara y el jugador): no / transparentes / ocultos
 |      los transparentes salen de la lista de ss3d y se dibujan con rlforward.r3 (fwd_copy + alpha)
 |  F6: sombras del sol si/no (el sol se define en lightsun; la direccion de la luz es la de las sombras)
-|  F7: recuadro de preview si/no   RePag/AvPag: cambia el sprite del preview (fwd_preview, arriba a la derecha)
+|  F7: recuadro de preview si/no   RePag/AvPag: cambia el sprite del preview (fwd_preview, abajo a la izquierda)
 |-----
 ^r3/lib/rand.r3
 
@@ -270,8 +270,6 @@
 	pxp pzp 2.0 + pyp 1.0 +
 	rl_point_light | int cr cg cb x y z --
 
-	camera
-
 	|--- update
 	prot neg sincos
 	vd *. 'pxp +!
@@ -308,6 +306,7 @@
 	fend ;
 
 :juego
+	camera				| antes de rl_frame_begin, que sube las matrices
 	rl_frame_begin
 
 	draw_grid

@@ -20,6 +20,7 @@
 ^r3/d4/r3opt1.r3
 ^r3/d4/r3ir.r3
 ^r3/d4/r3cbase.r3
+^r3/d4/buildopt.r3
 
 |---------------------------------------------------------------
 | FRAGMENTS of the system words (names as in r3base)
@@ -213,7 +214,9 @@
 	( 1? 1- swap
 		dup 'tcur !
 		tkidx lbl + c@ 1? ( tkidx dup lblkind 2dup vs.lpre
-			ib over ,lab ":" ,s ie opt.label vs.lpost ) drop
+			ib over ,lab ":" ,s ie
+			tkidx 3 << lpe + @ 1? ( drop bo.align ) 'opt.align !
+			opt.label 0 'opt.align ! vs.lpost ) drop
 		@+ gentoken
 		swap ) 2drop
 	vs.norm drop ;
@@ -460,6 +463,7 @@
 		1+ ) 2drop ;
 
 :compiling..
+	bo.load
 	targetplain
 	osgen bo.osname "target: %s" blog
 	osgen 4 =? ( 1 'opt.noalias ! ) drop		| Haiku: nasm , without the alias of labels

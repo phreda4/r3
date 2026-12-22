@@ -17,6 +17,7 @@
 ##bo.unroll 0		| 1 = unroll format strings of ,print / sprint
 ##bo.gen 1			| generator of the assembler text: 0 simple (r3comp), 1 ir (r3comp4)
 ##bo.term 0		| 1 = terminal-safe container (the _t files of asm/)
+##bo.align 0		| 1 = align 16 the head of the loops (r3comp4)
 
 #bo.buf * 256
 
@@ -26,7 +27,7 @@
 	0 max 4 min 2 << 'bo.osn + ;
 
 ::bo.save | --
-	'bo.target 48 "mem/build.mem" save ;
+	'bo.target 56 "mem/build.mem" save ;
 
 ::bo.load | --
 	'bo.buf "mem/build.mem" load 'bo.buf -
@@ -36,6 +37,8 @@
 	32 <? ( drop ; )
 	'bo.buf 16 + @ 1 max 16 min 'bo.budget !
 	'bo.buf 24 + @ 1 and 'bo.unroll !
-	48 <? ( drop ; ) drop
+	48 <? ( drop ; )
 	'bo.buf 32 + @ 1 and 'bo.gen !
-	'bo.buf 40 + @ 1 and 'bo.term ! ;
+	'bo.buf 40 + @ 1 and 'bo.term !
+	56 <? ( drop ; ) drop
+	'bo.buf 48 + @ 1 and 'bo.align ! ;

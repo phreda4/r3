@@ -10,7 +10,7 @@
 |    y ss3dlen! indica cuantas se dibujan
 |
 |  flechas: mover   espacio: saltar
-|  F1: +1 objeto movil   F2: +50   F3: culling si/no   F4: distancia de dibujo
+|  F1: +1 objeto movil   F2: +50   F3: culling no / caja / esfera   F4: distancia de dibujo
 |  F5: ocultar los objetos que tapan al jugador (entre la camara y el jugador) si/no
 |  F6: sombras del sol si/no (el sol se define en lightsun; la direccion de la luz es la de las sombras)
 |-----
@@ -19,6 +19,7 @@
 ^./renderlib.r3
 ^r3/util/glgfx.r3
 ^./ss3d.r3
+^./rlcull.r3
 ^./ss3dshadow.r3
 ^./rlgrid.r3
 
@@ -30,7 +31,7 @@
 #objcnt 0
 #objlst 0
 #nvis 0				| instancias escritas este frame (incluye al jugador)
-#cullon 1			| 1 = culling activo
+#cullon 1			| culling: 0 = no, 1 = caja XZ, 2 = esfera contra frustum
 #occon 1			| 1 = no dibuja lo que tapa al jugador
 #drawdist 90.0		| distancia maxima de dibujo (en z de camara)
 
@@ -43,13 +44,15 @@
 |---------------------------------
 |--- crear objetos
 | radio de la esfera que envuelve la caja del sprite (16.16)
+#maxr 0
 :objrad | scale spr -- r
 	>b
 	b> ss3dLX dup *
 	b> ss3dLY dup * +
 	b> ss3dLZ dup * +
 	32 << sqrt		| sqrt(suma)<<16 = raiz en 16.16
-	*. 0.005 *. ;
+	*. 0.005 *.
+	dup maxr max 'maxr ! ;		| radio mayor: margen de la caja
 
 :+static
 	objcnt OBJMAX >=? ( drop ; ) drop
@@ -138,6 +141,7 @@
 	'cU 'cR v3= 'cU 'cF v3vec
 	camFov 'tanV !
 	camFov rl_w rl_h 16 <</ *. 'tanH !
+	tanH tanV cull_lens
 	1.0 tanV dup *. + sqrt. 'secV !
 	1.0 tanH dup *. + sqrt. 'secH ! ;
 
@@ -202,15 +206,23 @@
 	rr dup *.
 	<? ( drop 1 ; ) drop 0 ;
 
-:vis? | adr -- adr flag
-	0 'occc !
-	cullon occon or 0? ( drop 1 ; ) drop
+:prep | adr -- adr		; centro relativo y radio
 	'rel over v3= 'rel 'camEye v3-
-	dup 56 + @ 'rr !
-	occon 1? ( occl? 'occc ! ) drop
-	cullon 0? ( drop 1 ; ) drop
+	dup 56 + @ 'rr ! ;
+:occmark
+	occon 0? ( drop ; ) drop occl? 'occc ! ;
+:visnone | adr -- adr flag
+	occon 1? ( drop prep occmark 1 ; ) drop 1 ;
+:visbox | adr -- adr flag
+	boxvis? 0? ( ; ) drop visnone ;
+:vissph | adr -- adr flag
+	prep occmark
 	'cF 'rel v3ddot 'zz !
 	objvis? ;
+:vis? | adr -- adr flag
+	0 'occc !
+	cullon 0? ( drop visnone ; ) 1 =? ( drop visbox ; ) drop
+	vissph ;
 
 | escribe el objeto en la siguiente instancia libre
 :drawobj | adr --
@@ -230,6 +242,7 @@
 :cullobjs
 	1 'nvis !
 	occsetup
+	'camEye 'cF 'cR 'cU drawdist maxr cullframe
 	0 ( objcnt <?
 		dup ]obj upobj addvis
 		1+ ) drop
@@ -254,8 +267,6 @@
 	1.0 1.0 1.0
 	pxp pzp 2.0 + pyp 1.0 +
 	rl_point_light | int cr cg cb x y z --
-
-	camera
 
 	|--- update
 	prot neg sincos
@@ -284,7 +295,7 @@
 	16 16 fat
 	objcnt nvis 1 - "visibles:%d  total:%d" sprint ftext
 	16 48 fat
-	cullon drawdist 16 >> "dist:%d  cull:%d" sprint ftext
+	cullon drawdist 16 >> "dist:%d  cull:%d (0 no, 1 caja, 2 esfera)" sprint ftext
 	16 80 fat
 	occon "tapan:%d" sprint ftext
 	16 112 fat
@@ -292,6 +303,7 @@
 	fend ;
 
 :juego
+	camera				| antes de rl_frame_begin, que sube las matrices
 	rl_frame_begin
 
 	draw_grid
@@ -311,7 +323,7 @@
 	>esc< =? ( exit )
 	<f1> =? ( +obj )
 	<f2> =? ( 50 ( 1? 1- +obj ) drop )
-	<f3> =? ( 1 cullon - 'cullon ! )
+	<f3> =? ( cullon 1+ 3 mod 'cullon ! )
 	<f4> =? ( nextdd )
 	<f5> =? ( 1 occon - 'occon ! )
 	<f6> =? ( ss3dshadow@ 1 xor ss3dshadow! )

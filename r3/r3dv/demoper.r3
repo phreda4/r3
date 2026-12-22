@@ -153,8 +153,6 @@
 	1.0 1.0 1.0 
 	pxp pzp 2.0 + pyp 1.0 +
 	rl_point_light | int cr cg cb x y z --
-	
-	camera
 
 	|--- update
 	prot neg sincos 
@@ -172,6 +170,7 @@
 :juego
 	vupdate
 
+	camera				| antes de rl_frame_begin, que sube las matrices
 	rl_frame_begin
 	
 	draw_grid

@@ -16,9 +16,18 @@
 |
 | 2) PREVIEW  (un sprite fuera de la escena, en su propia textura, luz minima)
 |    sprite angulo fwd_preview      renderiza el sprite spr girado angulo (0..$ffff = vuelta)
-|    margen fwd_show_tr             lo dibuja arriba a la derecha de la pantalla
-|    x y fwd_show                   idem con la esquina inferior izquierda en x y
+|    x y fwd_show                   lo dibuja con la esquina inferior izquierda en x y
+|                                   (origen abajo a la izquierda)
 |    usar despues de rl_frame_end (no dentro de rl_frame_begin..end)
+|
+| ORDEN DE UN CUADRO
+|    rl_camera                      siempre antes de rl_frame_begin (que sube las matrices)
+|    rl_frame_begin
+|       dibujo, rl_point_light, fwd_reset / fwd_set / fwd_copy / fwd_sort, SS3Ddraw
+|    rl_frame_end                   aca se dibujan los transparentes
+|    fwd_preview  fwd_show
+|    fini ... fend                  texto y 2D
+|    GLUpdate
 |
 | fwd_init | maxinst size --      despues de rl_init y ss3dload  (size = lado de la textura de preview)
 | fwd_end                         antes de rl_shutdown
@@ -158,7 +167,7 @@ float pow5(float x) { float x2 = x * x; return x2 * x2 * x; }
 
 float DistributionGGX(float NdotH, float a2) {
 	float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
-	return a2 / (PI * d * d + EPS);
+	return a2 / max(PI * d * d, 1e-9);
 }
 float GeometrySchlickGGX(float NdotX, float k) {
 	return NdotX / (NdotX * (1.0 - k) + k);

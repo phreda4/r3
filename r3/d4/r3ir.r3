@@ -1770,10 +1770,32 @@
 	82 85 in? ( drop 1 ; )
 	drop 0 ;
 
+|--- V is full: normalize, but the constants and labels of the top 3 cells stay as such
+| ( the value is also stored by vs.norm, so the cell and its place in memory agree )
+#kks * 24
+#kvs * 24
+
+:ksave | d --
+	0 over 'kks lset
+	vn >=? ( drop ; )
+	dup vix kv@ 		| d k v
+	pick2 'kvs lset swap 'kks lset ;
+
+:krest | d --
+	dup 'kks lget 2 <? ( 2drop ; ) 3 >? ( 2drop ; )
+	over need 			| d k
+	over 'kvs lget		| d k v
+	rot vix kv! ;
+
+:vs.over | --
+	0 ( 3 <? dup ksave 1+ ) drop
+	vs.norm
+	0 ( 3 <? dup krest 1+ ) drop ;
+
 ::vs.tok | tok -- f
-	vn 8 >? ( vs.norm ) drop
-	nt 250 >? ( vs.norm ) drop
-	nid 200 >? ( vs.norm ) drop
+	vn 8 >? ( vs.over ) drop
+	nt 250 >? ( vs.over ) drop
+	nid 200 >? ( vs.over ) drop
 	dup keepsc? 0? ( vs.mat8 ) drop
 	dup keepoff? 0? ( vs.mat9 ) drop
 	dup 'vtk ! $ff and 'vw lget ex ;
