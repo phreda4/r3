@@ -166,7 +166,7 @@
 	vr prot + 'prot !
 
 	pxp pzp 0.5 + pyp
-	prot 0.5 + 2/ $ffff and 16 << rxyz>q16 
+	prot 0.5 + $ffff and 16 << rxyz>q16 
 	4.0	
 	anima aniFrame 'aniref + c@
 	$ffffff00 

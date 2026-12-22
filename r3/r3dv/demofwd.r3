@@ -381,7 +381,7 @@
 :jugador
 	pxp pzp 0.5 + pyp
 
-	prot 0.25 - 2/
+	prot 0.25 -
 	$ffff and 16 << rxyz>q16
 
 	5.0

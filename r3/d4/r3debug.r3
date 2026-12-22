@@ -3,6 +3,7 @@
 
 ^r3/util/tui.r3
 ^r3/util/tuiedit.r3
+^r3/util/utfg.r3
 
 ^r3/lib/memshare.r3
 ^./infodebug.r3
@@ -42,23 +43,10 @@
 	count 'msgw !
 	.cl fRd .write 'statusline strcpybuf ;
 
-:hline | y -- ; +-----+ on the row y
-	fx swap .at "+" .write
-	fw 2 - ( 1? 1- "-" .write ) drop
-	"+" .write ;
-
-:asciibox | -- ; frame around the active panel
-	fy hline
-	fy fh + 1- hline
-	1 ( fh 1- <?
-		fx over fy + .at "|" .write
-		fx fw + 1- over fy + .at "|" .write
-		1+ ) drop ;
-
-:asciidlg | "title" w h -- ; like tuDlg, close it with tuDlgEnd
+:dbgdlg | "title" w h -- ; like tuDlg, with the basic box of utfg; close it with tuDlgEnd
 	flxpush flxRoot flxC
 	bg2 .wfill
-	fDi asciibox
+	fDi fx fy fw fh .boxl
 	fPr .Bold $4 swap " %s " sprint .wtitle .NBold
 	fTx 1 1 flpad fhome
 	flxpush ;
@@ -80,7 +68,7 @@
 	helppage + 0 max 2 min 'helppage ! tuR! ;
 
 :helpdlg
-	helptitle 62 19 asciidlg
+	helptitle 62 19 dbgdlg
 		fcr
 		0 ( nk <? dup helpline 1+ ) drop
 		fcr fDi "left / right: page      Esc: close" .write
@@ -1002,7 +990,7 @@
 	histline 'cmdbuf strcpy tuRefocus tuR! ;
 
 :cmddlg
-	"Command" 60 5 asciidlg
+	"Command" 60 5 dbgdlg
 		1 flxN fhome
 		fDi "goto x | steps n | set name value | watch name" .lw
 		flxRest
@@ -1120,7 +1108,7 @@
 	hsel histip token>ftoken @ gotoftoken ;
 
 :histdlg
-	"Execution history (newest first)" 54 19 asciidlg
+	"Execution history (newest first)" 54 19 dbgdlg
 		histrows
 	tuDlgEnd
 	uikey

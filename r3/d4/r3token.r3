@@ -134,7 +134,7 @@
 |-------------------------------- 1pass
 
 :isstr | adr -- 'adr
-	flag 1? ( drop >>str ; ) drop
+	flag 1? ( drop 1+ >>str ; ) drop
 	1+ | skyp "
 	( c@+ 1? 
 		1 'cntstr +! 
@@ -208,7 +208,7 @@
 	tok> 'codeini !
 	flag  
 |	$10 or | <<<< avoid inline ( mark all multiple ; )
-	dic> 16 - +! | store flag
+	dic> 16 - dic <? ( 2drop ; ) +! | store flag
 	;
 	
 #noboot	

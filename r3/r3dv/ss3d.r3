@@ -578,10 +578,12 @@ void main() {
 #cz #sz #cy #sy #cx #sx
 
 | rxyz -> qxyzw
+| rxyz = 3 angulos de 16 bits (x | y<<16 | z<<32), $10000 = 1 vuelta
+| el quaternion usa el angulo medio
 ::rxyz>q16 | rxyz -- qxyzw
-	dup sincos 'cz ! 'sz !
-	dup 16 >> sincos 'cy ! 'sy !
-	32 >> sincos 'cx ! 'sx !
+	dup $ffff and 2/ sincos 'cz ! 'sz !
+	dup 16 >> $ffff and 2/ sincos 'cy ! 'sy !
+	32 >> $ffff and 2/ sincos 'cx ! 'sx !
 	| Euler ZYX -> quat (floats Q16)
 	cx cy *.s cz *.s sx sy *.s sz *.s +		| qw
 	2 >> $ffff and 48 <<

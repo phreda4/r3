@@ -210,7 +210,7 @@
 	"media/ssv/d4"
 	dup 8192 ss3dload
 	ss3loadnames	
-	0.5 -0.5 0 0 packq rxyz>q16 'charq !
+	0.5 -0.5 0.5 0.5 packq 'charq !
 	
 	here 'conmem !
 	conw conh * 2 << 'here +!
