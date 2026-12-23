@@ -5,7 +5,7 @@
 | mouse: left = tool (click) | right drag = orbit | middle drag = pan | wheel = zoom
 | V F G = attach / erase / paint | 1 2 3 = voxel / line / box | X = cancel the first point
 | U o Ctrl+Z = undo | Ctrl+Y = redo (32 niveles, por sprite; Del pide confirmacion)
-| I = cuentagotas | J K = simetria X Z | H = grilla de piso
+| B = rellenar zona | C = reemplazar color | P = animar los sprites | I = cuentagotas | J K = simetria X Z | H = grilla de piso
 | W S = zoom, A D Q E = pan | F1 shadows | F2 SSAO | F3 view panel | F5 tools
 | color: selector rimmcolor + paleta rapida (izquierdo elige, derecho guarda el color actual) + material
 |
@@ -37,6 +37,7 @@
 ^./ssmulti.r3
 ^./voxhist.r3
 ^./ss3dshadow.r3
+^./rlforward.r3		| despues de ss3dshadow: asi usa la misma copia de ss3d que el resto
 
 |----------------------------------
 | camara orbital
@@ -141,6 +142,10 @@
 #modif 0					| hay cambios sin grabar
 #inview 0 #ccmod 0 #ppop 0		| mouse en la vista 3D / Ctrl apretado / popup abierto (rimm)
 :curspr slotcur 2 + ;		| sprite de ssmulti del slot actual
+#afps 8						| cuadros por segundo
+#wasplay 0
+#playing 0					| 1 = animando: cada sprite es un cuadro
+#thumbs 1
 #pvbuf						| copia de la forma pendiente (original) / borrador
 #csrc						| copia de la que leen mover, girar e invertir
 #mvdrag						| 1 = el arrastre de mover ya guardo su nivel de deshacer
@@ -182,12 +187,14 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	aok 0? ( drop ; ) drop
 	pvbuf ssm_rest 0 'aok ! ;
 :pushundo					| antes de modificar
-	cancel curspr ssm_edit h_push 'csrc ! 1 'modif ! ;
+	0 'playing ! cancel curspr ssm_edit h_push 'csrc ! 1 'modif ! ;
 :undo
+	0 'playing !
 	aok 1? ( drop cancel ; ) drop
 	hnu 0? ( drop ; ) drop
 	curspr ssm_edit h_undo 1 'modif ! ;
 :redo
+	0 'playing !
 	aok 1? ( drop cancel ; ) drop
 	hnr 0? ( drop ; ) drop
 	curspr ssm_edit h_redo 1 'modif ! ;
@@ -569,6 +576,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 :preview | vista previa: siempre parte del original (pvbuf)
 	aok 0? ( drop ; ) drop
 	bshape 0? ( drop cancel ; ) drop
+	bmode 3 >=? ( drop cancel ; ) drop
 	tkey pkey =? ( drop ; ) 'pkey !
 	pvbuf ssm_rest drawshape ;
 :pickhover
@@ -578,6 +586,53 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	tx 'vx ! ty 'vy ! tz 'vz !
 	curspr vci vlayer ssm_vcol@ $ffffffff and 'ccol ! pmode 'bmode ! ;
 :setpick bmode 3 =? ( drop ; ) 'pmode ! cancel 3 'bmode ! ;
+|--- rellenar la zona / reemplazar un color (voxeles ocupados)
+#ftgt			| color que se reemplaza
+#fqn			| voxeles en la cola
+#fillq * 131072	| cola: 32768 indices x | y<<5 | z<<10
+#fillv * 32768	| visitados
+
+:fvcol | -- color		; del voxel vx vy vz
+	curspr vci vlayer ssm_vcol@ $ffffffff and ;
+:fsetv | i --
+	dup 31 and 'vx ! dup 5 >> 31 and 'vy ! 10 >> 31 and 'vz ! ;
+:ftry | i --			; a la cola si esta ocupado, es del color y no se visito
+	dup 'fillv + c@ 1? ( 2drop ; ) drop
+	dup fsetv
+	vocc? 0? ( 2drop ; ) drop
+	fvcol ftgt <>? ( 2drop ; ) drop
+	1 over 'fillv + c!
+	fqn 2 << 'fillq + d!  1 'fqn +! ;
+:fnb | i --				; los 6 vecinos
+	dup 31 and 1? ( over 1- ftry ) drop
+	dup 31 and 31 <? ( over 1+ ftry ) drop
+	dup 5 >> 31 and 1? ( over 32 - ftry ) drop
+	dup 5 >> 31 and 31 <? ( over 32 + ftry ) drop
+	dup 10 >> 1? ( over 1024 - ftry ) drop
+	dup 10 >> 31 <? ( over 1024 + ftry ) drop
+	drop ;
+:ftarget | -- 0/1		; lee el color apuntado; 0 = ya es el color actual
+	cancel curspr ssm_edit
+	tx 'vx ! ty 'vy ! tz 'vz !
+	fvcol dup 'ftgt !
+	curc $ffffffff and =? ( drop 0 ; ) drop 1 ;
+:dofill
+	ftarget 0? ( drop ; ) drop
+	pushundo
+	'fillv 0 32768 cfill  0 'fqn !
+	tz 10 << ty 5 << or tx or ftry
+	0 ( fqn <? dup 2 << 'fillq + d@ fnb 1+ ) drop
+	0 ( fqn <? dup 2 << 'fillq + d@ fsetv vx vy vz cellapply 1+ ) drop ;
+:o_repl
+	vocc? 0? ( drop ; ) drop
+	fvcol ftgt <>? ( drop ; ) drop
+	curc vcolset ;
+:dorepl
+	ftarget 0? ( drop ; ) drop
+	pushundo 'o_repl eachvox ;
+:setfill cancel 4 'bmode ! ;
+:setrepl cancel 5 'bmode ! ;
+
 :toolpress | boton izquierdo abajo: paint con forma voxel (arrastrando continua)
 	pickat dup 'curok ! 0? ( drop ; ) drop
 	bshape 0? ( drop bmode 2 =? ( drop pushundo tx ty tz cellapply tkey 'lkey ! ; ) drop ; ) drop ;
@@ -590,15 +645,19 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	pushundo drawshape ;		| pushundo restaura el original antes de guardarlo
 :toolclick | click (boton soltado dentro): attach / erase voxel, y puntos de linea y caja
 	pickat dup 'curok ! 0? ( drop ; ) drop
-	bmode 3 =? ( drop pickcolor ; ) drop
+	bmode 3 =? ( drop pickcolor ; ) 4 =? ( drop dofill ; ) 5 =? ( drop dorepl ; ) drop
 	bshape 0? ( drop bmode 2 <>? ( drop pushundo tx ty tz cellapply ; ) drop ; ) drop
 	shapeclick ;
+
+:stopplay | un clic de edicion solo detiene la animacion
+	playing 0? ( drop ; ) drop
+	pbtn 1 =? ( 0 'playing ! 0 'pbtn ! ) drop ;
 
 :viewmouse
 	immMouse dup 'inview !
 	0 =? ( 0 'curok ! )
 	1 =? ( wheelcam pickhover )												| over
-	2 =? ( dnmouse sdlb 'pbtn ! pbtn 1 =? ( toolpress ) drop )				| in
+	2 =? ( dnmouse sdlb 'pbtn ! stopplay pbtn 1 =? ( toolpress ) drop )				| in
 	3 =? ( sdlb 4 =? ( orbitmouse ) 2 =? ( panmouse ) 1 =? ( tooldrag ) drop )	| active
 	6 =? ( pbtn 1 =? ( toolclick ) drop )									| click
 	drop ;
@@ -665,8 +724,11 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	floorgrid
 	bi ss3dlen! ;
 
+:animspr | -- spr		; el sprite que se ve
+	playing 0? ( drop curspr ; ) drop
+	msec afps * 1000 / nslots mod 2 + ;
 :placeall
-	0 half 0 qid oscl curspr $ffffff00 0 ss3dset
+	0 half 0 qid oscl animspr $ffffff00 0 ss3dset
 	tx cellc ty cellc half + tz cellc qid curscl 0 curcolor 1 ss3dset
 	ax cellc ay cellc half + az cellc qid ancscl 0 $ffff4003 2 ss3dset
 	axes ;
@@ -777,6 +839,16 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	cshift 'sdz ! cshift 'sdx !
 	sdx sdy or sdz or 0? ( drop ; ) drop
 	pvbuf ssm_snap pvbuf 'csrc ! 'o_shift eachvox ;
+
+:animprep | centra los cuadros que todavia no se abrieron
+	cancel
+	slotcur 0 ( nslots <? dup 'slotcur ! curspr ssm_edit centerfresh 1+ ) drop
+	'slotcur ! curspr ssm_edit ;
+:animtick
+	playing 0? ( drop 0 'wasplay ! ; ) drop
+	0 'curok !
+	wasplay 1? ( drop ; ) drop
+	animprep 1 'wasplay ! ;
 
 :slotopen | n --		; abre el slot n (sin preguntar)
 	'slotcur !
@@ -1076,7 +1148,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 		1+ ) drop
 	4 4 uiPad ;
 
-#lmode "attach (V)" "erase (F)" "paint (G)" "pick (I)" 0
+#lmode "attach (V)" "erase (F)" "paint (G)" "pick (I)" "fill (B)" "replace (C)" 0
 #lshape "voxel (1)" "line (2)" "box (3)" 0
 
 :toolpanel
@@ -1087,7 +1159,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	$ffffffff 'fcolor !
 	"L pick / R store" uiLabelC
 	'ccol uiColorMatH
-	bmode 3 <>? ( dup 'pmode ! ) drop
+	bmode 3 <? ( dup 'pmode ! ) drop
 	'bmode 'lmode uiRadio
 	'bshape 'lshape uiRadio
 	'mirx "mirror X (J)" uiSwitch
@@ -1097,12 +1169,18 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 :pgprev spage 1- 0 max 'spage ! ;
 :pgnext spage 1+ nslots 31 + 5 >> 1- min 'spage ! ;
 
+:TH 30 ;			| lado de la miniatura en pixeles
+#thpos * 512		| x y de cada boton de la pagina
 :slotpick gi slotswitch ;
 :slotcur? | -- 1/0		; el sprite del boton gi es el actual
 	gi slotcur =? ( drop 1 ; ) drop 0 ;
+:thpos! | -- ; donde va la miniatura de este boton
+	cx cw TH - 2/ + gi 31 and 4 << 'thpos + !
+	cy ch TH - 2/ + gi 31 and 4 << 'thpos + 8 + ! ;
 :slotbtn			| boton numerado: relleno si es el sprite actual
 	uiZone 'slotpick uiClk
 	slotcur? skinTab sk
+	thumbs 1? ( drop thpos! ; ) drop
 	colText gi 1+ "%d" sprint uiLabelC ;
 
 :docname | -- str		; el lugar del * queda reservado: los botones de al lado no se mueven
@@ -1226,7 +1304,8 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	shadowon 1? ( sun ) drop
 	'rl_ao_on "SSAO (F2)" uiSwitch
 	'rl_aa_on "FXAA" uiSwitch
-	'showG "Floor grid (H)" uiSwitch ;
+	'showG "Floor grid (H)" uiSwitch
+	'thumbs "Thumbnails" uiSwitch ;
 :secbuild
 	'a_clear "clear" uiNBtn 'a_fill "fill" uiNBtn 'a_rev "reverse" uiNBtn uiLn
 	'a_sphere "sphere" uiNBtn 'a_cyl "cylinder" uiNBtn uiLn
@@ -1243,7 +1322,10 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 
 #viewpw 200				| ancho del panel View (se arrastra el borde)
 #vscr 0 0
-#openv 1 #openb 1 #openm 1
+#openv 1 #openb 1 #openm 1 #opena 1
+:secanim
+	'playing "Play (P)" uiSwitch
+	"fps" 1 24 'afps uiSlideriL ;
 :viewpanel
 	viewpw 160 max 360 min 'viewpw !
 	'viewpw uiSplit
@@ -1254,15 +1336,20 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	'openv "VIEW" uiSection 1? ( secview ) drop
 	'openb "BUILD" uiSection 1? ( secbuild ) drop
 	'openm "MOVE (wrap)" uiSection 1? ( secmove ) drop
+	'opena "ANIMATION" uiSection 1? ( secanim ) drop
 	uiEndScroll
 	uiRest ;
+:striph | -- px		; alto del panel de abajo
+	thumbs 0? ( drop txh 8 + 2* 8 + ; ) drop
+	txh 8 + TH 16 + + ;
+
 :interface
 	1 'fscale !
 	$ffffffff 'fcolor !
 	uiFull
 	24 uiN
 	topbar
-	txh 8 + 2* 8 + uiS uiPanelBg bottompanel
+	striph uiS uiPanelBg bottompanel
 	showT 1? ( 22 3 << uiO uiPanelBg toolpanel ) drop
 	showV 1? ( viewpanel ) drop
 	uiRest uiWinBox immBox
@@ -1305,6 +1392,9 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	<x> =? ( kk 1? ( cancel ) drop )
 	<u> =? ( kk 1? ( undo ) drop ) <z> =? ( ccmod 1? ( undo ) drop ) <y> =? ( ccmod 1? ( redo ) drop )
 	<i> =? ( kk 1? ( setpick ) drop )
+	<b> =? ( kk 1? ( setfill ) drop )
+	<c> =? ( kk 1? ( setrepl ) drop )
+	<p> =? ( kk 1? ( playing 1 xor 'playing ! ) drop )
 	<j> =? ( kk 1? ( mirx 1 xor 'mirx ! ) drop )
 	<k> =? ( kk 1? ( mirz 1 xor 'mirz ! ) drop )
 	<h> =? ( kk 1? ( showG 1 xor 'showG ! ) drop )
@@ -1319,10 +1409,23 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 :shhook
 	1 ss3dlen!  oldhook ex  bi ss3dlen! ;
 
+:thumb | slot --		; un sprite vacio (tamano 0) no tiene miniatura: fwd_preview no lo admite
+	dup 2 + ss3dLX 0? ( 2drop ; ) drop
+	dup 2 + $2000 fwd_preview
+	31 and 4 << 'thpos + dup @ swap 8 + @ sh swap - TH - fwd_show ;
+
+:drawthumbs
+	thumbs 0? ( drop ; ) drop
+	ppop 1? ( drop ; ) drop
+	0 ( 32 <? dup spage 5 << +
+		nslots <? ( dup thumb ) drop
+		1+ ) drop ;
+
 :main
 	vupdate
 	ccolor 'curc !
 	makecam
+	animtick
 	upvox
 	placeall
 	rl_frame_begin
@@ -1330,6 +1433,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	light
 	rl_frame_end
 	hud
+	drawthumbs
 	GLUpdate ;
 
 :viewresize
@@ -1352,12 +1456,13 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	"VOXED" 1280 768 GLini GLInfo
 	$fff vaini
 	glgfx
-	thMagica
+	thBlender
 	|"media/ttf/Roboto-Medium.ttf" 16 txload txfont
 	"media/ttf/VictorMono-Bold.ttf" 16 txload txfont
 	initvox
 	rl_init
 	2048 ss3dshadowini
+	1 TH fwd_init			| solo se usa el preview, para las miniaturas
 	1 ss3dshadowauto
 	rl_shadow_hook 'oldhook !  'shhook 'rl_shadow_hook !
 	0.15 'rl_ao_radius !				| voxel = 0.03 (0.01 * oscl): radio ~5 voxeles
