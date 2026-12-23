@@ -18,6 +18,7 @@
 ^r3/lib/console.r3
 ^r3/d4/r3token.r3
 ^r3/d4/r3opt1.r3
+^r3/d4/r3tkp.r3
 ^r3/d4/r3ir.r3
 ^r3/d4/r3cbase.r3
 ^r3/d4/buildopt.r3
@@ -122,15 +123,9 @@
 :lblset2 | idx --
 	lbl + 2 swap c! ;
 
-:pure? | tok -- f ; only pushes a value : number , var , address , string , r@ , a> , b>
-	$ff and
-	2 <? ( drop 1 ; ) 2 =? ( drop 0 ; ) 6 <=? ( drop 1 ; )
-	44 =? ( drop 1 ; ) 87 =? ( drop 1 ; ) 102 =? ( drop 1 ; )
-	drop 0 ;
-
 :pickd | tok -- d ; the depth that dup over pick2..pick4 copy , -1 = other token
 	$ff and
-	26 =? ( drop 0 ; ) 28 <? ( drop -1 ; ) 31 <=? ( 27 - ; )
+	t.dup =? ( drop 0 ; ) t.over <? ( drop -1 ; ) t.pick4 <=? ( t.drop - ; )
 	drop -1 ;
 
 #cdp		| depth of the source in the stack , -1 = the source is a token that pushes it
@@ -139,24 +134,24 @@
 :csrc? | tok ndrop -- f ; the S of ( drop S ) has one cell less than the one of ( S nip )
 	'cnd !
 	dup pickd +? ( nip cnd + dup 'cdp ! 0? ( ; ) drop 1 ; ) drop	| dup nip does nothing
-	-1 'cdp ! pure? ;
+	-1 'cdp ! tp.push tk? ;
 
 | tcur is a condition followed by ( S nip ) or ( drop S ) : the offset of the S , or 0
 :csel? | -- off
-	tcur @ $ff and 13 <? ( drop 0 ; ) 24 >? ( drop 0 ; ) drop
-	tcur 8 + @ $ff and 8 <>? ( drop 0 ; ) drop
-	tcur 32 + @ dup $ff and 9 <>? ( 2drop 0 ; ) drop
+	tcur @ tp.sel tk? 0? ( ; ) drop
+	tcur 8 + @ $ff and t.( <>? ( drop 0 ; ) drop
+	tcur 32 + @ dup $ff and t.) <>? ( 2drop 0 ; ) drop
 	tkv 1? ( drop 0 ; ) drop				| the ) of a loop
-	tcur 16 + @ $ff and 27 =? ( drop tcur 24 + @ 1 csrc? 1? ( drop 24 ; ) ; ) drop
-	tcur 24 + @ $ff and 33 =? ( drop tcur 16 + @ 0 csrc? 1? ( drop 16 ; ) ; ) drop
+	tcur 16 + @ $ff and t.drop =? ( drop tcur 24 + @ 1 csrc? 1? ( drop 24 ; ) ; ) drop
+	tcur 24 + @ $ff and t.nip =? ( drop tcur 16 + @ 0 csrc? 1? ( drop 16 ; ) ; ) drop
 	0 ;
 
 :marktok | tok --
+	dup tp.cond tk? 1? ( drop csel? 1? ( 2drop ; ) drop jtarget lblset ; ) drop
 	dup $ff and
-	9 =? ( drop dup tkv 0? ( 2drop ; ) drop jtarget dup lblset tkidx swap 3 << lpe + ! ; )
-	10 =? ( drop jtarget lblset ; )
-	11 =? ( drop tkv lblset2 ; )
-	13 25 in? ( drop csel? 1? ( 2drop ; ) drop jtarget lblset ; )
+	t.) =? ( drop dup tkv 0? ( 2drop ; ) drop jtarget dup lblset tkidx swap 3 << lpe + ! ; )
+	t.[ =? ( drop jtarget lblset ; )
+	t.] =? ( drop tkv lblset2 ; )
 	2drop ;
 
 :markword | nro --
@@ -174,26 +169,26 @@
 	,push ,movax "l_" ,s tkv ,h ,iend ;
 
 :gfrag | n --
-	7 - 3 << 'ftab + @
+	t.; - 3 << 'ftab + @
 	0? ( drop "; ERROR: no fragment" ,asm ; )
 	,asm ;
 
 :gbase | tok n --
-	7 =? ( 2drop "ret" ,asm 1 vs.dead ; )
-	8 =? ( 2drop ; )
-	9 =? ( drop dup tkv 0? ( 2drop ; ) drop jtarget 'jt ! "jmp ~" ,asm 1 vs.dead ; )
-	10 =? ( drop jtarget 'jt ! "jmp ~" ,asm 1 vs.dead ; )
-	11 =? ( drop gk11 ; )
+	t.; =? ( 2drop "ret" ,asm 1 vs.dead ; )
+	t.( =? ( 2drop ; )
+	t.) =? ( drop dup tkv 0? ( 2drop ; ) drop jtarget 'jt ! "jmp ~" ,asm 1 vs.dead ; )
+	t.[ =? ( drop jtarget 'jt ! "jmp ~" ,asm 1 vs.dead ; )
+	t.] =? ( drop gk11 ; )
 	swap drop gfrag ;
 
 :gnorm | tok -- tok ; the state before the code of the token
 	dup $ff and
-	7 =? ( drop vs.ret ; )
-	9 =? ( drop dup jtarget vs.exitto ; ) drop
+	t.; =? ( drop vs.ret ; )
+	t.) =? ( drop dup jtarget vs.exitto ; ) drop
 	vs.norm ;
 
 :gclob | tok -- tok ; the code of the token can write any register
-	dup $ff and dup 2 =? ( $fff vs.clob ) drop 11 >? ( $fff vs.clob ) drop ;
+	dup $ff and dup t.call =? ( $fff vs.clob ) drop t.ex >=? ( $fff vs.clob ) drop ;
 
 #skip		| tokens already generated
 
@@ -203,7 +198,7 @@
 	'tcur ! ;
 
 :gcpick | tok off -- tok ; the source is a cell of the stack
-	drop dup $ff and 17 >=? ( 1 'cdp +! ) drop	| the comparand is still on the top
+	drop dup tp.two tk? 1? ( 1 'cdp +! ) drop	| the comparand is still on the top
 	cdp vs.cpick ;
 
 :gcsrc | tok off -- tok
@@ -218,11 +213,11 @@
 :gentoken | tok --
 	skip 1? ( drop -1 'skip +! drop ; ) drop
 	csel? 1? ( gencsel ; ) drop
-	dup $ff and 13 25 in? ( over jtarget 'jt ! ) drop
+	dup tp.cond tk? 1? ( over jtarget 'jt ! ) drop
 	dup vs.tok 1? ( 2drop ; ) drop
 	gnorm gclob
 	dup $ff and
-	6 >? ( gbase ; )
+	t.str >? ( gbase ; )
 	drop gk2 ;			| only the call of a word is made here
 
 |---------------------------------------------------------------
@@ -239,9 +234,9 @@
 	( over <? c@+ 92 =? ( drop 47 ) ,c ) 3drop ,lf ;
 
 :callty? | tok -- f ; a call that needs the canonical state ( not a call to a fast word , not a SYS of the tape )
-	dup $ff and 2 =? ( drop tkv vs.isfast 0? ( drop 1 ; ) drop 0 ; )
-	12 =? ( 2drop 1 ; )
-	127 >? ( drop vs.sysok 0? ( drop 1 ; ) drop 0 ; )
+	dup $ff and t.call =? ( drop tkv vs.isfast 0? ( drop 1 ; ) drop 0 ; )
+	t.ex =? ( 2drop 1 ; )
+	t.loadlib >=? ( drop vs.sysok 0? ( drop 1 ; ) drop 0 ; )
 	2drop 0 ;
 
 :hascall | idx -- f ; a call inside the loop that starts here
@@ -273,7 +268,7 @@
 	vs.norm drop ;
 
 :tk1 | tok -- ; 'word : the address of the word is taken
-	dup $ff and 3 <>? ( 2drop ; ) drop
+	dup $ff and t.adr <>? ( 2drop ; ) drop
 	tkv 1 wf+ ;
 
 :scantaken | --
@@ -298,23 +293,6 @@
 	widx
 	( 1? 1- over 3 << lstate + 0 swap ! swap 1+ swap ) 2drop ;
 
-:winloop? | idx -- f ; head of a loop with a window state
-	dup 3 << lpe + @ 0? ( nip ; ) drop
-	lblkind 1 =? ( drop 1 ; ) drop 0 ;
-
-:hasloop? | w -- f ; a loop whose head has a window state
-	widx ( 1? 1- over winloop? 1? ( 3drop 1 ; ) drop swap 1+ swap ) 2drop 0 ;
-
-:preset1 | idx -- ; the head of the loop takes the state that its closing has naturally
-	dup 3 << lpe + @ 0? ( 2drop ; ) drop
-	dup lblkind 1 <>? ( 2drop ; ) drop
-	dup 3 << bkst + @ 0? ( 2drop ; )
-	over 3 << lstate + ! drop ;
-
-:presetheads | nro --
-	widx
-	( 1? 1- over preset1 swap 1+ swap ) 2drop ;
-
 |--- a pass that is thrown away does not count in the statistics
 #cvars 'nins 'nout 'irok 'irfail 'irwin 'irlab 'ircall
 #csave * 256
@@ -333,16 +311,9 @@
 	0 ( 7 <? dup 3 << cslot + @ over 3 << 'cvars + @ ! 1+ ) drop
 	'here ! opt.clear ;
 
-:genloops | w -- ; a word with loops is generated twice: the second time the heads have the state of the closings
-	dup markword
-	dup hasloop? 0? ( drop genword ; ) drop
-	snap
-	1 'lpass !
-	over genword
-	0 'lpass !
-	rewind
-	dup clrst dup presetheads
-	genword ;
+| markword finds the labels first ; the state of a label comes from the first exit that arrives
+:genfun | w --
+	dup markword genword ;
 
 :rv.set | w -- w ; the R stack of a word is virtual if it has no anonymous words
 	0 'rvirt !
@@ -350,14 +321,14 @@
 
 :gen.slow | w -- ; a normal word: again with the R stack in x86 if the virtual one does not fit
 	0 'gff !
-	rvirt 0? ( drop genloops ; ) drop
-	snap over genloops
+	rvirt 0? ( drop genfun ; ) drop
+	snap over genfun
 	rfail 0? ( drop -1 'cd +! 2drop ; ) drop
-	rewind dup clrst 0 'rvirt ! genloops ;
+	rewind dup clrst 0 'rvirt ! genfun ;
 
 :gen.fast | w --
 	1 'gff !
-	snap over genloops
+	snap over genfun
 	vs.fbad rfail or 1? ( drop rewind
 		dup clrst
 		rvirt 1? ( drop 0 'rvirt ! gen.fast ; ) drop
@@ -369,8 +340,8 @@
 
 :ur1 | tok -- f ; an ex or a call to an unreliable word
 	dup $ff and
-	12 =? ( 2drop 1 ; )
-	2 =? ( drop tkv 2 wf? ; )
+	t.ex =? ( 2drop 1 ; )
+	t.call =? ( drop tkv 2 wf? ; )
 	2drop 0 ;
 
 :unr? | w -- f
@@ -424,7 +395,7 @@
 
 |--- the source of each string of the code
 :mapstr1 | tok --
-	dup $ff and 6 <>? ( 2drop ; ) drop
+	dup $ff and t.str <>? ( 2drop ; ) drop
 	dup tkv 3 << strsrc + dup @ 1? ( 3drop ; ) drop
 	swap ssrc swap ! ;
 
@@ -470,16 +441,16 @@
 
 :gdtoken | tok --
 	dup $ff and
-	0 =? ( drop 40 >>> src + str>anro nip ditemn ; )
-	1 =? ( drop tks ditemn ; )
-	5 =? ( drop 3 )
-	3 =? ( drop tkv ditemw ; )
-	6 =? ( drop ssrc ditems ; )
-	8 =? ( 2drop 1 'dsz ! ; )
-	9 =? ( 2drop 8 'dsz ! ; )
-	10 =? ( 2drop 4 'dsz ! ; )
-	11 =? ( 2drop 8 'dsz ! ; )
-	51 =? ( 2drop 0 'dsz ! ; )
+	t.lits =? ( drop 40 >>> src + str>anro nip ditemn ; )
+	t.lit =? ( drop tks ditemn ; )
+	t.vadr =? ( drop t.adr )
+	t.adr =? ( drop tkv ditemw ; )
+	t.str =? ( drop ssrc ditems ; )
+	t.( =? ( 2drop 1 'dsz ! ; )
+	t.) =? ( 2drop 8 'dsz ! ; )
+	t.[ =? ( 2drop 4 'dsz ! ; )
+	t.] =? ( 2drop 8 'dsz ! ; )
+	t.* =? ( 2drop 0 'dsz ! ; )
 	2drop ;
 
 :gendata | nro --
@@ -527,6 +498,7 @@
 		1+ ) 2drop ;
 
 :compiling..
+	tk.init
 	bo.load
 	targetplain
 	osgen bo.osname "target: %s" blog
@@ -537,7 +509,6 @@
 	'lpe cnttok 3 << zalloc
 	'lstate cnttok 3 << zalloc
 	'wsigs cntdef 3 << zalloc
-	'bkst cnttok 3 << zalloc
 	mapstrs
 	filecode
 	filedata

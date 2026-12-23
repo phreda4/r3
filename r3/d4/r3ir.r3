@@ -27,6 +27,7 @@
 ^r3/lib/str.r3
 ^r3/d4/r3token.r3
 ^r3/d4/r3opt1.r3
+^r3/d4/r3tkp.r3
 
 |---------------------------------------------------------------
 | CELLS
@@ -1191,14 +1192,8 @@
 ::vs.lpost | idx kind -- ; after the label: the entry of the block is the state of the label
 	drop lst@ unpackst ent.fromT 0 'deadf ! ;
 
-##bkst 0			| for each token: the state that the closing of a loop has naturally ( pass 1 of the word )
-##lpass 0			| 1 = first pass of a word with loops: the closings record their natural state
-#tli
-
 ::vs.exitto | idx -- ; jump to the label idx ( the closing of a loop )
-	lpass 0 eq? deadf or 1? ( drop lt.set exit.run ent.canon ; ) drop
-	'tli ! 0 'tdef ! -1 'tlab !
-	exit.run packst tli bkst lset ent.canon ;
+	lt.set exit.run ent.canon ;
 
 |---------------------------------------------------------------
 | SIGNATURES : fast words get their inputs and give their outputs in registers
@@ -1766,7 +1761,7 @@
 #fvar #fvv #nsa
 
 :sysn | -- n
-	vtk $ff and 130 - ;
+	vtk $ff and t.sys0 - ;
 
 :oss | win other -- x ; by the target
 	osgen 0? ( 2drop ; ) drop nip ;
@@ -1785,9 +1780,9 @@
 
 ::vs.sysok | tok -- f ; this SYS/LOADLIB/GETPROC token is an op of the tape
 	$ff and
-	128 <? ( drop 0 ; )
-	130 <? ( drop libops? ; )
-	130 - osmax >? ( drop 0 ; ) drop libops? ;
+	t.loadlib <? ( drop 0 ; )
+	t.sys0 <? ( drop libops? ; )
+	t.sys0 - osmax >? ( drop 0 ; ) drop libops? ;
 
 :sys.cls | k -- c ; class of the argument k
 	"CDEF" "ISDCEF" oss + c@ ;
@@ -1841,7 +1836,7 @@
 	vs.matall vtop vpush ;
 
 ::vs.csel | cond -- ; cond : the token of the condition , 13..24
-	13 - 3 << 'cselv + @ ex ;
+	t.0? - 3 << 'cselv + @ ex ;
 
 #vw
 'v.l0 'v.l1 'v.call 'v.l3 'v.l4 'v.l3 'v.l6 		| .lits .lit .word .wadr .var .vadr .str
@@ -1863,25 +1858,6 @@
 
 ::vs.handled? | i -- f ; the base word i has a handler
 	7 + 'vw lget 'v.no <>? ( drop 1 ; ) drop 0 ;
-
-:keepsc? | tok -- f ; tokens that keep the scaled cells: pushes , shuffles , + and <<
-	$ff and
-	1 <=? ( drop 1 ; )
-	3 <? ( drop 0 ; )
-	6 <=? ( drop 1 ; )
-	26 <? ( drop 0 ; )
-	41 <=? ( drop 1 ; )
-	49 =? ( drop 1 ; ) 53 =? ( drop 1 ; )
-	drop 0 ;
-
-:keepoff? | tok -- f ; tokens that keep the cells base+k: the ones of the scaled cells , - and the memory words
-	dup keepsc? 1? ( 2drop 1 ; ) drop
-	$ff and
-	50 =? ( drop 1 ; )
-	66 69 in? ( drop 1 ; )
-	74 77 in? ( drop 1 ; )
-	82 85 in? ( drop 1 ; )
-	drop 0 ;
 
 |--- V is full: normalize, but the constants and labels of the top 3 cells stay as such
 | ( the value is also stored by vs.norm, so the cell and its place in memory agree )
@@ -1910,6 +1886,6 @@
 	vn 8 >? ( vs.over ) drop
 	nt 250 >? ( vs.over ) drop
 	nid 200 >? ( vs.over ) drop
-	dup keepsc? 0? ( vs.mat8 ) drop
-	dup keepoff? 0? ( vs.mat9 ) drop
+	dup tp.scaled tk? 0? ( vs.mat8 ) drop
+	dup tp.scaled tp.offset or tk? 0? ( vs.mat9 ) drop
 	dup 'vtk ! $ff and 'vw lget ex ;
