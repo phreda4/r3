@@ -6,7 +6,7 @@
 |
 |   1 PLAIN          r3plain.r3         source -> mem/plain.r3
 |   2 MACHINE CODE   plain.r3 -> executable
-|     a generate asm   r3comp4.r3 | r3comp.r3   -> asm/code.asm asm/data.asm asm/set.asm
+|     a generate asm   r3comp4.r3   -> asm/code.asm asm/data.asm asm/set.asm
 |     b assemble       script of asm/ (see r3backend.r3: container, assembler)  -> executable
 |     c run
 |
@@ -144,7 +144,7 @@
 	0 okst ;
 
 :genprog | -- str
-	bo.gen 1? ( drop "r3/d4/r3comp4.r3" ; ) drop "r3/d4/r3comp.r3" ;
+	"r3/d4/r3comp4.r3" ;
 
 :allexist | -- 0/1
 	"asm/code.asm" filexist 0? ( ; ) drop
@@ -238,13 +238,12 @@
 	'bo.inline 'lopt 8 + chg?	1? ( 0 stale calcstats tuR! ) drop
 	'bo.budget 'lopt 16 + chg?	1? ( 0 stale tuR! ) drop
 	'bo.unroll 'lopt 24 + chg?	1? ( 0 stale tuR! ) drop
-	'bo.gen 'lopt 32 + chg?		1? ( 1 stale tuR! ) drop
 	'bo.align 'lopt 48 + chg?	1? ( 1 stale tuR! ) drop
 	'bo.term 'lopt 40 + chg?	1? ( 2 stale tuR! ) drop ;
 
 |---- focus by panel: Tab / Shift+Tab change panel, up / down move inside the first four
-|     widgets of each panel, in draw order: Target 0-4, Inline 5-9, Budget 10-13, Machine code 14-16, Output 17
-#pstart 0 5 10 14 17 18
+|     widgets of each panel, in draw order: Target 0-4, Inline 5-9, Budget 10-13, Machine code 14-15, Output 16
+#pstart 0 5 10 14 16 17
 
 :pstart@ | n -- id
 	3 << 'pstart + @ ;
@@ -306,8 +305,6 @@
 :panelMachine
 	.wborde tuWin $1 " 2 Machine code " .wtitle
 	1 1 flpad
-	1 'bo.gen "generator ir  (r3comp4)" tuRadio
-	0 'bo.gen "generator simple (r3comp)" tuRadio
 	'bo.term "terminal safe" tuCheck
 	'bo.align "align loops" tuCheck
 	fDi fhome

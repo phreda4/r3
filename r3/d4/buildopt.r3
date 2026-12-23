@@ -15,7 +15,7 @@
 ##bo.inline 7		| max tokens of a word to inline (0 = no inline)
 ##bo.budget 2		| growth allowed when inlining a word with several calls (x inline)
 ##bo.unroll 0		| 1 = unroll format strings of ,print / sprint
-##bo.gen 1			| generator of the assembler text: 0 simple (r3comp), 1 ir (r3comp4)
+##bo.gen 1			| not used ( it was the generator ) , keeps its place in build.mem
 ##bo.term 0		| 1 = terminal-safe container (the _t files of asm/)
 ##bo.align 0		| 1 = align 16 the head of the loops (r3comp4)
 

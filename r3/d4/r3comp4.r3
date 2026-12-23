@@ -293,6 +293,23 @@
 	widx
 	( 1? 1- over 3 << lstate + 0 swap ! swap 1+ swap ) 2drop ;
 
+:winloop? | idx -- f ; head of a loop with a window state
+	dup 3 << lpe + @ 0? ( nip ; ) drop
+	lblkind 1 =? ( drop 1 ; ) drop 0 ;
+
+:hasloop? | w -- f ; a loop whose head has a window state
+	widx ( 1? 1- over winloop? 1? ( 3drop 1 ; ) drop swap 1+ swap ) 2drop 0 ;
+
+:preset1 | idx -- ; the head of the loop takes the state that its closing has naturally
+	dup 3 << lpe + @ 0? ( 2drop ; ) drop
+	dup lblkind 1 <>? ( 2drop ; ) drop
+	dup 3 << bkst + @ 0? ( 2drop ; )
+	over 3 << lstate + ! drop ;
+
+:presetheads | nro --
+	widx
+	( 1? 1- over preset1 swap 1+ swap ) 2drop ;
+
 |--- a pass that is thrown away does not count in the statistics
 #cvars 'nins 'nout 'irok 'irfail 'irwin 'irlab 'ircall
 #csave * 256
@@ -311,9 +328,16 @@
 	0 ( 7 <? dup 3 << cslot + @ over 3 << 'cvars + @ ! 1+ ) drop
 	'here ! opt.clear ;
 
-| markword finds the labels first ; the state of a label comes from the first exit that arrives
-:genfun | w --
-	dup markword genword ;
+:genloops | w -- ; a word with loops is generated twice: the second time the heads have the state of the closings
+	dup markword
+	dup hasloop? 0? ( drop genword ; ) drop
+	snap
+	1 'lpass !
+	over genword
+	0 'lpass !
+	rewind
+	dup clrst dup presetheads
+	genword ;
 
 :rv.set | w -- w ; the R stack of a word is virtual if it has no anonymous words
 	0 'rvirt !
@@ -321,14 +345,14 @@
 
 :gen.slow | w -- ; a normal word: again with the R stack in x86 if the virtual one does not fit
 	0 'gff !
-	rvirt 0? ( drop genfun ; ) drop
-	snap over genfun
+	rvirt 0? ( drop genloops ; ) drop
+	snap over genloops
 	rfail 0? ( drop -1 'cd +! 2drop ; ) drop
-	rewind dup clrst 0 'rvirt ! genfun ;
+	rewind dup clrst 0 'rvirt ! genloops ;
 
 :gen.fast | w --
 	1 'gff !
-	snap over genfun
+	snap over genloops
 	vs.fbad rfail or 1? ( drop rewind
 		dup clrst
 		rvirt 1? ( drop 0 'rvirt ! gen.fast ; ) drop
@@ -509,6 +533,7 @@
 	'lpe cnttok 3 << zalloc
 	'lstate cnttok 3 << zalloc
 	'wsigs cntdef 3 << zalloc
+	'bkst cnttok 3 << zalloc
 	mapstrs
 	filecode
 	filedata

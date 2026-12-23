@@ -1192,8 +1192,14 @@
 ::vs.lpost | idx kind -- ; after the label: the entry of the block is the state of the label
 	drop lst@ unpackst ent.fromT 0 'deadf ! ;
 
+##bkst 0			| for each token: the state that the closing of a loop has naturally ( pass 1 of the word )
+##lpass 0			| 1 = first pass of a word with loops: the closings record their natural state
+#tli
+
 ::vs.exitto | idx -- ; jump to the label idx ( the closing of a loop )
-	lt.set exit.run ent.canon ;
+	lpass 0 eq? deadf or 1? ( drop lt.set exit.run ent.canon ; ) drop
+	'tli ! 0 'tdef ! -1 'tlab !
+	exit.run packst tli bkst lset ent.canon ;
 
 |---------------------------------------------------------------
 | SIGNATURES : fast words get their inputs and give their outputs in registers

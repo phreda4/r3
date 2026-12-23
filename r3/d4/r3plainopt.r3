@@ -1011,10 +1011,10 @@
 	'cres !
 	cadr blockscan 'csemi ! 'cend !
 	cres 0? ( drop popops cend ; ) drop						| false: the block is removed
-	csemi 0? ( drop popops cend 8 - cadr 8 + procrange cend ; ) drop	| true: only the block
+	csemi 0? ( drop popops cend dup 8 - cadr 8 + procrange ; ) drop	| true: only the block
 	wend 0? ( drop 0 ; ) drop								| true with ; : the rest of the word is dead
 	depth0? 0? ( drop 0 ; ) drop
-	popops csemi cadr 8 + procrange csemi @ ,t wend ;
+	popops csemi dup cadr 8 + procrange @ ,t wend ;
 
 :cond0tk | t -- t'/0 ; condition with 0 as compare literal
 	19 =? ( drop 13 ; ) 22 =? ( drop 14 ; ) 17 =? ( drop 16 ; ) 20 =? ( drop 15 ; )
