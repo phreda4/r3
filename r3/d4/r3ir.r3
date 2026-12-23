@@ -1820,22 +1820,25 @@
 	libops? 0? ( drop 0 ; ) drop
 	"BS||A|cinvoke64 GetProcAddress,rbx,rsi" "IS||A|acall dlsym" oss vop drop sysfin ;
 
-|--- ?? ( n nip ) and ?? ( drop n ) : the value changes to n if the condition holds , with no jump
-| the constant is on the top , in a register ( cmov takes no constant )
-:c.z "Rr||R|test #1,#1;cmovz #1,#0" vop drop ;
-:c.nz "Rr||R|test #1,#1;cmovnz #1,#0" vop drop ;
-:c.pos "Rr||R|test #1,#1;cmovns #1,#0" vop drop ;
-:c.neg "Rr||R|test #1,#1;cmovs #1,#0" vop drop ;
-:c.lt "RGr||R|cmp #2,#1;cmovl #2,#0" vop drop ;
-:c.gt "RGr||R|cmp #2,#1;cmovg #2,#0" vop drop ;
-:c.eq "RGr||R|cmp #2,#1;cmove #2,#0" vop drop ;
-:c.ge "RGr||R|cmp #2,#1;cmovge #2,#0" vop drop ;
-:c.le "RGr||R|cmp #2,#1;cmovle #2,#0" vop drop ;
-:c.ne "RGr||R|cmp #2,#1;cmovne #2,#0" vop drop ;
-:c.and "RGr||R|test #2,#1;cmovnz #2,#0" vop drop ;
-:c.nand "RGr||R|test #2,#1;cmovz #2,#0" vop drop ;
+|--- ?? ( S nip ) and ?? ( drop S ) : the top changes to S if the condition holds , with no jump
+| S is on the top : a register or memory as it is ( class H ) , a constant or an address in a register
+:c.z "RH||R|test #1,#1;cmovz #1,#0" vop drop ;
+:c.nz "RH||R|test #1,#1;cmovnz #1,#0" vop drop ;
+:c.pos "RH||R|test #1,#1;cmovns #1,#0" vop drop ;
+:c.neg "RH||R|test #1,#1;cmovs #1,#0" vop drop ;
+:c.lt "RGH||R|cmp #2,#1;cmovl #2,#0" vop drop ;
+:c.gt "RGH||R|cmp #2,#1;cmovg #2,#0" vop drop ;
+:c.eq "RGH||R|cmp #2,#1;cmove #2,#0" vop drop ;
+:c.ge "RGH||R|cmp #2,#1;cmovge #2,#0" vop drop ;
+:c.le "RGH||R|cmp #2,#1;cmovle #2,#0" vop drop ;
+:c.ne "RGH||R|cmp #2,#1;cmovne #2,#0" vop drop ;
+:c.and "RGH||R|test #2,#1;cmovnz #2,#0" vop drop ;
+:c.nand "RGH||R|test #2,#1;cmovz #2,#0" vop drop ;
 
 #cselv 'c.z 'c.nz 'c.pos 'c.neg 'c.lt 'c.gt 'c.eq 'c.ge 'c.le 'c.ne 'c.and 'c.nand
+
+::vs.cpick | d -- ; a copy of the cell at the depth d
+	vs.matall vtop vpush ;
 
 ::vs.csel | cond -- ; cond : the token of the condition , 13..24
 	13 - 3 << 'cselv + @ ex ;

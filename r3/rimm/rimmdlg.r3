@@ -6,7 +6,7 @@
 |   uiTooltip | "text" --                   call it after a widget: shown when the mouse rests on it
 |
 | The strings are copied: temporary strings (sprint) can be used.
-| Enter accepts, ESC cancels (in a message both close it).
+| Enter accepts, ESC or a press outside cancels (in a message all close it).
 | (if the program exits with ESC, it also gets that key)
 |
 ^r3/lib/str.r3
@@ -41,6 +41,7 @@
 	colBorde fx fy fw fh rect
 	'dkeys uiFocus
 	sdlkey >esc< =? ( 2 'dres ! ) drop
+	uiClickOut? 1? ( 2 'dres ! ) drop
 	colFillN fx fy fw rh 8 + frect
 	colText 'dtit ttwritec
 	rh 12 + 'cy +!

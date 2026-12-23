@@ -5,6 +5,7 @@
 | mouse: left = tool (click) | right drag = orbit | middle drag = pan | wheel = zoom
 | V F G = attach / erase / paint | 1 2 3 = voxel / line / box | X = cancel the first point
 | U o Ctrl+Z = undo | Ctrl+Y = redo (32 niveles, por sprite; Del pide confirmacion)
+| I = cuentagotas | J K = simetria X Z | H = grilla de piso
 | W S = zoom, A D Q E = pan | F1 shadows | F2 SSAO | F3 view panel | F5 tools
 | color: selector rimmcolor + paleta rapida (izquierdo elige, derecho guarda el color actual) + material
 |
@@ -217,8 +218,16 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	1 =? ( drop 0 vocc! ; )
 	drop vocc? 1? ( drop curc vcolset ; ) drop ;
 
+#showG 1					| 1 = grilla de piso
+#mirx 0					| 1 = simetria en X
+#mirz 0					| 1 = simetria en Z
+#pmode 0					| modo al que vuelve el cuentagotas
+
 :cellapply | x y z --
-	'vz ! 'vy ! 'vx ! applycell ;
+	'vz ! 'vy ! 'vx ! applycell
+	mirx 1? ( nv 1- vx - 'vx ! applycell ) drop
+	mirz 1? ( nv 1- vz - 'vz ! applycell
+		mirx 1? ( nv 1- vx - 'vx ! applycell ) drop ) drop ;
 
 :eachvox | 'op --
 	0 ( nv <? dup 'vz !
@@ -565,6 +574,10 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 :pickhover
 	pickat dup 'curok ! 1? ( drop preview ; ) drop
 	aok 1? ( pvbuf ssm_rest -1 'pkey ! ) drop ;
+:pickcolor | toma el color del voxel apuntado y vuelve a la herramienta anterior
+	tx 'vx ! ty 'vy ! tz 'vz !
+	curspr vci vlayer ssm_vcol@ $ffffffff and 'ccol ! pmode 'bmode ! ;
+:setpick bmode 3 =? ( drop ; ) 'pmode ! cancel 3 'bmode ! ;
 :toolpress | boton izquierdo abajo: paint con forma voxel (arrastrando continua)
 	pickat dup 'curok ! 0? ( drop ; ) drop
 	bshape 0? ( drop bmode 2 =? ( drop pushundo tx ty tz cellapply tkey 'lkey ! ; ) drop ; ) drop ;
@@ -577,6 +590,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	pushundo drawshape ;		| pushundo restaura el original antes de guardarlo
 :toolclick | click (boton soltado dentro): attach / erase voxel, y puntos de linea y caja
 	pickat dup 'curok ! 0? ( drop ; ) drop
+	bmode 3 =? ( drop pickcolor ; ) drop
 	bshape 0? ( drop bmode 2 <>? ( drop pushundo tx ty tz cellapply ; ) drop ; ) drop
 	shapeclick ;
 
@@ -632,11 +646,23 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	over half * over half * half + 0 qxx $4080ff00 axbar
 	2drop ;
 
+:floorbar | x y z q --		; barra fina del piso, instancia bi
+	oscl 1 $38383800 bi ss3dset
+	oscl 0.08 *. oscl oscl 0.08 *. bi ss3dscl3
+	1 'bi +! ;
+:floorgrid | --				; lineas cada 4 voxeles (los bordes ya son las aristas)
+	showG 0? ( drop ; ) drop
+	4 ( nv <? dup vox * half -		| g p
+		0 -0.004 pick2 qzz floorbar		| a lo largo de x, en z = p
+		dup -0.004 0 qxx floorbar		| a lo largo de z, en x = p
+		drop 4 + ) drop ;
+
 :axes
 	camsides 3 'bi !
 	-1 -1 ebx -1 1 ebx 1 -1 ebx 1 1 ebx
 	-1 -1 eby -1 1 eby 1 -1 eby 1 1 eby
 	-1 -1 ebz -1 1 ebz 1 -1 ebz 1 1 ebz
+	floorgrid
 	bi ss3dlen! ;
 
 :placeall
@@ -1050,7 +1076,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 		1+ ) drop
 	4 4 uiPad ;
 
-#lmode "attach (V)" "erase (F)" "paint (G)" 0
+#lmode "attach (V)" "erase (F)" "paint (G)" "pick (I)" 0
 #lshape "voxel (1)" "line (2)" "box (3)" 0
 
 :toolpanel
@@ -1061,8 +1087,11 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	$ffffffff 'fcolor !
 	"L pick / R store" uiLabelC
 	'ccol uiColorMatH
+	bmode 3 <>? ( dup 'pmode ! ) drop
 	'bmode 'lmode uiRadio
 	'bshape 'lshape uiRadio
+	'mirx "mirror X (J)" uiSwitch
+	'mirz "mirror Z (K)" uiSwitch
 	uiPop ;
 
 :pgprev spage 1- 0 max 'spage ! ;
@@ -1112,6 +1141,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	uiPop ;
 
 :tgcull savecull 1 xor 'savecull ! ;
+:tgG showG 1 xor 'showG ! ;
 :cullname | -- str
 	savecull 1? ( drop "Compact save: on" ; ) drop "Compact save: off" ;
 :menufile
@@ -1138,7 +1168,8 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	'vside "Side" uiMItem
 	uiMSep
 	'tgT "Tools panel     F5" uiMItem
-	'tgV "View panel      F3" uiMItem ;
+	'tgV "View panel      F3" uiMItem
+	'tgG "Floor grid      H" uiMItem ;
 :menubuild
 	'a_clear "Clear" uiMItem
 	'a_fill "Fill" uiMItem
@@ -1194,7 +1225,8 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	'shadowon "Shadows (F1)" uiSwitch
 	shadowon 1? ( sun ) drop
 	'rl_ao_on "SSAO (F2)" uiSwitch
-	'rl_aa_on "FXAA" uiSwitch ;
+	'rl_aa_on "FXAA" uiSwitch
+	'showG "Floor grid (H)" uiSwitch ;
 :secbuild
 	'a_clear "clear" uiNBtn 'a_fill "fill" uiNBtn 'a_rev "reverse" uiNBtn uiLn
 	'a_sphere "sphere" uiNBtn 'a_cyl "cylinder" uiNBtn uiLn
@@ -1272,6 +1304,10 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	<1> =? ( kk 1? ( 0 'bshape ! cancel ) drop ) <2> =? ( kk 1? ( 1 'bshape ! cancel ) drop ) <3> =? ( kk 1? ( 2 'bshape ! cancel ) drop )
 	<x> =? ( kk 1? ( cancel ) drop )
 	<u> =? ( kk 1? ( undo ) drop ) <z> =? ( ccmod 1? ( undo ) drop ) <y> =? ( ccmod 1? ( redo ) drop )
+	<i> =? ( kk 1? ( setpick ) drop )
+	<j> =? ( kk 1? ( mirx 1 xor 'mirx ! ) drop )
+	<k> =? ( kk 1? ( mirz 1 xor 'mirz ! ) drop )
+	<h> =? ( kk 1? ( showG 1 xor 'showG ! ) drop )
 	<f1> =? ( shadowon 1 xor 'shadowon ! )
 	<f2> =? ( rl_ao_on 1 xor 'rl_ao_on ! )
 	<f3> =? ( tgV ) <f5> =? ( tgT )
@@ -1309,7 +1345,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	ccolor 'curc !
 	curspr ssm_edit
 	ssm_image
-	16 ss3dmem
+	48 ss3dmem				| modelo, cursor, ancla, aristas y piso
 	h_reset 0 'modif ! ;
 
 : | <<<<<<<< Boot

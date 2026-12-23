@@ -442,6 +442,13 @@
 ::uiMouseIn? | x y w h -- flag ; the mouse is inside that rectangle and can reach it
 	inrect? 0? ( ; ) drop covered? 1? ( drop 0 ; ) drop -1 ;
 
+#popout			| 1: the button was pressed outside (uiClickOut?)
+
+::uiClickOut? | -- flag ; a click outside the current frame, true on release (so it does not reach what is below)
+	uibtnprev 0? ( sdlb 1? ( fx fy fw fh uiMouseIn? 0? ( 1 'popout ! ) drop ) drop ) drop
+	sdlb 1? ( drop 0 ; ) drop
+	popout 0 'popout ! ;
+
 ::uiPopClose | -- ; call it inside a pop-up: ESC or a press out of the pop-up and of its widget closes it
 	under 1? ( drop ; ) drop
 	sdlkey >esc< =? ( drop uiExitWidget ; ) drop

@@ -122,17 +122,33 @@
 :lblset2 | idx --
 	lbl + 2 swap c! ;
 
-:lit? | tok -- f ; a number
-	$ff and 2 <? ( drop 1 ; ) drop 0 ;
+:pure? | tok -- f ; only pushes a value : number , var , address , string , r@ , a> , b>
+	$ff and
+	2 <? ( drop 1 ; ) 2 =? ( drop 0 ; ) 6 <=? ( drop 1 ; )
+	44 =? ( drop 1 ; ) 87 =? ( drop 1 ; ) 102 =? ( drop 1 ; )
+	drop 0 ;
 
-| tcur is a condition followed by ( n nip ) or ( drop n ) : the offset of the n , or 0
+:pickd | tok -- d ; the depth that dup over pick2..pick4 copy , -1 = other token
+	$ff and
+	26 =? ( drop 0 ; ) 28 <? ( drop -1 ; ) 31 <=? ( 27 - ; )
+	drop -1 ;
+
+#cdp		| depth of the source in the stack , -1 = the source is a token that pushes it
+#cnd
+
+:csrc? | tok ndrop -- f ; the S of ( drop S ) has one cell less than the one of ( S nip )
+	'cnd !
+	dup pickd +? ( nip cnd + dup 'cdp ! 0? ( ; ) drop 1 ; ) drop	| dup nip does nothing
+	-1 'cdp ! pure? ;
+
+| tcur is a condition followed by ( S nip ) or ( drop S ) : the offset of the S , or 0
 :csel? | -- off
 	tcur @ $ff and 13 <? ( drop 0 ; ) 24 >? ( drop 0 ; ) drop
 	tcur 8 + @ $ff and 8 <>? ( drop 0 ; ) drop
 	tcur 32 + @ dup $ff and 9 <>? ( 2drop 0 ; ) drop
 	tkv 1? ( drop 0 ; ) drop				| the ) of a loop
-	tcur 16 + @ $ff and 27 =? ( drop tcur 24 + @ lit? 1? ( drop 24 ; ) ; ) drop
-	tcur 24 + @ $ff and 33 =? ( drop tcur 16 + @ lit? 1? ( drop 16 ; ) ; ) drop
+	tcur 16 + @ $ff and 27 =? ( drop tcur 24 + @ 1 csrc? 1? ( drop 24 ; ) ; ) drop
+	tcur 24 + @ $ff and 33 =? ( drop tcur 16 + @ 0 csrc? 1? ( drop 16 ; ) ; ) drop
 	0 ;
 
 :marktok | tok --
@@ -181,10 +197,20 @@
 
 #skip		| tokens already generated
 
-:gencsel | tok off -- ; the condition and its block are one op
+:gctok | tok off -- tok ; the source is a token : it pushes the value
 	tcur swap over + 'tcur !	| tok cur
-	tcur @ vs.tok drop		| the n
-	'tcur !
+	tcur @ vs.tok drop
+	'tcur ! ;
+
+:gcpick | tok off -- tok ; the source is a cell of the stack
+	drop dup $ff and 17 >=? ( 1 'cdp +! ) drop	| the comparand is still on the top
+	cdp vs.cpick ;
+
+:gcsrc | tok off -- tok
+	cdp -? ( drop gctok ; ) drop gcpick ;
+
+:gencsel | tok off -- ; the condition and its block are one op
+	gcsrc
 	vs.matall
 	$ff and vs.csel
 	4 'skip ! ;

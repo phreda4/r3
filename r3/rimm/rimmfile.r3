@@ -280,6 +280,7 @@
 	skinField sk
 	12 8 uiPad
 	sdlkey >esc< =? ( uiExitWidget ) drop
+	uiClickOut? 1? ( uiExitWidget ) drop
 	rh flpady + 2 * flpady + uiN
 	pathbar
 	'dname 1023 uiInputLine

@@ -152,16 +152,6 @@
 
 #wpdrawer 'wprgdraw
 
-:wpmkidx | -- (indices de la malla fija, se arman una sola vez)
-	'wpidx >a
-	0 ( WPG <?
-		0 ( WPG <?
-			over WPG 1 + * over +		| j i v0
-			dup da!+ dup 1 + da!+ dup WPG 2 + + da!+
-			dup WPG 2 + + da!+ dup WPG 1 + + da!+ da!+
-			1 + ) drop
-		1 + ) drop ;
-
 :spread | c -- s	canales argb en carriles de 16 bits (B R G A en 0 16 32 48)
 	dup $ff00ff and swap $ff00ff00 and 24 << or ;
 
@@ -174,7 +164,7 @@
 #wprl #wprr		| color izq/der de la fila (tint4)
 
 :wpshade | argb -- argb	aplica luz (rgb) y alpha
-	wpdl 1.0 - wpda 1.0 - or 0? ( drop ; ) drop
+	wpdl 1.0 - wpda 1.0 - or 0? ( drop ; ) drop | <<for burn shader
 	dup 24 >> $ff and wpda 1.0 clamp0max 8 >> * 8 >> 24 <<
 	swap wpdl 1.0 clamp0max 8 >> shadow8 or ;
 
@@ -543,9 +533,33 @@
 	wpnx wpny distfast wpnx 5.0 *. wpny 3.0 *. + sin 0.05 *. +
 	wpt 0.12 *. sin 0.35 *. 0.95 + - 4.0 *. 1.0 clamp0max	| g: 0 sano .. 1.0 quemado
 	dup dup 1.0 swap - *. 4.0 *.					| g brasa (el borde que arde)
-	$00ffffff $00ff7010 rot lerpc wpc $ff000000 and or 'wpc !
+	$ffffffff $00ff7010 rot lerpc 
+	wpc $ff000000 and or | remove for alpha (need in full the alpha remove)
+	'wpc !
 	0.75 *. 1.0 swap - wpdl *. 'wpdl ! ;
 
-|----- arranque
+|----- boot: make index
+:ver\
+	over WPG 1 + * over +	| v0
+	dup da!+ 			| 1
+	dup 1 + da!+ 		| 2
+	dup WPG 2 + + da!+	| 4
+	dup WPG 2 + + da!+  | 4
+	dup WPG 1 + + da!+  | 3
+	da!+ ;				| 1
+
+:ver/
+	2dup xor 
+	1 and? ( drop ver\ ; ) drop
+	over WPG 1 + * over +	| j i v0
+	dup da!+ 			| 1
+	dup 1 + da!+ 		| 2
+	dup WPG 1 + + da!+  | 3
+	dup 1 + da!+ 		| 2
+	dup WPG 2 + + da!+  | 4
+	WPG 1 + +  da!+ ;
+
 :
-	wpmkidx wpreset ;
+	'wpidx >a
+	0 ( WPG <? 0 ( WPG <? ver/ 1+ ) drop 1+ ) drop 
+	wpreset ;
