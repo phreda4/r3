@@ -107,7 +107,7 @@
 
 |---------------------------------------------------------------
 | PEEPHOLE : pending lines
-|   pk  0 none  1 call wN  2 jcc  3 jcc,jmp  4 call rcx
+|   pk  0 none  1 call wN  2 jcc  3 jcc,jmp  4 call rcx  6 shl reg,n
 |   rbp must be canonical ( rbd = 0 ) to join the lines
 |---------------------------------------------------------------
 #pend * 256		| first pending line
@@ -117,11 +117,36 @@
 #dead 0			| 1 = unreachable code ( after jmp / ret ) until the next label
 #tmpl * 256
 
-:pflush | -- ; the pending lines go to the output as they are
+|---------------------------------------------------------------
+| HELD LINE : the last plain instruction waits one step ( hk = 1 ) to join with the next one
+|   mov A,B ; add A,n          ->  lea A,[B+n]       ( 1 instruction less )
+|   add/sub/and/or/xor/neg A ; test A,A   ->  the test is not needed ( jz jnz js jns )
+|   mov A,B ; ... ; mov B,A    ->  the second is not written ( A and B were not written between )
+| trk = 1 : the last register copy  tra <- trb  is still valid ( forgotten at calls , jumps , labels )
+|---------------------------------------------------------------
+#hold * 256
+#hk 0
+#cur 0
+#sop * 16 #sa * 64 #sb * 128		| the new instruction : op , first operand , second
+#hop * 16 #ha * 64 #hb * 128		| the held one
+#trk 0
+#tra * 16 #trb * 16
+#cch 0
+#xop 0 #xa 0 #xb 0
+#regs "rax" "rcx" "rdx" "rbx" "rsi" "rdi" "r8" "r9" "r10" "r11" "r12" "r13" "r14" "r15" ( 0 )
+#wops "add" "sub" "and" "or" "xor" "imul" "shl" "sar" "shr" "lea" "movsx" "movsxd" "neg" "not" ( 0 )
+#fops "add" "sub" "and" "or" "xor" "neg" ( 0 )
+
+
+:pflush0 | -- ; the held line and the pending lines go to the output as they are
+	hk 1? ( 'hold emit1 0 'hk ! ) drop
 	pk 0? ( drop ; )
 	'pend emit1
 	3 =? ( 'pend2 emit1 ) drop
 	0 'pk ! ;
+
+:pflush | -- ; the same , and the register copy that is known is forgotten
+	0 'trk ! pflush0 ;
 
 :emitjmp | -- ; the pending call becomes jmp
 	o.tab "jmp " ,s 'pend 5 + ,s o.nl
@@ -180,11 +205,134 @@
 	pk 2 =? ( rbd 0? ( 2drop 'pend2 strcpy 3 'pk ! 1 'dead ! ; ) drop ) drop
 	pflush flushadd emit1 1 'dead ! ;
 
+#shp 0 #shn 0
+
+:shl.pre | t -- ; tmpl = "shl reg," of the line , shp = its comma , shn = its length
+	dup 44 findchar dup 'shp ! over - 1+ dup 'shn !
+	'tmpl -rot cmove
+	0 'tmpl shn + c! ;
+
+:putnum | n adr -- ; n 0..99
+	over 10 <? ( drop swap $30 + over c! 0 swap 1+ c! ; ) drop
+	over 10 / $30 + over c! swap 10 mod $30 + over 1+ c! 0 swap 2 + c! ;
+
+:shl.add? | n -- f ; the pending shift of the same register takes n more
+	pk 6 <>? ( 2drop 0 ; ) drop
+	'pend 'tmpl =pre 0? ( 3drop 0 ; ) 2drop
+	'pend shn + str>nro nip over + nip
+	dup 63 >? ( 2drop 0 ; ) drop
+	'pend shn + putnum 1 ;
+
+:i.shl | t -- ; shl reg,n  shl reg,m  ->  shl reg,n+m
+	dup shl.pre
+	shp 1+ str>nro swap c@ 0? ( drop shl.add? 1? ( 2drop ; ) drop pflush 'pend strcpy 6 'pk ! ; )
+	2drop pflush emit1 ;
+
 :i.jmp | t --
 	pflush flushadd emit1 1 'dead ! ;
 
-:i.line | t -- ; any other instruction
-	pflush emit1 ;
+:seq | a b -- f ; the two strings are equal
+	cmpstr 0? ( drop 1 ; ) drop 0 ;
+
+:inlist? | str 'list -- f
+	( dup c@ 1? drop
+		over over seq 1? ( 3drop 1 ; ) drop
+		>>0 ) 3drop 0 ;
+
+:reg? | str -- f ; a register of 64 bits ( no rsp , rbp )
+	'regs inlist? ;
+
+:dec? | str -- f ; a decimal number , with sign
+	dup c@ $2d =? ( swap 1+ swap ) drop
+	dup c@ 0? ( 2drop 0 ; ) drop
+	( c@+ 1? $30 <? ( 2drop 0 ; ) $39 >? ( 2drop 0 ; ) drop ) 2drop 1 ;
+
+:cpyto | src dst ch -- src' ; copy to dst until ch ( or the end ) , src' is at ch
+	'cch ! >b
+	( dup c@ 1? cch <>? drop c@+ cb!+ ) drop
+	0 cb!+ ;
+
+:split | str 'op 'a 'b -- ; "op a,b"
+	'xb ! 'xa ! 'xop !
+	xop 32 cpyto
+	dup c@ 1? ( swap 1+ swap ) drop
+	xa 44 cpyto
+	dup c@ 1? ( swap 1+ swap ) drop
+	xb 0 cpyto drop ;
+
+|--- the copy of registers
+:tr.set | -- ; the instruction is mov A,B
+	'sa 'tra strcpy 'sb 'trb strcpy 1 'trk ! ;
+
+:wreg? | -- f ; the destination is a register of the copy
+	trk 0? ( ; ) drop
+	'sa 'tra seq 1? ( ; ) drop
+	'sa 'trb seq ;
+
+:wclear 0 'trk ! ;
+
+:tr.alu | -- ; the op writes its first operand
+	'sop "imul" seq 1? ( 'sb c@ 0? ( 2drop wclear ; ) drop ) drop
+	'sa reg? 1? ( drop wreg? 1? ( wclear ) drop ; ) drop
+	'sa 91 findchar 0? ( wclear ) drop ;
+
+:tr.upd | -- ; the copy that is valid after the instruction ( sop sa sb )
+	'sop "mov" seq 1? ( drop
+		'sa reg? 1? ( drop
+			'sb reg? 1? ( drop tr.set ; ) drop
+			wreg? 1? ( wclear ) drop ; ) drop
+		'sa 91 findchar 0? ( wclear ) drop ; ) drop
+	'sop "cmp" seq 1? ( drop ; ) drop
+	'sop "test" seq 1? ( drop ; ) drop
+	'sop 'wops inlist? 1? ( drop tr.alu ; ) drop
+	wclear ;
+
+|--- joins of the held line with the new one
+:movmov? | -- f ; mov B,A that undoes a mov A,B
+	trk 0? ( ; ) drop
+	'sop "mov" seq 0? ( ; ) drop
+	'sa 'trb seq 0? ( ; ) drop
+	'sb 'tra seq ;
+
+:testelim? | -- f ; test A,A after an op that sets the flags of A
+	hk 0? ( ; ) drop
+	'sop "test" seq 0? ( ; ) drop
+	'sa 'sb seq 0? ( ; ) drop
+	'sa 'ha seq 0? ( ; ) drop
+	'sa reg? 0? ( ; ) drop
+	'hop 'fops inlist? ;
+
+:leafuse? | -- f ; mov A,B + add/sub A,n
+	hk 0? ( ; ) drop
+	'hop "mov" seq 0? ( ; ) drop
+	'ha reg? 0? ( ; ) drop
+	'hb reg? 0? ( ; ) drop
+	'ha 'hb seq 1? ( drop 0 ; ) drop
+	'sa 'ha seq 0? ( ; ) drop
+	'sb dec? 0? ( ; ) drop
+	'sb str>nro nip abs $7ffffff >? ( drop 0 ; ) drop
+	'sop "add" seq 1? ( drop 1 ; ) drop
+	'sop "sub" seq ;
+
+:,disp | n -- 
+	0? ( drop ; )
+	+? ( $2b ,c ) ,d ;
+
+:leagen | -- ; the held line becomes lea A,[B+n]
+	'sb str>nro nip
+	'sop "sub" seq 1? ( swap neg swap ) drop
+	ib "lea " ,s 'ha ,s ",[" ,s 'hb ,s ,disp "]" ,s ie
+	'hold strcpy
+	'hold 'hop 'ha 'hb split ;
+
+:hold.in | t -- ; a plain instruction
+	dup 'cur ! 'sop 'sa 'sb split
+	movmov? 1? ( drop ; ) drop
+	testelim? 1? ( drop ; ) drop
+	leafuse? 1? ( drop leagen tr.upd ; ) drop
+	pflush0 cur 'hold strcpy 1 'hk !
+	'hold 'hop 'ha 'hb split
+	tr.upd ;
 
 :dispatch | t --
 	"ret" =pre 1? ( drop i.ret ; ) drop
@@ -193,8 +341,9 @@
 	"call rcx" =pre 1? ( drop i.callx ; ) drop
 	"jmp l_" =pre 1? ( drop i.jmpl ; ) drop
 	"jmp " =pre 1? ( drop i.jmp ; ) drop
+	"shl " =pre 1? ( drop i.shl ; ) drop
 	dup c@ $6a =? ( drop i.jcc ; ) drop
-	i.line ;
+	hold.in ;
 
 |---------------------------------------------------------------
 |---------------------------------------------------------------
@@ -289,7 +438,7 @@
 ##opt.align 0		| 1 = the next label is aligned
 
 ::opt.label | "label:" --
-	rflush plb.out
+	0 'trk ! rflush plb.out
 	dead 1? ( drop pk 0? ( drop opt.noalias 0? ( drop dup "l_" =pre 1? ( 2drop 'plab strcpy 1 'plb ! ; ) drop ) ) ) drop
 	0 'dead !
 	pk 3 =? ( drop cclose ; ) drop
@@ -298,7 +447,7 @@
 	emitl ;
 
 ::opt.clear | -- ; the state of the optimizer ( the counters stay )
-	0 'rsa ! 0 'rsk ! 0 'rbd ! 0 'pk ! 0 'dead ! 0 'plb ! ;
+	0 'rsa ! 0 'rsk ! 0 'rbd ! 0 'pk ! 0 'dead ! 0 'plb ! 0 'hk ! 0 'trk ! ;
 
 ::opt.reset | --
 	0 'nins ! 0 'nout ! opt.clear ;

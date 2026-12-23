@@ -1,3 +1,4 @@
+|MEM 256
 | arena-vox.r3 - copy the 3dsprite with code
 | PHREDA 2026
 |
@@ -11,12 +12,27 @@
 | Voxels are compared one by one, and so is the number of tokens against the reference code.
 |
 | Puzzles: text files in the folder r3/r3vm/voxlevels/ (see voxlevels.r3 to create new ones).
-| Free mode: one cube, you write the code and see the result.
+| The menu is a table: solved or not, your best token count and the reference one.
 |
-| F1 run | F2 hint | F3 differences | F4 reset view | F5 axes | ESC back / quit
-| mouse: left drag = turn the cubes | right/middle = move | wheel = zoom
+| Free mode  : one 32^3 cube, palette colors, tic = time
+| Full color : one 32^3 cube, the code leaves $RRGGBBuma (1 = empty), tic = time
+| Multi      : NX x NY x NZ sprites of 32^3 (10 x 2 x 10 = 320 x 64 x 320), full color
+| Extra words in these modes (and in puzzles, not needed there):
+|   tic                    time step (from..to, one step every ms)
+|   r g b rgb              color from 0..255 components
+|   col rough metal glow mat   material: rough 0..7, metal 0..7, glow 0..3
+|   a amp sin / cos        amp * sin(a), a: 256 = one turn
+| Codes are loaded/saved in r3/r3vm/voxcode/. "Record" saves one sprite per tic (from..to)
+| in a .ssv; "Export" in Multi saves .ssv + .ssm (one node per non-empty sprite).
 |
-| ssmulti sprites: 0..nlevels-1 = targets, nlevels = player result, nlevels+1 = free mode cube
+| F1 run | F2 hint / play | F3 differences / next tic | F4 reset view | F5 axes | F6 full view (Multi)
+| ESC back / cancel / quit
+| mouse: left drag = turn | right/middle = move | wheel = zoom
+| Multi: left = orbit | right = pan | middle = look around | wheel = zoom
+|        in full view (F6): W A S D or arrows = fly, Q E = down / up
+|
+| ssmulti sprites: 0..nlevels-1 = targets, nlevels = player result, nlevels+1 = free/full cube,
+| nlevels+2.. = pool of NPOOL sprites (multi and recording)
 
 ^r3/lib/mem.r3
 ^r3/lib/str.r3
@@ -24,11 +40,13 @@
 ^r3/rimm/rimmgl.r3
 ^r3/rimm/rimmwid.r3
 ^r3/rimm/rimmedit.r3
+^r3/rimm/rimmfile.r3
 
 ^r3/r3dv/renderlib.r3
 ^r3/r3dv/ss3d.r3
 ^r3/r3dv/ssmulti.r3
 ^r3/r3dv/ss3dshadow.r3
+^r3/r3dv/ssmodel.r3
 
 ^r3/r3vm/rcodevm.r3
 ^r3/r3vm/voxlevels.r3
@@ -49,7 +67,12 @@
 #rotZ 0 0 0
 #qcube					| the same rotation as quaternion (for ss3d)
 #qsa #qca #qsb #qcb
-#freemode 0				| 1 = free mode (a single cube, no target)
+#freemode 0				| 0 puzzle, 1 free, 2 full color, 3 multi
+#tic 0					| time step seen by the code
+#vfull 0				| 1 = the colors of the VM are $RRGGBBuma
+#cmask $1f				| mask of the value left by the code
+#nocol 0				| empty voxel: 0 in palette modes, 1 in full color
+#orgx 16 #orgy 16 #orgz 16	| x y z of the code = voxel - org
 
 :turncubes | --			; q = qx(-pit) * qy(yaw + 1/4)
 	cam_pit -0.24 max 0.12 min neg 2/ sincos 'qca ! 'qsa !
@@ -182,9 +205,9 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 
 |----------------------------------
 | VM: x y z min max
-:ix vx 16 - 32 << vmpush ;
-:iy vy 16 - 32 << vmpush ;
-:iz vz 16 - 32 << vmpush ;
+:ix vx orgx - 32 << vmpush ;
+:iy vy orgy - 32 << vmpush ;
+:iz vz orgz - 32 << vmpush ;
 :imin vmpop 32 >> vmpop 32 >> min 32 << vmpush ;
 :imax vmpop 32 >> vmpop 32 >> max 32 << vmpush ;
 :isign | -1, 0 or 1 (the sign of r3 returns 1 for 0)
@@ -192,32 +215,58 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	0 <? ( drop -1 32 << vmpush ; )
 	0? ( drop 0 vmpush ; ) drop
 	1 32 << vmpush ;
-:kwhite 1 32 << vmpush ;
-:kgrey 2 32 << vmpush ;
-:kblack 3 32 << vmpush ;
-:kdarkbrown 4 32 << vmpush ;
-:kbrown 5 32 << vmpush ;
-:kpink 6 32 << vmpush ;
-:kred 7 32 << vmpush ;
-:korange 8 32 << vmpush ;
-:kyellow 9 32 << vmpush ;
-:klightgreen 10 32 << vmpush ;
-:kgreen 11 32 << vmpush ;
-:kdarkblue 12 32 << vmpush ;
-:kblue 13 32 << vmpush ;
-:klightblue 14 32 << vmpush ;
-:kpurple 15 32 << vmpush ;
-:kpeach 16 32 << vmpush ;
+:kcol | i --			; color name: index in palette modes, real color in full color
+	vfull 1? ( drop palc 32 << vmpush ; ) drop 32 << vmpush ;
+:kwhite 1 kcol ;
+:kgrey 2 kcol ;
+:kblack 3 kcol ;
+:kdarkbrown 4 kcol ;
+:kbrown 5 kcol ;
+:kpink 6 kcol ;
+:kred 7 kcol ;
+:korange 8 kcol ;
+:kyellow 9 kcol ;
+:klightgreen 10 kcol ;
+:kgreen 11 kcol ;
+:kdarkblue 12 kcol ;
+:kblue 13 kcol ;
+:klightblue 14 kcol ;
+:kpurple 15 kcol ;
+:kpeach 16 kcol ;
+
+:itic tic 32 << vmpush ;
+:popn | -- n
+	vmpop 32 >> ;
+:byte0 | n -- 0..255
+	0 max 255 min ;
+:irgb | r g b -- col
+	popn byte0 8 <<
+	popn byte0 16 << or
+	popn byte0 24 << or
+	32 << vmpush ;
+:imat | col rough metal glow -- col
+	popn 3 and
+	popn 7 and 2 << or
+	popn 7 and 5 << or
+	popn $ffffff00 and or
+	32 << vmpush ;
+:isin | a amp -- v
+	popn popn 8 << sincos drop *. 32 << vmpush ;
+:icos | a amp -- v
+	popn popn 8 << sincos nip *. 32 << vmpush ;
 
 #wordt * 640
 #words "x" "y" "z" "min" "max" "sign"
 	"white" "grey" "black" "darkbrown" "brown" "pink" "red" "orange"
-	"yellow" "lightgreen" "green" "darkblue" "blue" "lightblue" "purple" "peach" 0
+	"yellow" "lightgreen" "green" "darkblue" "blue" "lightblue" "purple" "peach"
+	"tic" "rgb" "mat" "sin" "cos" 0
 #worde ix iy iz imin imax isign
 	kwhite kgrey kblack kdarkbrown kbrown kpink kred korange
 	kyellow klightgreen kgreen kdarkblue kblue klightblue kpurple kpeach
+	itic irgb imat isin icos
 #wordd ( $10 $10 $10 $f2 $f2 $01
-	$10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 0 )
+	$10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10
+	$10 $e3 $d4 $f2 $f2 0 )
 
 #steps #errip
 :runvox | -- color
@@ -226,8 +275,8 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 		1 'steps +! steps 20000 >? ( 17 'terror ! ) drop
 		terror 1? ( drop 'errip ! 0 ; ) drop
 		) drop
-	vmdeep 1 <? ( drop 0 ; ) drop
-	vmpop 32 >> $1f and ;
+	vmdeep 1 <? ( drop nocol ; ) drop
+	vmpop 32 >> cmask and ;
 
 :errtxt | -- str
 	terror 17 =? ( drop "too many steps (infinite loop?)" ; ) drop
@@ -295,21 +344,12 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 #csame #cmiss #cextra #cwrong #pct #nvx
 #ca #cb
 #esclatch 0
-#ucode * 1589248		| last code written in each level and in free mode (16KB each)
+#ucode * 1622016		| last code written in each level and in free mode (16KB each)
 
 #startcode
 "| x y z are centered on the grid (see the axes), y is the height
 | leave a color on the stack: 0 empty, 1..16 color, or a name like red
 : white ;
-"
-
-#freecode
-"| Free mode: write code and press F1. The grid is 32x32x32 (x y z go from -16 to 15).
-| x y z are the coordinates, y is the height. min max sign and the colors exist too:
-| white grey black darkbrown brown pink red orange yellow lightgreen green darkblue blue lightblue purple peach
-: x dup * y dup * + z dup * +
-	196 >? ( drop 0 ; ) drop
-	x y z + + 1 and red + ;
 "
 
 #fmono #fmain #ftitle
@@ -372,30 +412,304 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 :markerr | src --
 	'fuente> ! clearmark fuente> $3f00ff44 addsrcmark ;		| red outline, translucent red fill (the word is still readable)
 
-:runuser
+:compileuser | -- 1/0
 	empty mark
 	fuente vmcompile
-	1 >? ( 'terror ! markerr 2 'ustate ! 0 'solved ! ; ) 2drop
+	1 >? ( 'terror ! markerr 2 'ustate ! 0 'solved ! 0 ; ) 2drop
 	vmcpu drop 0 'terror !
 	codetokens 'utok !
+	clearmark
+	1 ;
+
+:runpuzzle
+	compileuser 0? ( drop ; ) drop
+	16 'orgx ! 16 'orgy ! 16 'orgz !
 	'vres runall
 	terror 1? ( drop errsrc markerr 2 'ustate ! 0 'solved ! ; ) drop
-	clearmark
 	1 'ustate !
-	freemode 1? ( drop countvox showres 0 'solved ! ; ) drop
 	compare showres
 	cmiss cextra + cwrong + 0? ( drop 1 'solved ! newbest ; ) drop
 	0 'solved ! ;
 
 |----------------------------------
+| free / full / multi: the VM fills a block of 32^3 colors ($RRGGBBuma, 1 = empty)
+#NPOOL 256
+#vfb * 131072
+#gbx #gby #gbz		| first voxel of the block
+#ppad #ly #ci
+
+:pbase | -- n		; first sprite of the pool
+	nlevels 2 + ;
+
+:tocol | value -- color
+	vfull 1? ( drop ; ) drop
+	0? ( drop 1 ; )
+	palc ;
+
+:genblk | bx by bz -- 1/0	; block in sprites; 0 = runtime error
+	5 << 'gbz ! 5 << 'gby ! 5 << 'gbx !
+	0 ( 32768 <?
+		dup $1f and gbx + 'vx ! dup 5 >> $1f and gby + 'vy ! dup 10 >> gbz + 'vz !
+		runvox
+		terror 1? ( 3drop errsrc markerr 2 'ustate ! 0 ; ) drop
+		tocol over 2 << 'vfb + d!
+		1 + ) drop
+	1 ;
+
+:pv1 | i --
+	dup 2 << 'vfb + d@ $ffffffff and
+	1 =? ( 2drop ; )					| i c
+	over 5 >> 31 and 31 swap - 'ly !
+	over 31 and pick2 10 >> ssm_ci 'ci !
+	ci 7 << ly 2 << + ppad + d!			| i
+	drop
+	1 ly << ci ssm_mask dup d@ rot or swap d!
+	1 'nvx +! ;
+
+:putfull | spr --	; copies vfb into the sprite
+	dup ssm_clear
+	ssm_open <>? ( drop ; ) drop
+	ssm_pad 'ppad !
+	0 ( 32768 <? dup pv1 1 + ) drop
+	ssm_dirty ;
+
+:poolclr | --		; empties the pool, from the last one (nothing to move in the color strip)
+	NPOOL ( 1? 1 -
+		dup pbase + dup ssm_rlen 1? ( over ssm_clear ) 2drop
+		) drop
+	ssm_close ssm_clrerr ;
+
+|---- time
+#tfrom 0 #tto 31 #tms 150
+#playing 0
+#tlast 0
+#job 0		| 0 none, 1 multi, 2 record
+#jk #jn
+#mnx 10 #mny 2 #mnz 10	| sprites wanted
+#dnx 0 #dny 0 #dnz 0	| sprites generated (0 = none)
+#msg 0
+#msgbuf * 256
+#tsave
+#recspr -1		| sprite shown while recording
+#jfile * 1024
+
+:say | "text" --
+	'msgbuf strcpy 'msgbuf 'msg ! ;
+
+:regen | --		; single cube modes: runs the compiled code with the current tic
+	ustate 1 <>? ( drop ; ) drop
+	0 'nvx ! 16 'orgx ! 16 'orgy ! 16 'orgz !
+	0 0 0 genblk 0? ( drop 0 'playing ! ; ) drop
+	nlevels 1 + putfull upvox ;
+
+:runsingle
+	0 'job ! -1 'recspr !
+	compileuser 0? ( drop 0 'playing ! ; ) drop
+	1 'ustate ! 0 'msg !
+	regen ;
+
+:runmulti
+	0 'job ! 0 'playing !
+	mnx mny * mnz * NPOOL >? ( drop "Too many sprites (max 256)" say ; ) drop
+	compileuser 0? ( drop ; ) drop
+	1 'ustate ! 0 'msg !
+	poolclr
+	mnx 'dnx ! mny 'dny ! mnz 'dnz !
+	dnx 4 << 'orgx ! dny 4 << 'orgy ! dnz 4 << 'orgz !
+	0 'jk ! dnx dny * dnz * 'jn !
+	0 'nvx !
+	1 'job ! ;
+
+:runuser
+	freemode
+	0? ( drop runpuzzle ; )
+	3 =? ( drop runmulti ; )
+	drop runsingle ;
+
+:jobmulti1 | --		; one sprite: k = x + z*nx + y*nx*nz
+	jk dnx mod
+	jk dnx dnz * /
+	jk dnx / dnz mod
+	genblk 0? ( drop 0 'job ! 0 'dnx ! ; ) drop
+	jk pbase + putfull
+	1 'jk +!
+	jk jn <? ( drop ; ) drop
+	0 'job ! ;
+
+:recend
+	0 'job ! -1 'recspr !
+	tsave 'tic !
+	regen ;
+
+:jobrec1 | --		; one tic into one sprite of the pool
+	tfrom jk + 'tic !
+	0 0 0 genblk 0? ( drop 0 'job ! -1 'recspr ! tsave 'tic ! ; ) drop
+	jk pbase + dup putfull 'recspr !
+	1 'jk +!
+	jk jn <? ( drop ; ) drop
+	ssm_close
+	ssm_err 1? ( drop "Out of color memory: not saved" say recend ; ) drop
+	'jfile pbase jn ssm_saver
+	jn "%d frames saved" sprint say
+	recend ;
+
+#jt0
+:jobstep
+	job 0? ( drop ; ) drop
+	msec 'jt0 !
+	( job 1? drop
+		job 1 =? ( jobmulti1 ) 2 =? ( jobrec1 ) drop
+		msec jt0 - 60 >? ( drop upvox ; ) drop
+		) drop
+	upvox ;
+
+:canceljob
+	job 2 =? ( drop "Recording canceled" say recend ; )
+	1 =? ( "Canceled" say )
+	drop 0 'job ! ;
+
+:startrec | "file" --
+	'jfile strcpy
+	ustate 1 <>? ( drop "Run the code first (F1)" say ; ) drop
+	tto tfrom - 1 + 'jn !
+	jn 1 <? ( drop "'to' must not be lower than 'from'" say ; )
+	NPOOL >? ( drop "Max 256 frames" say ; ) drop
+	0 'playing ! 0 'msg !
+	tic 'tsave ! poolclr
+	0 'jk ! 0 'nvx ! 2 'job ! ;
+
+:ticset | n --
+	'tic !
+	freemode 3 =? ( drop ; ) drop
+	job 1? ( drop ; ) drop
+	regen ;
+:ticnext
+	tic 1 + tto >? ( drop tfrom ) ticset ;
+:ticprev
+	tic 1 - tfrom <? ( drop tto ) ticset ;
+:doplay
+	freemode 3 =? ( drop ; ) drop
+	ustate 1 <>? ( drop ; ) drop
+	1 playing xor 'playing !
+	msec 'tlast ! ;
+:anim
+	playing 0? ( drop ; ) drop
+	job 1? ( drop ; ) drop
+	msec tlast - tms <? ( drop ; ) drop
+	msec 'tlast !
+	ticnext ;
+
+|----------------------------------
+| multi: export .ssv + .ssm
+#spath * 1024
+#nn
+
+:basename | path -- name
+	dup >a ( ca@+ 1? 47 =? ( a> rot drop swap ) drop ) drop ;
+
+:blockpos | b n -- pos	; center of the block in voxels (16.16)
+	4 << swap 5 << 16 + swap - 16 << ;
+
+:addblk | k --
+	dup pbase + ssm_rlen 0? ( 2drop ; ) drop		| empty sprite: no node
+	dup 0 ssmo_node -? ( 2drop ; ) 'nn !			| k
+	dup dnx mod dnx blockpos
+	over dnx dnz * / dny blockpos
+	pick2 dnx / dnz mod dnz blockpos
+	nn ssmo_npos drop ;
+
+:exportssm | "file.ssm" --
+	dnx 0? ( 2drop "Nothing generated" say ; ) drop
+	ssm_close
+	jk jn <? ( 2drop "Generation was canceled: press F1 again" say ; ) drop
+	ssm_err 1? ( 2drop "Out of color memory: not saved" say ; ) drop
+	'jfile strcpy
+	'jfile 'spath strcpy
+	$76 'spath count + 1 - c!		| .ssm -> .ssv
+	'spath pbase dnx dny * dnz * ssm_saver
+	mark
+	dnx dny * dnz * 1 + 1 1 1 ssmo_new drop
+	'spath basename ssmo_ssv!
+	-1 -1 ssmo_node drop			| root
+	0 ( dnx dny * dnz * <? dup addblk 1 + ) drop
+	'jfile ssmo_save
+	ssmo_nodes 1 - "Saved .ssv + .ssm (%d nodes)" sprint say
+	empty ;
+
+|----------------------------------
+| files: codes and exports, with the rimm dialog
+#fbuf * 1024
+#fpend 0	| 1 load code, 2 save code, 3 record, 4 export
+#ppop 0
+
+:ask | path pend mode ext --
+	uiFileFilter rot rot 'fpend ! 'fbuf strcpy
+	'fbuf 1024 rot uiFileAsk ;
+:b_load "r3/r3vm/voxcode/" 1 1 "r3" ask ;
+:b_save "r3/r3vm/voxcode/" 2 2 "r3" ask ;
+:b_rec "media/ssv/" 3 2 "ssv" ask ;
+:b_export
+	job 1? ( drop ; ) drop
+	"media/ssv/" 4 2 "ssm" ask ;
+
+:ensext | ".ext" --		; fbuf ends with .ext
+	'fbuf over =pos nip 1? ( 2drop ; ) drop
+	'fbuf strcat ;
+
+:savesrc | --		; writes the editor to fbuf (CRLF)
+	mark
+	fuente ( c@+ 1? 13 =? ( ,c 10 ) ,c ) 2drop
+	'fbuf savemem
+	empty
+	"Code saved" say ;
+
+:dopend
+	fpend 0 'fpend !
+	1 =? ( drop 0 'playing ! 0 'job ! 'fbuf edload clearmark 0 'ustate ! "Code loaded: F1 to run" say uiRefocus ; )
+	2 =? ( drop ".r3" ensext savesrc ; )
+	3 =? ( drop ".ssv" ensext 'fbuf startrec ; )
+	4 =? ( drop ".ssm" ensext 'fbuf exportssm ; )
+	drop ;
+
+|----------------------------------
 | screens
+#freecode
+"| Free mode: F1 runs. x y z from -16 to 15, y is the height. tic is the time (F2 plays).
+| colors: 0 empty, 1..16 or white grey black darkbrown brown pink red orange yellow
+| lightgreen green darkblue blue lightblue purple peach
+: x dup * y dup * + z dup * +
+	tic 12 mod 4 + dup * >? ( drop 0 ; ) drop
+	x y z + + 1 and red + ;
+"
+
+#fullcode
+"| Full color: leave $RRGGBBuma, 1 = empty. r g b rgb, col rough metal glow mat
+: x dup * y dup * + z dup * +
+	225 >? ( drop 1 ; ) drop
+	x 8 * 128 +  y 8 * 128 +  z tic + 8 * 255 and  rgb
+	y 6 >? ( drop 1 6 0 mat ; ) drop ;
+"
+
+#multicode
+"| Multi: x z from -160 to 159, y from -32 to 31 (10 x 2 x 10 sprites). 1 = empty
+: x 2 * tic 4 * + 12 sin  z 3 * 10 sin +
+	y swap >? ( drop 1 ; ) drop
+	y -8 <? ( drop blue ; ) drop
+	y 12 >? ( drop white ; ) drop
+	green ;
+"
+
 :settgt | x y z --
 	'tgt 16 + ! 'tgt 8 + ! 'tgt ! ;
 
 :cslot | -- n			; slot of the code of the editor
-	freemode 1? ( drop maxlv ; ) drop lv ;
+	freemode 1? ( maxlv + 1 - ; ) drop lv ;
 :deftext | -- adr
-	freemode 1? ( drop 'freecode ; ) drop 'startcode ;
+	freemode
+	1 =? ( drop 'freecode ; )
+	2 =? ( drop 'fullcode ; )
+	3 =? ( drop 'multicode ; )
+	drop 'startcode ;
 
 :savecode
 	fuente count nip 16000 >? ( drop ; ) drop
@@ -404,13 +718,73 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	cslot 14 << 'ucode + c@ 0? ( drop deftext edloadmem ; ) drop
 	cslot 14 << 'ucode + edloadmem ;
 
+|----------------------------------
+| full camera for multi: orbit / pan / look around / fly around 'ftgt
+#ftgt 0.0 0.0 0.0
+#fyaw 0.125 #fpit 0.09 #fdist 8.0
+#fcy #fsy #fcp #fsp
+#camFor 0 0 0
+#camRig 0 0 0
+#camVU 0 0 0
+#fullview 0
+#kf #kr #ku
+
+:flybase
+	fyaw sincos 'fcy ! 'fsy !
+	fpit -0.24 max 0.24 min dup 'fpit ! sincos 'fcp ! 'fsp !
+	'camFor >a fcy neg fcp *. a!+ fsp neg a!+ fsy neg fcp *. a!
+	'camRig >a fsy a!+ 0 a!+ fcy neg a!
+	'camVU >a fcy fsp *. neg a!+ fcp a!+ fsy fsp *. neg a! ;
+
+:flycam
+	flybase
+	'camTo 'ftgt v3=
+	'camTo 'camRig camsx fdist * 0.00104 *. neg v3+*	| leaves room for the panel
+	'camEye 'camTo v3=
+	'camEye 'camFor fdist neg v3+*
+	'camEye 'camTo 'camUp rl_camera ;
+
+:flyorbit
+	sdlx dup xp - 0.0015 * 'fyaw +! 'xp !
+	sdly dup yp - 0.0015 * 'fpit +! 'yp ! ;
+:flypan
+	sdlx dup xp - 0.001 * fdist *. neg 'ftgt 'camRig rot v3+* 'xp !
+	sdly dup yp - 0.001 * fdist *. 'ftgt 'camVU rot v3+* 'yp ! ;
+:flylook	| the eye stays, the target turns around it
+	'ftgt 'camFor fdist neg v3+*
+	sdlx dup xp - 0.001 * 'fyaw +! 'xp !
+	sdly dup yp - 0.001 * 'fpit +! 'yp !
+	flybase
+	'ftgt 'camFor fdist v3+* ;
+:flywheel
+	SDLw 0? ( drop ; ) 0.1 * 1.0 swap - fdist *. 0.2 max 40.0 min 'fdist ! ;
+:flykeys
+	fullview 0? ( drop ; ) drop
+	fdist 1.0 max 0.015 *.				| speed
+	'ftgt 'camFor pick2 kf * v3+*
+	'ftgt 'camRig pick2 kr * v3+*
+	'ftgt 'camUp pick2 ku * v3+*
+	drop ;
+:flyreset
+	0.0 'ftgt ! 0.0 'ftgt 8 + ! 0.0 'ftgt 16 + !
+	0.125 'fyaw ! 0.09 'fpit !
+	dnx 0? ( drop mnx ) dnz 0? ( drop mnz ) max 0.8 * 'fdist ! ;
+
 :resetang
 	-0.10 'cam_pit ! 0.12 'cam_yaw ! 206 'camsx ! ;
 
 :resetview
-	freemode 1? ( drop 0.0 0.0 0.0 settgt 3.4 'cdist ! resetang ; ) drop
+	freemode 3 =? ( drop fullview 1? ( drop 0 'camsx ! flyreset ; ) drop 270 'camsx ! flyreset ; )
+	1? ( drop 0.0 0.0 0.0 settgt 3.4 'cdist ! resetang ; ) drop
 	0.0 0.0 0.0 settgt 5.2 'cdist !
 	resetang ;
+
+:dofull
+	freemode 3 <>? ( drop ; ) drop
+	1 fullview xor 'fullview !
+	0 'kf ! 0 'kr ! 0 'ku !
+	270 fullview 1? ( nip 0 swap ) drop 'camsx !
+	uiRefocus ;
 
 #mtop 0				| first visible row of the menu
 
@@ -419,44 +793,71 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	0.0 0.0 0.0 settgt
 	2.6 'cdist ! -0.10 'cam_pit ! 0.12 'cam_yaw ! 230 'camsx ! ;
 
+:setvm | mode --
+	dup 'freemode !
+	2 <? ( drop 0 'vfull ! $1f 'cmask ! 0 'nocol ! ; ) drop
+	1 'vfull ! $ffffffff 'cmask ! 1 'nocol ! ;
+
 :enterplay
 	1 'scr !
 	0 'ustate ! 0 'solved ! 0 'hint ! 0 'esclatch !
+	0 'playing ! 0 'job ! -1 'recspr ! 0 'msg ! 0 'fullview ! 0 'tic !
 	loadcode clearmark
 	resetview
 	uiRefocus ;
 
 :playlevel
 	lv 3 << 'lverr + @ 1? ( drop ; ) drop		| broken puzzle
-	0 'freemode !
+	0 setvm
 	lv gridlevel
 	'vres 0 32768 cfill
 	nlevels ssm_clear upvox
 	enterplay ;
 
-:playfree
-	1 'freemode !
+:playmode | mode --
+	setvm
 	32 32 32 setgridn
 	enterplay
+	0 'dnx !
+	poolclr
+	freemode 3 =? ( drop upvox ; ) drop
 	runuser ;
+
+:playfree 1 playmode ;
+:playfull 2 playmode ;
+:playmulti 3 playmode ;
 
 :nextlevel
 	lv 1 + 3 << 'lverr + @ 1? ( drop ; ) drop
 	savecode lv 1 + 'lv ! playlevel ;
 
-:titlespr | -- n		; sprite shown in the menu
-	lv nlevels =? ( drop nlevels 1 + ; ) drop lv ;
-:titlescale | -- fixed
-	lv nlevels =? ( drop 1.0 ; ) drop lv scalefor ;
-
 :placetitle
+	nlevels 0? ( drop 0 ss3dlen! ; ) drop
 	0.0 0.0 0.0
-	qcube oscl titlescale *. titlespr $ffffff00 0 ss3dset
+	qcube oscl lv scalefor *. lv $ffffff00 0 ss3dset
 	1 ss3dlen! ;
 
+#ni #k
+:blockw | b n -- pos	; center of the block in world units (voxel = 0.01)
+	4 << swap 5 << 16 + swap - 0.01 * ;
+
+:placeblk | --
+	k pbase + ssm_rlen 0? ( drop ; ) drop
+	k dnx mod dnx blockw
+	k dnx dnz * / dny blockw
+	k dnx / dnz mod dnz blockw
+	0 0 0 1.0 packq 1.0 k pbase + $ffffff00 ni ss3dset
+	1 'ni +! ;
+
+:placemulti
+	0 'ni !
+	dnx 1? ( 0 'k ! ( k dnx dny * dnz * <? drop placeblk 1 'k +! ) drop ) drop
+	ni ss3dlen! ;
+
 :placeplay
-	freemode 1? ( drop
-		cenR qcube oscl lscale *. rspr $ffffff00 0 ss3dset
+	freemode 3 =? ( drop placemulti ; )
+	1? ( drop
+		cenR qcube oscl lscale *. recspr -? ( drop nlevels 1 + ) $ffffff00 0 ss3dset
 		1 ss3dlen! ; ) drop
 	cenT qcube oscl lscale *. lv $ffffff00 0 ss3dset
 	cenR qcube oscl lscale *. rspr $ffffff00 1 ss3dset
@@ -471,6 +872,13 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	'fcolor ! uiWinBox frect $ffffffff 'fcolor ! ;
 
 :viewmouse
+	ppop 1? ( drop ; ) drop
+	freemode 3 =? ( drop
+		immMouse
+		1 =? ( flywheel )
+		2 =? ( dnmouse )
+		3 =? ( sdlb 1 =? ( flyorbit ) 2 =? ( flylook ) 4 =? ( flypan ) drop )
+		drop ; ) drop
 	immMouse
 	1 =? ( wheelcam )
 	2 =? ( dnmouse )
@@ -585,31 +993,65 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	0 0 1 $ff5090ff "Z" bz0 bz1 drawaxis
 	$ffffffff 'fcolor ! ;
 
+#pw 540		| width of the code panel
+
+|--- multi: box of the volume with the three axes
+#cnx * 64	| screen x of the 8 corners
+#cny * 64
+#cnv * 64
+#bedge ( 0 1  2 3  4 5  6 7  0 2  1 3  4 6  5 7  0 4  1 5  2 6  3 7 )
+#ci2
+
+:prj | i --			; corner i (bit0 x, bit1 y, bit2 z) to the screen
+	'ci2 !
+	ci2 1 and 2* 1 - dnx 0? ( drop mnx ) 0.16 * * 'camEye @ - 'pjx !
+	ci2 2 and 1 - dny 0? ( drop mny ) 0.16 * * 'camEye 8 + @ - 'pjy !
+	ci2 4 and 1 >> 1 - dnz 0? ( drop mnz ) 0.16 * * 'camEye 16 + @ - 'pjz !
+	'camFor dotv 0.1 <? ( drop 0 ci2 3 << 'cnv + ! ; ) 'pjd !
+	1 ci2 3 << 'cnv + !
+	sh 2/ 16 << camFov /. 'ppu !
+	sw 2/ 'camRig dotv pjd /. ppu *. 16 >> + ci2 3 << 'cnx + !
+	sh 2/ 'camVU dotv pjd /. ppu *. 16 >> - ci2 3 << 'cny + ! ;
+
+:edge | a b --
+	3 << swap 3 << swap
+	over 'cnv + @ over 'cnv + @ and 0? ( 3drop ; ) drop
+	over 'cnx + @ pick2 'cny + @
+	pick2 'cnx + @ pick3 'cny + @
+	line 2drop ;
+
+:multibox
+	0 ( 8 <? dup prj 1 + ) drop
+	0 ( 12 <?
+		$60ffffff
+		over 0? ( nip $ffff4040 swap ) 4 =? ( nip $ff40ff40 swap ) 8 =? ( nip $ff5090ff swap ) drop
+		'fcolor !
+		dup 2* 'bedge + c@+ swap c@ edge
+		1 + ) drop
+	$ffffffff 'fcolor ! ;
+
+:boxclip | the box does not go over the panel
+	fullview 1? ( drop multibox ; ) drop
+	pw 0 sw pw - sh gclipPush multibox gclipPop ;
+
 :cubeaxes
 	showaxes 0? ( drop ; ) drop
+	freemode 3 =? ( drop boxclip ; ) drop
 	freemode 1? ( drop cenR axes ; ) drop
 	cenT axes
 	cenR axes ;
 
 :doaxes 1 showaxes xor 'showaxes ! ;
 
-|--- title
-:freecard
-	cx 14 + cy 6 + txat "Free mode" txwrite
-	cx 14 + cy 32 + txat "write code, see one cube" txwrite ;
+|--- title: table of puzzles
+#ry0 204
+#rh 28
 
-:lvcard | n --
-	$ffffffff 'fcolor !
-	nlevels =? ( drop freecard ; )
-	cx 14 + cy 6 + txat dup 1 + "%d." sprint txwrite
-	cx 50 + cy 6 + txat dup lvname txwrite
-	cx 50 + cy 32 + txat
-	dup 3 << 'lverr + @ 1? ( $ffff6060 'fcolor ! nip txwrite ; ) drop
-	dup 3 << 'best + @ 0? ( drop drop "unsolved" txwrite ; )
-	"solved in %d tokens" sprint txwrite drop ;
+:nrows | -- n
+	sh 90 - ry0 - rh / 1 max ;
 
-:startsel | --		; plays the chosen card
-	lv nlevels =? ( drop playfree ; ) drop
+:startsel | --		; plays the chosen puzzle
+	nlevels 0? ( drop ; ) drop
 	playlevel ;
 
 :clicklv cl 'lv ! startsel ;
@@ -621,26 +1063,38 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	6 =? ( clicklv )
 	drop ;
 
-#cardx #cardy
-:card | n --			; card n of the menu (two columns, six rows visible)
-	dup 1 >> mtop -
-	0 <? ( 2drop ; ) 6 >=? ( 2drop ; )
-	84 * 150 + 'cardy !
-	dup 1 and 290 * 40 + 'cardx !
-	'cl !
-	cardx cardy 276 74 uiBox 0 0 uiPad
-	$ff203040 'fcolor ! cl lv =? ( $ff1a5f8f 'fcolor ! ) drop
-	cl nlevels =? ( cl lv <>? ( $ff1f3a2c 'fcolor ! ) drop ) drop
-	6 uiWinBox fround
-	uiWinBox gclipPush
-	cl lvcard
-	gclipPop
-	cl lv =? ( $ff60d0ff 'fcolor ! 6 uiWinBox round ) drop
-	$ffffffff 'fcolor !
-	uiWinBox immBox cardmouse ;
+#rowy
+:rowbg | -- color
+	cl lv =? ( drop $ff1a5f8f ; )
+	1 and? ( drop $ff1c2534 ; ) drop $ff151c28 ;
 
-:nitems | -- n
-	nlevels 1 + ;
+:rowtxt | "text" x color --
+	>r rowy 4 + r> ttxt ;
+
+:rowsolved | best --
+	"SOLVED" 380 $ff60ff80 rowtxt
+	"%d" sprint 500 $ffffffff rowtxt ;
+
+:rowopen
+	"-" 380 $ff808890 rowtxt
+	"-" 500 $ff808890 rowtxt ;
+
+:rowstate
+	cl 3 << 'lverr + @ 1? ( 380 $ffff6060 rowtxt ; ) drop
+	cl 3 << 'reftok + @ "%d" sprint 600 $ffa0a0a0 rowtxt
+	cl 3 << 'best + @ 0? ( drop rowopen ; )
+	rowsolved ;
+
+:row | n --
+	dup 'cl !
+	mtop - rh * ry0 + 'rowy !
+	rowbg 'fcolor !
+	40 rowy 640 rh 2 - frect
+	cl 1 + "%d" sprint 50 $ffffffff rowtxt
+	cl lvname 90 $ffffffff rowtxt
+	rowstate
+	$ffffffff 'fcolor !
+	40 rowy 640 rh 2 - immBox cardmouse ;
 
 #nres
 :nsolved | -- n
@@ -648,25 +1102,43 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	0 ( nlevels <? dup 3 << 'best + @ 1? ( 1 'nres +! ) drop 1 + ) drop
 	nres ;
 
-:fixtop | keeps the chosen card visible
-	lv 1 >>
-	mtop <? ( 'mtop ! ; )
-	mtop 5 + >? ( 5 - 'mtop ! ; )
+:fixtop | keeps the chosen row visible
+	lv mtop <? ( 'mtop ! ; )
+	mtop nrows + 1 - >? ( nrows - 1 + 'mtop ! ; )
 	drop ;
 
 :menuwheel
 	SDLw 0? ( drop ; )
 	mtop swap - 0 max
-	nitems 1 + 1 >> 6 - 0 max min 'mtop ! ;
+	nlevels nrows - 0 max min 'mtop ! ;
+
+:modemouse | 'click --
+	immMouse 6 =? ( drop ex ; ) 2drop ;
+
+#mx
+:modebtn | 'click "text" x --	; mouse only (F1..F3): Enter stays for the puzzle
+	'mx !
+	$ff1a5f8f 'fcolor ! mx 124 200 34 frect
+	mx 40 + 130 $ffffffff ttxt
+	mx 124 200 34 immBox modemouse ;
 
 :titleui
 	ftitle txfont
-	"ARENA VOX" 40 30 $ffffffff ttxt
+	"ARENA VOX" 40 20 $ffffffff ttxt
 	fmain txfont
-	"Copy the top 3dsprite with code" 44 104 $ffa0c0ff ttxt
-	nlevels 0? ( "No puzzles in r3/r3vm/voxlevels/ (free mode still works)" 44 128 $ffff6060 ttxt ) drop
-	0 ( nitems <? dup card 1 + ) drop
-	nsolved "Solved: %d" sprint 44 sh 60 - $ff80ff80 ttxt
+	"Copy the top 3dsprite with code" 44 92 $ffa0c0ff ttxt
+	'playfree "Free mode  F1" 40 modebtn
+	'playfull "Full color  F2" 260 modebtn
+	'playmulti "Multi sprite  F3" 480 modebtn
+	$ff2a3a50 'fcolor ! 40 172 640 28 frect
+	"#" 50 176 $ffa0c0ff ttxt
+	"Puzzle" 90 176 $ffa0c0ff ttxt
+	"Status" 380 176 $ffa0c0ff ttxt
+	"Tokens" 500 176 $ffa0c0ff ttxt
+	"Ref." 600 176 $ffa0c0ff ttxt
+	nlevels 0? ( "No puzzles in r3/r3vm/voxlevels/" 50 208 $ffff6060 ttxt ) drop
+	mtop ( mtop nrows + nlevels min <? dup row 1 + ) drop
+	nlevels nsolved "Solved: %d / %d" sprint 44 sh 60 - $ff80ff80 ttxt
 	"Click or Enter: play   Arrows or wheel: choose   ESC: quit" 44 sh 34 - $ff909090 ttxt
 	sw 130 - 20 110 30 uiBox
 	'exit "Quit" uiBtn ;
@@ -675,10 +1147,11 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	sdlkey
 	<esc> =? ( exit )
 	<ret> =? ( startsel )
-	<le> =? ( lv 1 - 0 max 'lv ! fixtop )
-	<ri> =? ( lv 1 + nitems 1 - min 'lv ! fixtop )
-	<up> =? ( lv 2 - 0 max 'lv ! fixtop )
-	<dn> =? ( lv 2 + nitems 1 - min 'lv ! fixtop )
+	<f1> =? ( playfree )
+	<f2> =? ( playfull )
+	<f3> =? ( playmulti )
+	<up> =? ( lv 1 - 0 max 'lv ! fixtop )
+	<dn> =? ( lv 1 + nlevels 1 - min 0 max 'lv ! fixtop )
 	drop ;
 
 :titleframe
@@ -695,10 +1168,11 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	GLUpdate ;
 
 |--- game
-#pw 540
 #sy #sc #sxx
 
-:backtitle savecode gotitle ;
+:backtitle
+	job 1? ( drop canceljob ; ) drop
+	0 'playing ! savecode gotitle ;
 :dohint freemode 1? ( drop ; ) drop 1 hint xor 'hint ! ;
 :dodiff freemode 1? ( drop ; ) drop 1 showdiff xor 'showdiff ! ustate 1 =? ( showres ) drop ;
 
@@ -732,8 +1206,51 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	nvx "Voxels: %d" sprint $ffa0a0a0 1 16 sline ;
 
 :status
-	freemode 1? ( drop statusfree ; ) drop
+	freemode 1? ( drop ; ) drop
 	statuslevel ;
+
+|--- panel of free / full / multi
+:modestatus | y --
+	'sy !
+	job 1 =? ( drop jn jk "Generating sprite %d of %d  (ESC cancels)" sprint 16 sy $ffffe040 ttxt ; )
+	2 =? ( drop jn jk "Recording frame %d of %d  (ESC cancels)" sprint 16 sy $ffffe040 ttxt ; )
+	drop
+	ustate 2 =? ( drop errtxt 16 sy $ffff6060 ttxt "look at the marked word in the editor" 16 sy 22 + $ffa0a0a0 ttxt ; )
+	1 =? ( nvx utok "%d tokens   %d voxels" sprint 16 sy $ffffffff ttxt )
+	0? ( "Write your code and press F1" 16 sy $ffa0a0a0 ttxt )
+	drop
+	msg 1? ( dup 16 sy 22 + $ff80ff80 ttxt ) drop ;
+
+:cell | x y w --
+	30 uiBox ;
+
+:timeui | y --
+	'sy !
+	freemode 3 <>? (
+		16 sy 90 cell 'doplay "Play F2" playing 1? ( swap drop "Pause F2" swap ) drop uiBtn
+		) drop
+	112 sy 40 cell 'ticprev "<" uiBtn
+	156 sy 40 cell 'ticnext ">" uiBtn
+	tic "tic %d" sprint 208 sy 6 + $ffffffff ttxt
+	freemode 3 =? ( drop "F1 generates with this tic" 300 sy 6 + $ffa0a0a0 ttxt ; ) drop
+	"from" 16 sy 42 + $ffa0a0a0 ttxt
+	62 sy 36 + 80 cell 0 9999 'tfrom uiDragi
+	"to" 160 sy 42 + $ffa0a0a0 ttxt
+	184 sy 36 + 80 cell 0 9999 'tto uiDragi
+	"ms" 282 sy 42 + $ffa0a0a0 ttxt
+	312 sy 36 + 80 cell 20 2000 'tms uiDragi
+	408 sy 36 + 116 cell 'b_rec "Record SSV" uiBtn ;
+
+:multiui | y --
+	'sy !
+	"sprites  x" 16 sy 6 + $ffa0a0a0 ttxt
+	108 sy 60 cell 1 16 'mnx uiDragi
+	"y" 180 sy 6 + $ffa0a0a0 ttxt
+	198 sy 60 cell 1 8 'mny uiDragi
+	"z" 270 sy 6 + $ffa0a0a0 ttxt
+	288 sy 60 cell 1 16 'mnz uiDragi
+	mnz 5 << mny 5 << mnx 5 << "%d x %d x %d" sprint 362 sy 6 + $ffffffff ttxt
+	16 sy 36 + 180 cell 'b_export "Export SSV + SSM" uiBtn ;
 
 #lx #ly
 :legend1 | i --
@@ -747,23 +1264,32 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	1 ( 17 <? dup legend1 1 + ) drop ;
 
 :headtitle
-	freemode 1? ( drop "Free mode" 16 10 $ff80ff80 ttxt ; ) drop
+	freemode
+	1 =? ( drop "Free mode" 16 10 $ff80ff80 ttxt ; )
+	2 =? ( drop "Full color" 16 10 $ff80ff80 ttxt ; )
+	3 =? ( drop "Multi sprite" 16 10 $ff80ff80 ttxt ; )
+	drop
 	lv 1 + "Level %d" sprint 16 10 $ffffffff ttxt
 	lv lvname 100 10 $ff80d0ff ttxt ;
 
 :headbtns
+	freemode 1? ( drop
+		150 4 pw 154 - 36 uiBox 4 4 uiPad
+		'backtitle "Menu" uiNBtn 'runuser "Run F1" uiNBtn
+		'b_load "Load" uiNBtn 'b_save "Save" uiNBtn uiLn ; ) drop
 	220 4 pw 224 - 36 uiBox 4 4 uiPad
 	'backtitle "Menu" uiNBtn 'runuser "Run F1" uiNBtn
-	freemode 1? ( drop uiLn ; ) drop
 	'dohint "Hint F2" uiNBtn 'dodiff "Diff F3" uiNBtn uiLn ;
 
 :cubelabels | a label at the left of each cube
-	freemode 1? ( drop
+	freemode 3 =? ( drop ; )
+	1? ( drop
 		"YOUR CUBE" cenR $ff80ff80 cubelabel ; ) drop
 	"TARGET" cenT $ff80d0ff cubelabel
 	"YOUR RESULT" cenR $ff80ff80 cubelabel ;
 
 :rightui | buttons over the 3d area (after the mouse zone of the camera, so they win the click)
+	freemode 3 =? ( sw 374 - 12 112 30 uiBox 'dofull "Full view F6" uiBtn ) drop
 	sw 154 - 12 142 30 uiBox
 	'resetview "Reset view F4" uiBtn
 	sw 254 - 12 92 30 uiBox
@@ -776,35 +1302,77 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	0 0 pw sh uiBox $e0141824 bg
 	headtitle
 	headbtns
-	8 44 pw 16 - sh 4 * 5 / uiBox 4 4 uiPad
+	freemode 0? ( drop
+		8 44 pw 16 - sh 4 * 5 / uiBox 4 4 uiPad
+		fmono txfont uiEdit showmark fmain txfont
+		status
+		hint 1? ( lv lvhint pw 24 + sh 100 - $ffffe040 ttxt ) drop
+		rightui
+		cubelabels
+		cubeaxes
+		legend ; ) drop
+	8 44 pw 16 - sh 240 - uiBox 4 4 uiPad
 	fmono txfont uiEdit showmark fmain txfont
-	status
-	hint 1? ( lv lvhint pw 24 + sh 100 - $ffffe040 ttxt ) drop
+	sh 188 - timeui
+	freemode 3 =? ( sh 148 - multiui sh 74 - modestatus ) drop
+	freemode 3 <>? ( sh 112 - modestatus ) drop
+	freemode 1 =? ( legend ) drop
 	rightui
 	cubelabels
-	cubeaxes
-	legend ;
+	cubeaxes ;
+
+:fullui		| multi without the panel: the keys move the camera
+	"WASD / arrows: fly   Q E: down up   left: orbit   right: pan   middle: look   wheel: zoom   F6 / ESC: panel"
+	16 sh 30 - $ffa0a0a0 ttxt
+	job 1? ( jn jk "Generating %d / %d" sprint 16 12 $ffffe040 ttxt ) drop
+	rightui
+	cubeaxes ;
+
+:escape
+	ppop 1? ( drop ; ) drop
+	fullview 1? ( drop dofull ; ) drop
+	backtitle ;
 
 :playkeys
+	ppop 1? ( drop 0 'kf ! 0 'kr ! 0 'ku ! ; ) drop
 	sdlkey
-	<esc> =? ( 1 'esclatch ! backtitle )
-	>esc< =? ( esclatch 0? ( backtitle ) drop 0 'esclatch ! )
+	<esc> =? ( 1 'esclatch ! escape )
+	>esc< =? ( esclatch 0? ( escape ) drop 0 'esclatch ! )
 	<f1> =? ( runuser )
-	<f2> =? ( dohint )
-	<f3> =? ( dodiff )
+	<f2> =? ( freemode 1? ( doplay ) 0? ( dohint ) drop )
+	<f3> =? ( freemode 1? ( ticnext ) 0? ( dodiff ) drop )
 	<f4> =? ( resetview )
 	<f5> =? ( doaxes )
+	<f6> =? ( dofull )
+	<w> =? ( 1 'kf ! ) >w< =? ( 0 'kf ! )
+	<s> =? ( -1 'kf ! ) >s< =? ( 0 'kf ! )
+	<d> =? ( 1 'kr ! ) >d< =? ( 0 'kr ! )
+	<a> =? ( -1 'kr ! ) >a< =? ( 0 'kr ! )
+	<e> =? ( 1 'ku ! ) >e< =? ( 0 'ku ! )
+	<q> =? ( -1 'ku ! ) >q< =? ( 0 'ku ! )
+	<up> =? ( 1 'kf ! ) >up< =? ( 0 'kf ! )
+	<dn> =? ( -1 'kf ! ) >dn< =? ( 0 'kf ! )
+	<ri> =? ( 1 'kr ! ) >ri< =? ( 0 'kr ! )
+	<le> =? ( -1 'kr ! ) >le< =? ( 0 'kr ! )
 	drop ;
 
+:playcam
+	freemode 3 =? ( drop flykeys flycam ; ) drop
+	makecam ;
+
 :playframe
-	makecam placeplay
+	jobstep
+	anim
+	playcam placeplay
 	rl_frame_begin SS3Ddraw light rl_frame_end
 	fini
 	uiStart 4 4 uiPad
-	pw 0 sw pw - sh immBox viewmouse
-	playui
+	fullview 0? ( pw 0 sw pw - sh immBox ) 1? ( 0 0 sw sh immBox ) drop viewmouse
+	fullview 0? ( playui ) 1? ( fullui ) drop
+	uiPopup? 'ppop !
 	uiEnd
 	fend
+	uiFileDone? 1? ( dopend ) drop
 	playkeys
 	GLUpdate ;
 
@@ -817,10 +1385,10 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	sh sw rl_resizewin
 	fixFontResize ;
 
-:nspr nlevels 2 + ;		| sprites: the puzzles, the result and the free mode cube
+:nspr nlevels 2 + NPOOL + ;	| sprites: puzzles, result, free/full cube and the pool
 
 :initmem	| colors: the voxels of the puzzles + the result and the free mode cube
-	nspr nvt 65536 + 8192 + 65536 max ssm_ini
+	nspr nvt 65536 + 8192 + $700000 + ssm_ini
 	nspr ( 1? 1 - 32 32 32 ssm_add drop ) drop ;
 
 : |<<< Boot
@@ -831,8 +1399,9 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	fmain txfont
 	edram
 	| the memory reserved with * is not cleared: the arrays that are used as empty must be
-	'ucode 0 1589248 cfill 'best 0 768 cfill 'lverr 0 768 cfill 'reftok 0 768 cfill
+	'ucode 0 1622016 cfill 'best 0 768 cfill 'lverr 0 768 cfill 'reftok 0 768 cfill
 	'vres 0 32768 cfill 'vshow 0 32768 cfill
+	'fbuf 0 1024 cfill
 	lvload
 	mark						| the texts of the puzzles stay below this mark
 	'wordt 'words vmlistok
@@ -844,7 +1413,7 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	putrefs
 	empty
 	ssm_image
-	16 ss3dmem
+	256 ss3dmem
 	rl_init
 	2048 ss3dshadowini
 	1 ss3dshadowauto
