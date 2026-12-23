@@ -931,7 +931,20 @@
 | packed: 1<<24 | m<<20 | reg0 | reg1<<4 | reg2<<8 | reg3<<12      0 = not defined
 |---------------------------------------------------------------
 ##lstate 0
-#pk #uv #li #lkd #deadf
+#pk #uv #li #lkd #deadf #uf
+
+|--- the R stack is an auxiliary of the data stack
+| rh cells are on the x86 stack , rn virtual cells ( kind , value ) are on top of them : >r r> r@ write no code.
+| In a jump or a label the virtual cells go on top of the data cells , so they use the window of registers;
+| before a call they are pushed. The state of a label keeps trm ( bit 32 ) and th ( bit 36 )
+##rvirt 0		| 1 = the R stack of this word is virtual
+##rfail 0		| 1 = it does not fit in this word : generate it again without
+#rh #rn
+#rkk * 128
+#rvv * 128
+#erm #eh		| virtual and x86 cells at the entry of the block
+#trm #th		| and in the target state ( th -1 = all on the x86 stack )
+#xrexit 0		| the word that places the R cells before an exit
 
 :lst@ | idx -- v
 	lstate lget ;
@@ -941,27 +954,39 @@
 :packst | -- v
 	1 28 << tm 24 << or 'pk !	| cell i : 4 bits at 4*i ( up to 6 ) , tm at bit 24 , a mark at 28
 	0 ( tm <? dup 'tr lget over 2 << << pk or 'pk ! 1+ ) drop
-	pk ;
+	pk trm 32 << or th 36 << or ;
 
 :unpackst | v --
 	'uv !
 	uv 24 >> 7 and 'tm !
+	uv 32 >> 15 and 'trm !	uv 36 >> 'th !
 	0 ( 6 <? dup 2 << uv swap >> 15 and over 'tr lset 1+ ) drop ;
 
 :canon.pack | -- v
-	1 28 << 1 24 << or ;
+	1 28 << 1 24 << or rh rn + 36 << or ;
 
 :canon.set | -- ; the target is the canonical state ( m=1 , rax )
-	1 'tm ! 0 'tr ! 1 'tdef ! -1 'tlab ! wmask 1 or 'wmask ! ;
+	1 'tm ! 0 'tr ! 1 'tdef ! -1 'tlab ! wmask 1 or 'wmask !
+	0 'trm ! -1 'th ! ;
 
 :ent.canon | --
-	1 'min ! 0 'rin ! ;
+	1 'min ! 0 'rin ! 0 'rn ! 0 'erm ! rh 'eh ! ;
+
+:r.unfold | n -- ; the n cells on the top of the entry are virtual R cells
+	0? ( drop ; )
+	dup 1- need
+	vn over - 'uf !		| n
+	0 ( over <?
+		dup uf + kv@ 		| n i k v
+		pick2 'rvv lset over 'rkk lset
+		1+ ) drop
+	'rn ! uf 'vn ! ;
 
 :ent.fromT | -- ; the entry of the next block is the target state
-	tm 'min ! 'rin 'tr 8 move ;
+	tm 'min ! 'rin 'tr 8 move 0 'rn ! th 'rh ! th 'eh ! trm 'erm ! trm r.unfold ;
 
 :entry>T | -- ; the target is the state of the entry
-	min 'tm ! 'tr 'rin 8 move ;
+	min 'tm ! 'tr 'rin 8 move erm 'trm ! eh 'th ! ;
 
 :lt.set | idx -- ; the target is the state of the label idx ( if it is defined )
 	dup 'tlab ! lst@ 0? ( drop 0 'tdef ! ; ) unpackst 1 'tdef ! ;
@@ -974,6 +999,8 @@
 :state.same? | -- f ; the entry has the state of the target
 	tdef 0? ( drop 0 ; ) drop
 	min tm <>? ( drop 0 ; ) drop
+	erm trm <>? ( drop 0 ; ) drop
+	eh th <>? ( drop 0 ; ) drop
 	0 ( tm <? dup 'rin lget over 'tr lget <>? ( 2drop 0 ; ) drop 1+ ) drop 1 ;
 
 |---------------------------------------------------------------
@@ -1076,8 +1103,11 @@
 	cr wm+
 	cr dp 'tr lset ;
 
+:wlim | -- n ; the window of a label , with room for the R cells
+	wmax trm + 6 >? ( drop 6 ) ;
+
 :defstate | --
-	nn wmax >? ( drop wmax ) 0? ( drop 1 ) 'tm !
+	nn wlim >? ( drop wlim ) 0? ( drop 1 ) 'tm !
 	0 'used ! 0 'taken !
 	0 ( nn <? dup usedreg 1+ ) drop
 	0 ( tm <? dup defw1 1+ ) drop
@@ -1116,7 +1146,9 @@
 	vs.mat9 vs.mat8 ;
 
 :exit.full | --
-	vs.matall matwin
+	vs.matall
+	xrexit 1? ( dup ex ) drop
+	matwin
 	vn 'nn ! ve 'ne ! 0 'nstg !
 	min ne - nn + tm - 'dlt !
 	isret 1? ( dlt 0 <>? ( 1 'fbad ! ) drop ) drop
@@ -1133,7 +1165,7 @@
 	exit.full ;
 
 :exit.run | --
-	vn ve or nt or 0? ( drop exit.empty ; ) drop
+	vn ve or nt or rn or 0? ( drop exit.empty ; ) drop
 	exit.full ;
 
 |---------------------------------------------------------------
@@ -1143,6 +1175,7 @@
 	canon.set exit.run ent.canon ;
 
 ::vs.reset | --
+	0 'rh ! 0 'rfail !
 	nreset -1 'keepid ! ent.canon 0 'deadf ! ;
 
 ::vs.dead | f --
@@ -1183,6 +1216,7 @@
 	ffast 0? ( drop vs.norm ; ) drop
 	fnout 'tm ! 'tr 'argr fnout move
 	1 'tdef ! -1 'tlab ! 1 'isret !
+	0 'trm ! 0 'th !		| a fast word ends with the R stack empty
 	exit.run 0 'isret ! ent.canon ;
 
 ::vs.fbad | -- f
@@ -1558,9 +1592,65 @@
 :v.l6 vtk vt6 1 ;
 
 |--- words with a descriptor ( the first row that fits is used )
-:v.>r "G|-|-|push #0" vop ;
-:v.r> "|-|n|pop %0" vop ;
-:v.r@ "|-|n|mov %0,[rsp]" vop ;
+|--- the R stack
+:r.push "G|-|-|push #0" vop ;
+:r.pop "|-|n|pop %0" vop ;
+
+:r.harden | -- ; the deepest virtual cell goes to the x86 stack
+	'rkk @ 'rvv @ vpush r.push drop
+	'rkk dup 8 + rn move
+	'rvv dup 8 + rn move
+	-1 'rn +! 1 'rh +! ;
+
+:r.soften | -- ; the top of the x86 stack is a virtual cell , the deepest one
+	r.pop drop
+	'rkk dup 8 + swap rn move>
+	'rvv dup 8 + swap rn move>
+	vpop 'rvv ! 'rkk !
+	1 'rn +! -1 'rh +! ;
+
+:r.flush | -- ; all on the x86 stack
+	( rn 1? drop r.harden ) drop ;
+
+:r.deft | -- ; the first exit of a label defines its R cells
+	rn 4 >? ( drop 4 ) 'trm ! rh rn + trm - 'th ! ;
+
+:r.all | -- ; the target has all on the x86 stack
+	rh rn + 'th ! 0 'trm ! ;
+
+:r.bad | -- ; the label and this exit do not have the same R depth
+	1 'rfail ! r.all ;
+
+:r.exit | -- ; before the exit: rh and the virtual cells as the target has them
+	rvirt 0? ( drop 0 'trm ! 0 'th ! ; ) drop
+	tdef 0? ( r.deft ) drop
+	th -? ( r.all ) drop
+	th trm + rh rn + <>? ( r.bad ) drop
+	( rh th <? drop r.harden ) drop
+	( rh th >? drop r.soften ) drop
+	0 ( rn <? dup 'rkk lget over 'rvv lget vpush 1+ ) drop
+	0 'rn ! ;
+
+:r.cell | k -- k f ; f: the cell can be kept: a value , a constant or a label
+	0? ( 1 ; ) 2 3 in? ( 1 ; ) 0 ;
+
+:v.>r | -- f
+	rvirt 0? ( drop r.push ; ) drop
+	rn 12 >=? ( r.harden ) drop
+	0 vtop drop r.cell 0? ( "G|-|n|mov %0,#0" vop drop ) 2drop
+	vpop rn 'rvv lset rn 'rkk lset
+	1 'rn +! 1 ;
+
+:v.r> | -- f
+	rvirt 0? ( drop r.pop ; ) drop
+	rn 0? ( drop -1 'rh +! rh -? ( 1 'rfail ! ) drop r.pop ; ) drop
+	-1 'rn +!
+	rn 'rkk lget rn 'rvv lget vpush 1 ;
+
+:v.r@ | -- f
+	rvirt 0? ( drop "|-|n|mov %0,[rsp]" vop ; ) drop
+	rn 0? ( drop "|-|n|mov %0,[rsp]" vop ; ) drop
+	rn 1- dup 'rkk lget swap 'rvv lget vpush 1 ;
 :v./ "AH|d|A|cqo;idiv #0" vop ;
 :v.<< "RK{0}||R|^RK||R|shl #1,$0&63^RN||R|shl #1,$0" vop ;
 :v.>> "RK{0}||R|^RK||R|sar #1,$0&63^RN||R|sar #1,$0" vop ;
@@ -1602,8 +1692,8 @@
 :v.db! "V|-|-|mov dword[r15],#0D" vop ;
 :v.db@+ "|-|n|movsxd %0,dword[r15];add r15,4" vop ;
 :v.db!+ "V|-|-|mov dword[r15],#0D;add r15,4" vop ;
-:v.ab[ "|-|-|push r14;push r15" vop ;
-:v.]ba "|-|-|pop r15;pop r14" vop ;
+:v.ab[ r.flush "|-|-|push r14;push r15" vop ;
+:v.]ba r.flush "|-|-|pop r15;pop r14" vop ;
 :v.move "ISC|-|-|rep movsq" vop ;
 :v.move> "ISC|-|-|lea rsi,[rsi+rcx*8-8];lea rdi,[rdi+rcx*8-8];std;rep movsq;cld" vop ;
 :v.fill "IAC|-|-|rep stosq" vop ;
@@ -1730,6 +1820,26 @@
 	libops? 0? ( drop 0 ; ) drop
 	"BS||A|cinvoke64 GetProcAddress,rbx,rsi" "IS||A|acall dlsym" oss vop drop sysfin ;
 
+|--- ?? ( n nip ) and ?? ( drop n ) : the value changes to n if the condition holds , with no jump
+| the constant is on the top , in a register ( cmov takes no constant )
+:c.z "Rr||R|test #1,#1;cmovz #1,#0" vop drop ;
+:c.nz "Rr||R|test #1,#1;cmovnz #1,#0" vop drop ;
+:c.pos "Rr||R|test #1,#1;cmovns #1,#0" vop drop ;
+:c.neg "Rr||R|test #1,#1;cmovs #1,#0" vop drop ;
+:c.lt "RGr||R|cmp #2,#1;cmovl #2,#0" vop drop ;
+:c.gt "RGr||R|cmp #2,#1;cmovg #2,#0" vop drop ;
+:c.eq "RGr||R|cmp #2,#1;cmove #2,#0" vop drop ;
+:c.ge "RGr||R|cmp #2,#1;cmovge #2,#0" vop drop ;
+:c.le "RGr||R|cmp #2,#1;cmovle #2,#0" vop drop ;
+:c.ne "RGr||R|cmp #2,#1;cmovne #2,#0" vop drop ;
+:c.and "RGr||R|test #2,#1;cmovnz #2,#0" vop drop ;
+:c.nand "RGr||R|test #2,#1;cmovz #2,#0" vop drop ;
+
+#cselv 'c.z 'c.nz 'c.pos 'c.neg 'c.lt 'c.gt 'c.eq 'c.ge 'c.le 'c.ne 'c.and 'c.nand
+
+::vs.csel | cond -- ; cond : the token of the condition , 13..24
+	13 - 3 << 'cselv + @ ex ;
+
 #vw
 'v.l0 'v.l1 'v.call 'v.l3 'v.l4 'v.l3 'v.l6 		| .lits .lit .word .wadr .var .vadr .str
 'v.no 'v.nop 'v.close 'v.no 'v.no 'v.ex 'v.z 'v.nz 'v.pos 'v.negq 		| ; ( ) [ ] EX 0? 1? +? -?
@@ -1793,6 +1903,7 @@
 	0 ( 3 <? dup krest 1+ ) drop ;
 
 ::vs.tok | tok -- f
+	'r.exit 'xrexit !
 	vn 8 >? ( vs.over ) drop
 	nt 250 >? ( vs.over ) drop
 	nid 200 >? ( vs.over ) drop

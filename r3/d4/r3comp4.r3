@@ -122,12 +122,25 @@
 :lblset2 | idx --
 	lbl + 2 swap c! ;
 
+:lit? | tok -- f ; a number
+	$ff and 2 <? ( drop 1 ; ) drop 0 ;
+
+| tcur is a condition followed by ( n nip ) or ( drop n ) : the offset of the n , or 0
+:csel? | -- off
+	tcur @ $ff and 13 <? ( drop 0 ; ) 24 >? ( drop 0 ; ) drop
+	tcur 8 + @ $ff and 8 <>? ( drop 0 ; ) drop
+	tcur 32 + @ dup $ff and 9 <>? ( 2drop 0 ; ) drop
+	tkv 1? ( drop 0 ; ) drop				| the ) of a loop
+	tcur 16 + @ $ff and 27 =? ( drop tcur 24 + @ lit? 1? ( drop 24 ; ) ; ) drop
+	tcur 24 + @ $ff and 33 =? ( drop tcur 16 + @ lit? 1? ( drop 16 ; ) ; ) drop
+	0 ;
+
 :marktok | tok --
 	dup $ff and
 	9 =? ( drop dup tkv 0? ( 2drop ; ) drop jtarget dup lblset tkidx swap 3 << lpe + ! ; )
 	10 =? ( drop jtarget lblset ; )
 	11 =? ( drop tkv lblset2 ; )
-	13 25 in? ( drop jtarget lblset ; )
+	13 25 in? ( drop csel? 1? ( 2drop ; ) drop jtarget lblset ; )
 	2drop ;
 
 :markword | nro --
@@ -166,7 +179,19 @@
 :gclob | tok -- tok ; the code of the token can write any register
 	dup $ff and dup 2 =? ( $fff vs.clob ) drop 11 >? ( $fff vs.clob ) drop ;
 
+#skip		| tokens already generated
+
+:gencsel | tok off -- ; the condition and its block are one op
+	tcur swap over + 'tcur !	| tok cur
+	tcur @ vs.tok drop		| the n
+	'tcur !
+	vs.matall
+	$ff and vs.csel
+	4 'skip ! ;
+
 :gentoken | tok --
+	skip 1? ( drop -1 'skip +! drop ; ) drop
+	csel? 1? ( gencsel ; ) drop
 	dup $ff and 13 25 in? ( over jtarget 'jt ! ) drop
 	dup vs.tok 1? ( 2drop ; ) drop
 	gnorm gclob
@@ -293,13 +318,25 @@
 	dup clrst dup presetheads
 	genword ;
 
+:rv.set | w -- w ; the R stack of a word is virtual if it has no anonymous words
+	0 'rvirt !
+	dup nro>dic @ $40 nand? ( 1 'rvirt ! ) drop ;
+
+:gen.slow | w -- ; a normal word: again with the R stack in x86 if the virtual one does not fit
+	0 'gff !
+	rvirt 0? ( drop genloops ; ) drop
+	snap over genloops
+	rfail 0? ( drop -1 'cd +! 2drop ; ) drop
+	rewind dup clrst 0 'rvirt ! genloops ;
+
 :gen.fast | w --
 	1 'gff !
-	snap
-	over genloops
-	vs.fbad 1? ( drop rewind
+	snap over genloops
+	vs.fbad rfail or 1? ( drop rewind
 		dup clrst
-		0 'gff ! genloops ; ) 2drop
+		rvirt 1? ( drop 0 'rvirt ! gen.fast ; ) drop
+		rv.set gen.slow ; )
+	2drop
 	-1 'cd +!
 	dup gfn gfo vs.wmask vs.sigset
 	1 'irfw +! drop ;
@@ -314,10 +351,11 @@
 	nro>dic toklen ( 1? 1- swap @+ ur1 1? ( 3drop 1 ; ) drop swap ) 2drop 0 ;
 
 :genw2 | w --
+	rv.set
 	dup unr? 1? ( drop
-		dup 2 wf+ 0 'gff ! genloops ; ) drop
+		dup 2 wf+ gen.slow ; ) drop
 	dup fastw? 1? ( drop gen.fast ; ) drop
-	0 'gff ! genloops ;
+	gen.slow ;
 
 :gencode | --
 	scantaken

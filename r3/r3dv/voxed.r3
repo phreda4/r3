@@ -4,7 +4,8 @@
 |
 | mouse: left = tool (click) | right drag = orbit | middle drag = pan | wheel = zoom
 | V F G = attach / erase / paint | 1 2 3 = voxel / line / box | X = cancel the first point
-| U = undo | W S = zoom, A D Q E = pan | F1 shadows | F2 SSAO | F3 color | F4 files | F5 tools
+| U o Ctrl+Z = undo | Ctrl+Y = redo (32 niveles, por sprite; Del pide confirmacion)
+| W S = zoom, A D Q E = pan | F1 shadows | F2 SSAO | F3 view panel | F5 tools
 | color: selector rimmcolor + paleta rapida (izquierdo elige, derecho guarda el color actual) + material
 |
 | modelo: nv x nv x nv voxeles (max 32: la mascara de capas es de 32 bits)
@@ -12,7 +13,7 @@
 | $RRGGBBuma por voxel, sin paleta); el slot actual esta abierto (descomprimido) y se sube con ssm_sync
 | sprites: 0 = cursor (1 voxel), 1 = barra de nv voxeles, 2.. = slots
 |
-| archivos (F4): carpeta de trabajo (media/ssv): los .ssv en la raiz, las subcarpetas son conjuntos de .vox
+| archivos (menu File): carpeta de trabajo (media/ssv): los .ssv en la raiz, las subcarpetas son conjuntos de .vox
 |   .ssv = todos los slots, recortados al bounding box al grabar, + .txt con los nombres; Open reemplaza todo
 |   Save graba sobre el nombre actual (el anterior queda en .bak); pregunta antes de descartar cambios
 |   .vox = intercambio con MagicaVoxel, actua sobre el slot actual (Import / Export)
@@ -26,10 +27,14 @@
 ^r3/rimm/rimmwid.r3
 ^r3/rimm/rimmcolor.r3
 ^r3/rimm/rimmfile.r3
+^r3/rimm/rimmdlg.r3
+^r3/rimm/rimmmenu.r3
+^r3/rimm/rimmtheme.r3
 
 ^./renderlib.r3
 ^./ss3d.r3
 ^./ssmulti.r3
+^./voxhist.r3
 ^./ss3dshadow.r3
 
 |----------------------------------
@@ -133,10 +138,12 @@
 #snames * 8192				| nombre de cada slot (32 bytes)
 #sfresh * 256				| slot cargado de archivo: se centra al abrirlo por primera vez
 #modif 0					| hay cambios sin grabar
-#showF 0					| panel de archivos visible
 #inview 0 #ccmod 0 #ppop 0		| mouse en la vista 3D / Ctrl apretado / popup abierto (rimm)
 :curspr slotcur 2 + ;		| sprite de ssmulti del slot actual
-#usnap						| copia para deshacer (ssm_snap)
+#pvbuf						| copia de la forma pendiente (original) / borrador
+#csrc						| copia de la que leen mover, girar e invertir
+#mvdrag						| 1 = el arrastre de mover ya guardo su nivel de deshacer
+#aok						| 1 = hay un primer punto de linea / caja pendiente
 
 #vx #vy #vz					| voxel de trabajo (y hacia arriba)
 :vci | -- ci		; columna del voxel (ssmulti usa 32 de ancho)
@@ -169,17 +176,25 @@ $FFFFFF $DDDDDD $BBBBBB $999999 $777777 $555555 $333333 $111111
 $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 #pnb #ppb					| botones recien apretados / del cuadro anterior
 
-|--- deshacer (un nivel): copia del slot actual
-:snap						| copia sin marcar cambios
-	curspr ssm_edit usnap ssm_snap ;
+|--- deshacer (voxhist) y forma pendiente
+:cancel | cancela la forma pendiente y vuelve al original (no es un cambio)
+	aok 0? ( drop ; ) drop
+	pvbuf ssm_rest 0 'aok ! ;
 :pushundo					| antes de modificar
-	snap 1 'modif ! ;
+	cancel curspr ssm_edit h_push 'csrc ! 1 'modif ! ;
 :undo
-	usnap ssm_rest 1 'modif ! ;
+	aok 1? ( drop cancel ; ) drop
+	hnu 0? ( drop ; ) drop
+	curspr ssm_edit h_undo 1 'modif ! ;
+:redo
+	aok 1? ( drop cancel ; ) drop
+	hnr 0? ( drop ; ) drop
+	curspr ssm_edit h_redo 1 'modif ! ;
 
 |--- memoria: sprites de ssmulti (0 = cursor, 1 = barra, 2.. = slots)
 :initmem
-	here 'usnap ! ssm_snapsz 'here +!
+	here 'pvbuf ! ssm_snapsz 'here +!
+	h_ini
 	258 npaln ssm_ini
 	1 ssm_crop!					| al grabar, cada slot se recorta a su bounding box
 	1 1 1 ssm_add drop
@@ -236,13 +251,13 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 :a_pyr pushundo 'in_pyr 'shpx ! 'o_gen eachvox ;
 :a_cone pushundo 'in_cone 'shpx ! 'o_gen eachvox ;
 
-|--- mover (con vuelta) e invertir: leen la copia de deshacer
+|--- mover (con vuelta) e invertir: leen la copia csrc
 #sdx #sdy #sdz
 #sx0 #sy0 #sz0
-:o_copyfrom | copia el voxel (sx0 sy0 sz0) de la copia (usnap: n, 1024 mascaras, pad) a vx vy vz
-	usnap 4 + sz0 5 << sx0 + 2 << + d@ 1 nv 1- sy0 - << and
+:o_copyfrom | copia el voxel (sx0 sy0 sz0) de la copia (csrc: n, 1024 mascaras, pad) a vx vy vz
+	csrc 4 + sz0 5 << sx0 + 2 << + d@ 1 nv 1- sy0 - << and
 	0? ( drop 0 vocc! ; ) drop 1 vocc!
-	usnap 4100 + sz0 5 << sx0 + 5 << nv 1- sy0 - + 2 << + d@ vcolset ;
+	csrc 4100 + sz0 5 << sx0 + 5 << nv 1- sy0 - + 2 << + d@ vcolset ;
 :o_shift
 	vx sdx - nv + nv mod 'sx0 !
 	vy sdy - nv + nv mod 'sy0 !
@@ -264,14 +279,20 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 
 #mvx #mvy #mvz #mxl #myl #mzl
 :movepoll
+	sdlb 0? ( 0 'mvdrag ! ) drop
 	mvx mxl - mvy myl - mvz mzl -
 	'sdz ! 'sdy ! 'sdx !
-	sdx sdy or sdz or 1? ( pushundo 'o_shift eachvox ) drop
+	sdx sdy or sdz or 1? (
+		cancel
+		mvdrag 0? ( pushundo ) drop		| un nivel por arrastre
+		sdlb 1? ( 1 'mvdrag ! ) drop
+		pvbuf ssm_snap pvbuf 'csrc !
+		'o_shift eachvox ) drop
 	mvx 'mxl ! mvy 'myl ! mvz 'mzl ! ;
 :mvreset 0 'mvx ! 0 'mvy ! 0 'mvz ! 0 'mxl ! 0 'myl ! 0 'mzl ! ;
 
 |--- formas: linea y caja entre el punto ancla (ax ay az) y el objetivo (tx ty tz)
-#aok #ax #ay #az
+#ax #ay #az
 #tx #ty #tz
 #stp
 :lerp | d a i -- v
@@ -469,7 +490,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 
 :ccocc | -- 0/1	; celda cc ocupada (el pick no ve la vista previa: con forma pendiente lee la copia)
 	'cc @ 'vx ! 'cc 8 + @ 'vy ! 'cc 16 + @ 'vz !
-	aok 1? ( drop usnap 4 + vz 5 << vx + 2 << + d@ 1 vlayer << and 1? ( drop 1 ; ) drop 0 ; ) drop
+	aok 1? ( drop pvbuf 4 + vz 5 << vx + 2 << + d@ 1 vlayer << and 1? ( drop 1 ; ) drop 0 ; ) drop
 	vocc? 1? ( drop 1 ; ) drop 0 ;
 
 :minaxis | -- i
@@ -533,38 +554,31 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 #lkey #pkey #pbtn
 :tkey tx 8 << ty + 8 << tz + ;
 
-:cancel | cancela la forma pendiente y vuelve al original
-	aok 0? ( drop ; ) drop
-	undo 0 'aok ! ;
-:undokey aok 1? ( drop cancel ; ) drop undo ;
-
 :drawshape | aplica la forma entre el ancla y el objetivo
 	bshape 1 =? ( drop doline ; ) drop dobox ;
 
-:preview | vista previa: siempre parte del original (copia de deshacer)
+:preview | vista previa: siempre parte del original (pvbuf)
 	aok 0? ( drop ; ) drop
 	bshape 0? ( drop cancel ; ) drop
 	tkey pkey =? ( drop ; ) 'pkey !
-	undo drawshape ;
-
+	pvbuf ssm_rest drawshape ;
 :pickhover
 	pickat dup 'curok ! 1? ( drop preview ; ) drop
-	aok 1? ( undo -1 'pkey ! ) drop ;
-
+	aok 1? ( pvbuf ssm_rest -1 'pkey ! ) drop ;
 :toolpress | boton izquierdo abajo: paint con forma voxel (arrastrando continua)
 	pickat dup 'curok ! 0? ( drop ; ) drop
 	bshape 0? ( drop bmode 2 =? ( drop pushundo tx ty tz cellapply tkey 'lkey ! ; ) drop ; ) drop ;
-
 :tooldrag
 	pickat dup 'curok ! 0? ( drop ; ) drop
 	bshape 0? ( drop bmode 2 =? ( drop tkey lkey =? ( drop ; ) 'lkey ! tx ty tz cellapply ; ) drop ; ) drop
 	preview ;
-
-:toolclick | click (boton soltado dentro): attach / erase voxel, y 1er/2do punto de linea y caja
+:shapeclick | 1er / 2do punto de linea y caja en tx ty tz
+	aok 0? ( drop curspr ssm_edit pvbuf ssm_snap tx 'ax ! ty 'ay ! tz 'az ! 1 'aok ! tkey 'pkey ! ; ) drop
+	pushundo drawshape ;		| pushundo restaura el original antes de guardarlo
+:toolclick | click (boton soltado dentro): attach / erase voxel, y puntos de linea y caja
 	pickat dup 'curok ! 0? ( drop ; ) drop
 	bshape 0? ( drop bmode 2 <>? ( drop pushundo tx ty tz cellapply ; ) drop ; ) drop
-	aok 0? ( drop pushundo tx 'ax ! ty 'ay ! tz 'az ! 1 'aok ! tkey 'pkey ! ; ) drop
-	undo drawshape 0 'aok ! ;
+	shapeclick ;
 
 :viewmouse
 	immMouse dup 'inview !
@@ -641,6 +655,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 #ask 0					| accion que espera confirmacion (hay cambios sin grabar)
 #savecull 0				| grabar compacto: los voxeles ocultos pierden el color
 #umsg 0					| mensaje de estado
+#dlgq 0					| dialogo a abrir dentro del cuadro de GUI
 #tbuf * 9000
 #tp #rdd #rdn #rc #le #cfn
 #spage 0 #gi
@@ -735,14 +750,14 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	rot drop rot swap					| x0 x1 z0 z1
 	cshift 'sdz ! cshift 'sdx !
 	sdx sdy or sdz or 0? ( drop ; ) drop
-	snap 'o_shift eachvox ;
+	pvbuf ssm_snap pvbuf 'csrc ! 'o_shift eachvox ;
 
 :slotopen | n --		; abre el slot n (sin preguntar)
 	'slotcur !
 	slotcur 5 >> 'spage !
 	curspr ssm_edit
 	centerfresh
-	snap ;
+	h_reset ;
 
 :slotswitch | n --
 	-? ( drop ; ) nslots >=? ( drop ; ) slotcur =? ( drop ; )
@@ -783,6 +798,11 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	slotcur nslots 1- min slotopen
 	1 'modif ! ;
 
+:askdel
+	'slotdel 0 "Delete sprite" "Delete this sprite? This cannot be undone." uiConfirm ;
+:slotaskdel					| borrar un sprite no se puede deshacer: pregunta
+	nslots 2 <? ( drop slotdel ; ) drop	| con uno solo se vacia, y eso si se deshace
+	'askdel 'dlgq ! ;
 :slotprev slotcur 1- slotswitch ;
 :slotnext slotcur 1+ slotswitch ;
 
@@ -985,17 +1005,19 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	2 =? ( drop opendlg ; )
 	3 =? ( drop exit ; )
 	drop ;
-:guard | code --			| con cambios sin grabar pregunta (y abre el panel de archivos, donde se responde)
-	modif 0? ( drop doact ; ) drop 'ask ! 1 'showF ! ;
+:askyes ask doact 0 'ask ! ;
+:askdlg
+	'askyes 0 "Unsaved changes" "Discard unsaved changes?" uiConfirm ;
+:guard | code --			; con cambios sin grabar pregunta
+	modif 0? ( drop doact ; ) drop 'ask ! 'askdlg 'dlgq ! ;
 :gnew 1 guard ;
 :gopen 2 guard ;
 :gexit 3 guard ;
-:askyes ask doact 0 'ask ! ;
-:askno 0 'ask ! ;
-:escape						| ESC: cancela la pregunta pendiente o sale (preguntando si hay cambios)
-	ask 1? ( drop askno ; ) drop 3 guard ;
+:escape						| ESC: sale (preguntando si hay cambios)
+	3 guard ;
 
 :dopend | el dialogo se acepto: el camino esta en fbuf
+	cancel
 	fpend 1 =? ( drop ".ssv" ensext 'fbuf setpath docsave 0 'fpend ! ; )
 	2 =? ( drop docopen 0 'fpend ! ; )
 	3 =? ( drop docimport 0 'fpend ! ; )
@@ -1004,22 +1026,9 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 
 |----------------------------------
 | interfaz (tamanos relativos al texto)
-#showT 1 #showV 0
+#showT 1 #showV 1
 :tgT showT 1 xor 'showT ! ;
 :tgV showV 1 xor 'showV ! ;
-:tgF showF 1 xor 'showF ! ;
-
-
-#radv #radn #radt
-:radsel radn radv ! ;
-:rad | 'var n "text" --	; radio propio
-	'radt ! 'radn ! 'radv !
-	uiZone 'radsel uiClk
-	radv @ radn =? ( $ff3070c0 'fcolor ! uilFill ) drop
-	$ffffffff 'fcolor ! radt uiLabelC ;
-
-:bg | color --
-	'fcolor ! uiWinBox frect $ffffffff 'fcolor ! ;
 
 
 :qhit | n -- n		; click sobre la muestra: izquierdo elige, derecho guarda el color actual
@@ -1041,6 +1050,9 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 		1+ ) drop
 	4 4 uiPad ;
 
+#lmode "attach (V)" "erase (F)" "paint (G)" 0
+#lshape "voxel (1)" "line (2)" "box (3)" 0
+
 :toolpanel
 	uiPush
 	0.5 %cw uiN
@@ -1049,12 +1061,8 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	$ffffffff 'fcolor !
 	"L pick / R store" uiLabelC
 	'ccol uiColorMatH
-	'bmode 0 "attach (V)" rad
-	'bmode 1 "erase (F)" rad
-	'bmode 2 "paint (G)" rad
-	'bshape 0 "voxel (1)" rad
-	'bshape 1 "line (2)" rad
-	'bshape 2 "box (3)" rad
+	'bmode 'lmode uiRadio
+	'bshape 'lshape uiRadio
 	uiPop ;
 
 :pgprev spage 1- 0 max 'spage ! ;
@@ -1072,18 +1080,6 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	'fname c@ 0? ( drop modif 1? ( drop "(untitled) *" ; ) drop "(untitled)  " ; ) drop
 	modif 1? ( drop 'fname "%s *" sprint ; ) drop 'fname "%s  " sprint ;
 
-:filepanel
-	$ffffffff 'fcolor !
-	ask 1? ( "Unsaved changes. Discard?" uiLabelC 'askyes "Yes" uiNBtn 'askno "No" uiNBtn uiLn ) drop
-	"- SSV -" uiLabelC
-	'wpath uiLabelC
-	'gnew "New" uiNBtn 'gopen "Open" uiNBtn 'docsave "Save" uiNBtn 'saveasdlg "Save as" uiNBtn uiLn
-	'savecull "compact" uiToggle
-	"- VOX (this sprite) -" uiLabelC
-	'importdlg "Import" uiNBtn 'exportdlg "Export" uiNBtn uiLn
-	umsg 1? ( umsg uiLabelC ) drop
-	ssm_err 1? ( "ERROR: color strip full" uiLabelC ) drop ;
-
 :statusline			| archivo, nombre del sprite y comandos de la tira
 	uiPush
 	$ffffffff 'fcolor !
@@ -1094,8 +1090,10 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	nslots 31 + 5 >> spage 1+ "page %d/%d" sprint uiTlabel
 	'pgnext ">" uiNBtn
 	uiRest
-	'slotadd "Add" uiNBtn 'slotdup "Copy" uiNBtn 'slotdel "Del" uiNBtn
-	nslots slotcur 1+ "   sprite %d/%d" sprint uiTlabel
+	'slotadd "Add" uiNBtn 'slotdup "Copy" uiNBtn 'slotaskdel "Del" uiNBtn "Delete sprite (asks first)" uiTooltip
+	nslots slotcur 1+ "   sprite %d/%d  " sprint uiTlabel
+	umsg 1? ( dup uiTlabel ) drop
+	ssm_err 1? ( "  ERROR: color strip full" uiTlabel ) drop
 	uiPop ;
 
 :slotstrip			| los botones numerados de la pagina
@@ -1113,42 +1111,95 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	slotstrip
 	uiPop ;
 
+:tgcull savecull 1 xor 'savecull ! ;
+:cullname | -- str
+	savecull 1? ( drop "Compact save: on" ; ) drop "Compact save: off" ;
+:menufile
+	'gnew "New          Ctrl+N" uiMItem
+	'gopen "Open...      Ctrl+O" uiMItem
+	'docsave "Save         Ctrl+S" uiMItem
+	'saveasdlg "Save as..." uiMItem
+	'tgcull cullname uiMItem
+	uiMSep
+	'importdlg "Import .vox..." uiMItem
+	'exportdlg "Export .vox..." uiMItem
+	uiMSep
+	'gexit "Exit" uiMItem ;
+:menuedit
+	'undo "Undo         Ctrl+Z" uiMItem
+	'redo "Redo         Ctrl+Y" uiMItem
+	uiMSep
+	'slotadd "Add sprite" uiMItem
+	'slotdup "Copy sprite" uiMItem
+	'slotaskdel "Delete sprite" uiMItem ;
+:menuview
+	'vtop "Top" uiMItem
+	'vfront "Front" uiMItem
+	'vside "Side" uiMItem
+	uiMSep
+	'tgT "Tools panel     F5" uiMItem
+	'tgV "View panel      F3" uiMItem ;
+:menubuild
+	'a_clear "Clear" uiMItem
+	'a_fill "Fill" uiMItem
+	'a_rev "Reverse" uiMItem
+	uiMSep
+	'a_sphere "Sphere" uiMItem
+	'a_cyl "Cylinder" uiMItem
+	'a_pyr "Pyramid" uiMItem
+	'a_cone "Cone" uiMItem
+	uiMSep
+	'a_ix "Invert X" uiMItem
+	'a_iy "Invert Y" uiMItem
+	'a_iz "Invert Z" uiMItem
+	'a_rx "Rotate X" uiMItem
+	'a_ry "Rotate Y" uiMItem
+	'a_rz "Rotate Z" uiMItem ;
+
 :topbar
+	uiPanelBg
 	uiPush
-	72 uiE
-	stDang 'gexit "EXIT" uiBtn stTheme
+	30 3 << uiO
+	uiMenuBar
+	'menufile "File" uiMenu
+	'menuedit "Edit" uiMenu
+	'menuview "View" uiMenu
+	'menubuild "Build" uiMenu
+	uiMenuEnd
 	uiRest
 	"vox3d  " uiTlabel
 	docname uiTlabel
 	"  " uiTlabel
-	'undokey "Undo" uiNBtn
-	'showT "Tools" uiNToggle
-	'showV "View" uiNToggle
-	'showF "Files" uiNToggle
+	hnu 0? ( 1 uiDisable ) drop
+	'undo "Undo" uiNBtn "Ctrl+Z / U" uiTooltip
+	0 uiDisable
+	hnr 0? ( 1 uiDisable ) drop
+	'redo "Redo" uiNBtn "Ctrl+Y" uiTooltip
+	0 uiDisable
 	uiPop ;
-
 :optshadow
 	shadowon 0? ( drop ; ) drop
 	"az" 0.0 1.0 'sun_az uiSliderfL uiEx? 1? ( setsun ) drop 
 	"alt" 0.0 0.25 'sun_el uiSliderfL uiEx? 1? ( setsun ) drop 
 	;
 
-:viewpanel
-	"VIEW" uiLabelC
-	
+:sun
+	"az" 0.0 1.0 'sun_az uiSliderfL uiEx? 1? ( setsun ) drop
+	"alt" 0.0 0.25 'sun_el uiSliderfL uiEx? 1? ( setsun ) drop ;
+:secview
 	'vtop "Top" uiNBtn
 	'vfront "Front" uiNBtn
-	'vside "Side" uiNBtn 
-	uiLn uiLn 
-	'shadowon "Shadows" uiToggle	
-	optshadow
-	'rl_ao_on "SSAO" uiToggle
-	'rl_aa_on "FXAA" uiToggle
-	"- BUILD -" uiLabelC
+	'vside "Side" uiNBtn
+	uiLn
+	'shadowon "Shadows (F1)" uiSwitch
+	shadowon 1? ( sun ) drop
+	'rl_ao_on "SSAO (F2)" uiSwitch
+	'rl_aa_on "FXAA" uiSwitch ;
+:secbuild
 	'a_clear "clear" uiNBtn 'a_fill "fill" uiNBtn 'a_rev "reverse" uiNBtn uiLn
 	'a_sphere "sphere" uiNBtn 'a_cyl "cylinder" uiNBtn uiLn
-	'a_pyr "pyramid" uiNBtn 'a_cone "cone" uiNBtn uiLn
-	"MOVE (wrap)" uiLabelC
+	'a_pyr "pyramid" uiNBtn 'a_cone "cone" uiNBtn uiLn ;
+:secmove
 	"x" nv neg nv 'mvx uiSlideriL
 	"y" nv neg nv 'mvy uiSlideriL
 	"z" nv neg nv 'mvz uiSlideriL
@@ -1156,20 +1207,32 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	'a_ix "x" uiNBtn 'a_iy "y" uiNBtn 'a_iz "z" uiNBtn uiLn
 	movepoll
 	"rotate" uiTlabel
-	'a_rx "x" uiNBtn 'a_ry "y" uiNBtn 'a_rz "z" uiNBtn uiLn
-	;
+	'a_rx "x" uiNBtn 'a_ry "y" uiNBtn 'a_rz "z" uiNBtn uiLn ;
 
+#viewpw 200				| ancho del panel View (se arrastra el borde)
+#vscr 0 0
+#openv 1 #openb 1 #openm 1
+:viewpanel
+	viewpw 160 max 360 min 'viewpw !
+	'viewpw uiSplit
+	uiPanelBg
+	$ff808080 'fcolor ! fx fw + 4 - fy 2 fh frect	| el fondo tapa la barra divisoria: se redibuja
+	$ffffffff 'fcolor !
+	'vscr fh flpady 2* - uiScroll
+	'openv "VIEW" uiSection 1? ( secview ) drop
+	'openb "BUILD" uiSection 1? ( secbuild ) drop
+	'openm "MOVE (wrap)" uiSection 1? ( secmove ) drop
+	uiEndScroll
+	uiRest ;
 :interface
 	1 'fscale !
 	$ffffffff 'fcolor !
 	uiFull
 	24 uiN
-	$1f0000ff bg topbar
-	txh 8 + 2* 8 + uiS $3f1f1f1f bg bottompanel
-
-	showT 1? ( 22 3 << uiO $3f1f1f1f bg toolpanel ) drop
-	showV 1? ( 24 3 << uiO $3f1f1f1f bg viewpanel ) drop
-	showF 1? ( 28 3 << uiE $3f1f1f1f bg filepanel ) drop
+	topbar
+	txh 8 + 2* 8 + uiS uiPanelBg bottompanel
+	showT 1? ( 22 3 << uiO uiPanelBg toolpanel ) drop
+	showV 1? ( viewpanel ) drop
 	uiRest uiWinBox immBox
 	viewmouse ;
 
@@ -1184,6 +1247,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	sdlb ppb nand 'pnb !
 	uiStart 4 4 uiPad immFull
 	interface
+	dlgq 1? ( dup ex 0 'dlgq ! ) drop
 	uiPopup? 'ppop !
 	uiEnd
 	sdlb 'ppb !
@@ -1207,10 +1271,10 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	<v> =? ( kk 1? ( 0 'bmode ! ) drop ) <f> =? ( kk 1? ( 1 'bmode ! ) drop ) <g> =? ( kk 1? ( 2 'bmode ! ) drop )
 	<1> =? ( kk 1? ( 0 'bshape ! cancel ) drop ) <2> =? ( kk 1? ( 1 'bshape ! cancel ) drop ) <3> =? ( kk 1? ( 2 'bshape ! cancel ) drop )
 	<x> =? ( kk 1? ( cancel ) drop )
-	<u> =? ( kk 1? ( undokey ) drop ) <z> =? ( ccmod 1? ( undokey ) drop )
+	<u> =? ( kk 1? ( undo ) drop ) <z> =? ( ccmod 1? ( undo ) drop ) <y> =? ( ccmod 1? ( redo ) drop )
 	<f1> =? ( shadowon 1 xor 'shadowon ! )
 	<f2> =? ( rl_ao_on 1 xor 'rl_ao_on ! )
-	<f3> =? ( tgV ) <f4> =? ( tgF ) <f5> =? ( tgT )
+	<f3> =? ( tgV ) <f5> =? ( tgT )
 	drop
 	keycam ;
 
@@ -1246,12 +1310,13 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	curspr ssm_edit
 	ssm_image
 	16 ss3dmem
-	snap 0 'modif ! ;
+	h_reset 0 'modif ! ;
 
 : | <<<<<<<< Boot
 	"VOXED" 1280 768 GLini GLInfo
 	$fff vaini
 	glgfx
+	thMagica
 	|"media/ttf/Roboto-Medium.ttf" 16 txload txfont
 	"media/ttf/VictorMono-Bold.ttf" 16 txload txfont
 	initvox
