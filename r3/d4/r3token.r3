@@ -648,10 +648,10 @@
 	;
 	
 :regtrack | ntok --	; follow the vector address through the registers
-	85 =? ( lastdircode 'regA ! -1 'lastdircode ! drop ; )	| >A
-	86 =? ( regA 'lastdircode ! drop ; )						| A>
-	100 =? ( lastdircode 'regB ! -1 'lastdircode ! drop ; )	| >B
-	101 =? ( regB 'lastdircode ! drop ; )						| B>
+	92 =? ( lastdircode 'regA ! -1 'lastdircode ! drop ; )	| >A
+	93 =? ( regA 'lastdircode ! drop ; )						| A>
+	107 =? ( lastdircode 'regB ! -1 'lastdircode ! drop ; )	| >B
+	108 =? ( regB 'lastdircode ! drop ; )						| B>
 	drop ;
 
 ::tokeninfo | tok --

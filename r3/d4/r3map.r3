@@ -50,6 +50,7 @@
 "ROT" "-ROT" "2DUP" "2DROP" "3DROP" "4DROP" "2OVER" "2SWAP" |34..
 ">R" "R>" "R@" "AND" "OR" "XOR" "NAND" "+" "-" "*" "/" "<<" ">>" ">>>" |41..
 "MOD" "/MOD" "*/" "*>>" "<</" "NOT" "NEG" "ABS" "SQRT" "CLZ" |54..
+"CTZ" "MIN" "MAX" "I2FP" "F2FP" "FP2I" "FP2F"
 "@" "C@" "W@" "D@" "@+" "C@+" "W@+" "D@+"
 "!" "C!" "W!" "D!" "!+" "C!+" "W!+" "D!+" 
 "+!" "C+!" "W+!" "D+!" 
@@ -250,6 +251,13 @@
 1 0 0 0	| ABS a -- b ; b = absolute value of a
 1 0 0 0	| SQRT a -- b ; b = integer square root of a
 1 0 0 0	| CLZ a -- b ; b = count leading zeros of a
+1 0 0 0	| CTZ a -- b ; b = count trailing zeros of a (64 if a = 0)
+2 -1 0 0	| MIN a b -- c ; c = the smaller of a and b
+2 -1 0 0	| MAX a b -- c ; c = the larger of a and b
+1 0 0 0	| I2FP i -- fp ; integer to float32 bits
+1 0 0 0	| F2FP f -- fp ; 48.16 fixed point to float32 bits
+1 0 0 0	| FP2I fp -- i ; float32 bits to integer, truncated
+1 0 0 0	| FP2F fp -- f ; float32 bits to 48.16 fixed point
 1 0 0 1	| @ a -- [a] ; fetch qword
 1 0 0 1	| C@ a -- byte[a] ; fetch byte
 1 0 0 1	| W@ a -- word[a] ; fetch word

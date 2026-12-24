@@ -102,7 +102,7 @@
 
 :nextst? | adr -- 0/1 ; the token in adr is a store ( ! C! W! D! +! C+! W+! D+! )
 	tokana> >=? ( drop 0 ; )
-	@ $ff and 74 77 in? ( drop 1 ; ) 82 85 in? ( drop 1 ; ) drop 0 ;
+	@ $ff and 81 84 in? ( drop 1 ; ) 89 92 in? ( drop 1 ; ) drop 0 ;
 
 :escset | nro -- ; the address of the var escapes
 	'esc + 1 swap c! ;
@@ -123,7 +123,7 @@
 
 :gpimp? | adr -- 0/1 ; the tokens before  'var !  (adr = token after 'var) are  "name" GETPROC
 	'tokana 24 + <? ( drop 0 ; )
-	dup 16 - @ $ff and 129 <>? ( 2drop 0 ; ) drop
+	dup 16 - @ $ff and 136 <>? ( 2drop 0 ; ) drop
 	dup 24 - @ dup $ff and 6 <>? ( 3drop 0 ; ) drop
 	8 >> $ffffffff and strm + pureimp? nip ;
 
@@ -133,7 +133,7 @@
 	8 >> $ffffffff and 'sv !
 	dup nextst? 0? ( 2drop sv dup rdset escset ; ) drop
 	sv stinc
-	dup @ $ff and 74 <>? ( 2drop ; ) drop		| only a ! can be the init of the import
+	dup @ $ff and 81 <>? ( 2drop ; ) drop		| only a ! can be the init of the import
 	gpimp? 1? ( 1 sv 'pic + c! ) drop ;
 
 :scanrd | -- ; vars of tokana that are read (.var) or whose address is not only stored (.vadr)

@@ -240,7 +240,7 @@
 |--- the string is found in the virtual stack (tokana) even if there is code
 |--- between the string and the count that does not touch its slot
 
-#slpat ( 1 28 8 71 14 27 32 2 32 9 37 7 )	| 0 OVER ( C@+ 1? DROP SWAP 1+ SWAP ) 2DROP ;
+#slpat ( 1 28 8 78 14 27 32 2 32 9 37 7 )	| 0 OVER ( C@+ 1? DROP SWAP 1+ SWAP ) 2DROP ;
 #sa
 
 :strlen? | tok -- 0/1 ; the word is the byte count loop (any name)
@@ -284,7 +284,7 @@
 |--- "%d;%dH" ,print  ->  ,d $3B ,c ,d $48 ,c   (%d %h %b %k %% %. only)
 |--- the wrappers (.print sprint ...) are inlined when they reach ,print with a known format
 
-#prpat ( 8 71 14 2 9 37 7 )		| ( C@+ 1? ,emit ) 2DROP ;
+#prpat ( 8 78 14 2 9 37 7 )		| ( C@+ 1? ,emit ) 2DROP ;
 #tkd #tkh #tkb #tkc #tks #fmtbad 1
 #xcode								| address of ,code (defined later)
 ##fmtunroll 0						| 0 = do not unroll formats
@@ -940,6 +940,27 @@
 :,CLZ 
 	1lit? 1? ( 2drop 1litpush .clz ,TOSLIT ; ) drop 
 	,t ;
+:,CTZ
+	1lit? 1? ( 2drop 1litpush .ctz ,TOSLIT ; ) drop 
+	,t ;
+:,MIN
+	2lit? 1? ( 2drop 2litpush .min ,TOSLIT ; ) drop 
+	,t ;
+:,MAX
+	2lit? 1? ( 2drop 2litpush .max ,TOSLIT ; ) drop 
+	,t ;
+:,I2FP
+	1lit? 1? ( 2drop 1litpush .i2fp ,TOSLIT ; ) drop 
+	,t ;
+:,F2FP
+	1lit? 1? ( 2drop 1litpush .f2fp ,TOSLIT ; ) drop 
+	,t ;
+:,FP2I
+	1lit? 1? ( 2drop 1litpush .fp2i ,TOSLIT ; ) drop 
+	,t ;
+:,FP2F
+	1lit? 1? ( 2drop 1litpush .fp2f ,TOSLIT ; ) drop 
+	,t ;
 	
 :,[ | adr tok -- adr'
 	over over 24 << 32 >> +			| adr tok to ( the ] token )
@@ -1084,10 +1105,10 @@
 	26 41 in? ( drop 1 ; )			| DUP .. 2SWAP
 	45 51 in? ( drop 1 ; )			| AND OR XOR NAND + - *
 	53 55 in? ( drop 1 ; )			| << >> >>>
-	59 69 in? ( drop 1 ; )			| *>> <</ NOT NEG ABS SQRT CLZ @ C@ W@ D@
-	127 =? ( drop 1 ; )				| MEM
-	129 =? ( drop 1 ; )				| GETPROC
-	130 140 in? ( drop dkpureimp? ; )	| SYS0..SYS10 of an import without effects
+	59 76 in? ( drop 1 ; )			| *>> <</ NOT NEG ABS SQRT CLZ CTZ MIN MAX I2FP F2FP FP2I FP2F @ C@ W@ D@
+	134 =? ( drop 1 ; )				| MEM
+	136 =? ( drop 1 ; )				| GETPROC
+	137 147 in? ( drop dkpureimp? ; )	| SYS0..SYS10 of an import without effects
 	drop 0 ;
 
 :dkcopy? | tok -- 0/1 ; the token copies values that stay in the stack
@@ -1131,7 +1152,7 @@
 ,AND ,OR ,XOR ,NAND 
 ,+ ,- ,* ,/ ,<< ,>> ,>>>
 ,MOD ,/MOD ,*/ ,*>> ,<</ 			
-,NOT ,NEG ,ABS ,SQRT ,CLZ 
+,NOT ,NEG ,ABS ,SQRT ,CLZ ,CTZ ,MIN ,MAX ,I2FP ,F2FP ,FP2I ,FP2F
 ,t ,t ,t ,t 		|.@ .C@ .W@ .D@ 
 ,t ,t ,t ,t 		|.@+ .C@+ .W@+ .D@+ 
 ,ST ,ST ,ST ,ST 		|.! .C! .W! .D! 

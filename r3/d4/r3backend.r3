@@ -15,7 +15,7 @@
 ^r3/d4/buildopt.r3
 
 #bk.tab
-"asm/r3fasm.asm" "asm/r3win_t.asm" "asm\compile.bat" "r3fasm.exe" "r3fasm.exe"				| WIN  fasm
+"asm/r3fasm.asm" "asm/r3fasm_t.asm" "asm\compile.bat" "r3fasm.exe" "r3fasm.exe"				| WIN  fasm
 "asm/r3fasm_lin.asm" "asm/r3fasm_lin_t.asm" "./asm/compilelin.sh" "r3forth" "./r3forth"		| LIN  fasm + ld
 "" "" "" "" ""																				| MAC
 "" "" "" "" ""																				| RPI

@@ -81,6 +81,7 @@
 "<<" ">>" ">>>" 
 "MOD" "/MOD" "*/" "*>>" "<</" 
 "NOT" "NEG" "ABS" "SQRT" "CLZ" 
+"CTZ" "MIN" "MAX" "I2FP" "F2FP" "FP2I" "FP2F"
 "@" "C@" "W@" "D@" 
 "@+" "C@+" "W@+" "D@+" 
 "!" "C!" "W!" "D!" 

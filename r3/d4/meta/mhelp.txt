@@ -57,6 +57,13 @@ neg | a -- b ; b = -a
 abs | a -- b ; b = absolute value of a
 sqrt | a -- b ; b = integer square root of a
 clz | a -- b ; b = count leading zeros of a
+ctz | a -- b ; b = count trailing zeros of a (64 if a = 0)
+min | a b -- c ; c = the smaller of a and b
+max | a b -- c ; c = the larger of a and b
+i2fp | i -- fp ; integer to float32 bits
+f2fp | f -- fp ; 48.16 fixed point to float32 bits
+fp2i | fp -- i ; float32 bits to integer, truncated
+fp2f | fp -- f ; float32 bits to 48.16 fixed point
 @ | a -- [a] ; fetch qword
 c@ | a -- byte[a] ; fetch byte
 w@ | a -- word[a] ; fetch word
@@ -580,8 +587,6 @@ atan2 | x y -- bangle ; angle of the vector (x,y) as binary angle: 0 for +x, 0.2
 atan2x | x y -- bangle ; like atan2 but more precise
 distfast | dx dy -- dist ; approximate distance: max*31/32 + min*3/8 (rough for small integers)
 average | x y -- v ; (x+y)/2 rounded down, without overflow
-min | a b -- m ; the smaller one
-max | a b -- m ; the larger one
 clampmax | v max -- v ; v limited to at most max
 clampmin | v min -- v ; v limited to at least min
 clamp0 | v -- v ; v limited to at least 0
@@ -589,7 +594,6 @@ clamp0max | v max -- v ; v limited to 0..max
 clamps16 | v -- v ; v limited to -32768..32767
 between | v min max -- n ; n < 0 if v is outside min..max, n >= 0 if inside
 msb | x -- n ; index (0-63) of the most significant bit; undefined for 0
-ctz | x -- n ; number of trailing zero bits (64 if x = 0)
 sqrt. | x -- r ; square root of a fixed point number (0 if x <= 0)
 log2. | y -- r ; base 2 logarithm of a fixed point number (0 if y <= 0)
 pow2. | y -- r ; 2 to the power y (fixed point)
@@ -613,13 +617,9 @@ nextpow2 | v -- p2 ; smallest power of 2 that is >= v (0 for 0)
 10/ | n -- n/10 ; divide by 10 (multiplies by the reciprocal, rounds toward minus infinity)
 10/mod | n -- q r ; quotient and remainder of n/10
 1000000/ | n -- n/1000000 ; divide by one million (multiplies by the reciprocal)
-i2fp | i -- fp ; integer to float32 bits (in the low 32 bits)
-f2fp | fix -- fp ; 48.16 fixed point to float32 bits (in the low 32 bits)
 memfloat | cnt adr -- ; convert in place cnt 32-bit fixed point values at adr to float32
 mem2float | cnt src dst -- ; convert cnt 64-bit fixed point values at src to float32 (4 bytes each) at dst
 memd2float | cnt src dst -- ; convert cnt 32-bit fixed point values at src to float32 (4 bytes each) at dst
-fp2f | fp -- fix ; float32 bits to 48.16 fixed point; negative values need fp sign-extended to 64 bits (as d@ reads it)
-fp2i | fp -- int ; float32 bits to integer, truncated; negative values need fp sign-extended like in fp2f
 fp16f | fp16 -- fix ; half float (16 bits) to 48.16 fixed point; negative values need the 16 bits sign-extended (as w@ reads it)
 f2fp24 | f -- fp ; 40.24 fixed point to float32 bits
 fp2f24 | fp -- f ; float32 bits to 40.24 fixed point; negative values need fp sign-extended like in fp2f

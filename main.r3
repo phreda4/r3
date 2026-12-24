@@ -35,25 +35,6 @@
 	'basepath flScanFullDir ;
 
 |---------------------------
-:helpdlg
-	"Help" 50 13 tuDlg
-	fcr
-	"ctrl+R Run    ctrl+E Edit " .cw
-	"ctrl+I Imm    ctrl+D Debug" .cw
-	"ctrl+P Prof   ctrl+N New  " .cw
-	"ctrl+O Clon " .cw
-	fcr
-	"ctrl+H Help   ctrl+S Search" .cw
-	"ctrl+Q Quit   ctrl+X Delete" .cw
-	fcr
-	fcr
-	
-	fMu "PHREDA - R3Forth" .cw
-	tuDlgEnd
-	uikey
-	[esc] =? ( tuiexit )
-	drop ;
-	
 :banner
 	"[01R[023[03f[04o[05r[06t[07h" .awrite .cr .cr .cr .cr ;
 	
@@ -70,45 +51,41 @@
 	"error.log" delete
 	;
 
+:runtool | "file" -- ; run it and show its error, if any
+	"error.log" delete
+	r3run
+	.reterm .alsb .flush
+	runcheck
+	tuR! ;
+
 :filerun
 	fuente c@ 0? ( drop ; ) drop
 	.cls banner .flush
 	savem
-	'fullpath r3run
-	.reterm .alsb .flush
-	runcheck
-	tuR! ;
-	
-:fileedit	
+	'fullpath runtool ;
+
+:fileedit
 	fuente c@ 0? ( drop ; ) drop
 	savem
 	.masb .flush
-	"r3/d4/r3ide.r3" r3run
-	.reterm .alsb .flush tuR! ;
+	"r3/d4/r3ide.r3" runtool ;
 
 :filedebug
 	fuente c@ 0? ( drop ; ) drop
 	savem
 	.masb .flush
-	|checkcode error 1? ( drop moderror ; ) drop
-	"r3/d4/r3debug.r3" r3run
-	.reterm .alsb .flush tuR! ;
+	"r3/d4/r3debug.r3" runtool ;
 
 :fileprof
 	fuente c@ 0? ( drop ; ) drop
 	savem
 	.masb .flush
-	"r3/d4/r3prof.r3" r3run
-	.reterm .alsb .flush
-	runcheck
-	tuR! ;
+	"r3/d4/r3prof.r3" runtool ;
 
 :r3repl
-|	fuente c@ 0? ( drop ; ) drop
 	savem
 	.masb .flush
-	"repl/repl.r3" r3run
-	.reterm .alsb .flush tuR! ;
+	"repl/repl.r3" runtool ;
 
 :remfilename | str --
 	count
@@ -119,7 +96,7 @@
 		swap ) 2drop ;
 
 :addext | str --
-	".r3" =pos 1? ( drop ; ) drop
+	".r3" =pos 1? ( 2drop ; ) drop
 	".r3" swap strcat
 	;
 
@@ -150,7 +127,7 @@
 	.cls
 	.cr
 	""Hello Word !"" .println
-	anykey 
+	waitkey
 	;
 
 : main ;"
@@ -162,14 +139,20 @@
 	" Name: " .write .eline .input
 	'pad trim c@ 0? ( drop ; ) drop
 	'fullpath remfilename
+	'fullpath c@ 0? ( "r3" 'fullpath strcpy ) drop	| nothing selected yet
 	'pad addext
 	'pad 'fullpath "%s/%s" sprint 'fullpath strcpy
 
 	'fullpath filexist 1? ( drop 
 		15 .fc 1 .bc " ** FILE EXIST **" .write waitkey ; ) drop
 
+	0 rows 1- .at
+	" (s)dl  (c)onsole  esc cancels " .write .eline
+	getch
+	[esc] =? ( drop tuR! ; )
+	tolow 'newsdl swap $63 =? ( 2drop 'newconsole 0 ) drop
 	mark
-	'newsdl ,s
+	,s
 	'fullpath savemem
 	empty
 	
@@ -184,8 +167,7 @@
 	fuente c@ 0? ( drop ; ) drop
 	savem
 	.masb .flush
-	"r3/d4/r3build.r3" r3run
-	.reterm .alsb .flush tuR! ;
+	"r3/d4/r3build.r3" runtool ;
 	
 	
 :filesearch
@@ -216,6 +198,46 @@
 	reloadir
 	loadm
 	tuR! ;
+
+:filequit
+	tuiexit ;
+
+| the first letter of each line is its key: alone or with ctrl
+#keytab
+"R  Run     " 'filerun
+"E  Edit    " 'fileedit
+"D  Debug   " 'filedebug
+"P  Profile " 'fileprof
+"B  Build   " 'filebuild
+"I  Imm     " 'r3repl
+"N  New     " 'filenew
+"S  Search  " 'filesearch
+"X  Delete  " 'filedelete
+( 0 )
+
+:helpdlg
+	"Help" 50 18 tuDlg
+	fcr
+	'keytab ( dup c@ 1? drop dup "ctrl+%s" sprint .cw >>0 8 + ) 2drop
+	"ctrl+H  Help    " .cw
+	"ctrl+Q  Quit    " .cw
+	fcr
+	fMu "PHREDA - R3Forth" .cw
+	tuDlgEnd
+	uikey
+	[esc] =? ( tuiexit )
+	drop ;
+
+:iskey | key row -- key row 0/1
+	over toupp over c@ =? ( drop 1 ; ) drop
+	dup c@ $1f and pick2 =? ( drop 1 ; ) drop 0 ;
+
+:dokey | key --
+	'keytab
+	( dup c@ 1? drop
+		iskey 1? ( drop nip >>0 @ ex ; ) drop
+		>>0 8 + )
+	3drop ;
 
 #tpanel	0
 
@@ -301,37 +323,17 @@
 	[f5] =? ( filerun )
 	[f6] =? ( fileedit )
 	[ENTER] =? ( filerun )
-| ctrl
-	$2 =? ( filebuild )	| ctrl+d Debug
-	$4 =? ( filedebug )	| ctrl+d Debug
-	$5 =? ( fileedit )	| ctrl+e Edit
-	$9 =? ( r3repl )	| ctrl+i Imm | tab
-	$10 =? ( fileprof )	| ctrl+p Prof
-	$8 =? ( 'helpdlg onTui ) | ctrl+h Help | back
-	$e =? ( filenew )	| ctrl+n New
-	$11 =? ( tuiexit )		| ctrl+q quit
-	$12 =? ( filerun )	| ctrl+r run
-	$13 =? ( filesearch )	| ctrl+s search
-	$18 =? ( filedelete ) | ctrl+x delete
-	$20 =? ( fileedit )		| spc
+	$20 =? ( fileedit )		| space
 	$2f =? ( filesearch )	| /
-	
-	$3 =? ( tuiexit ) 		| ctrl+c exit
-	[esc] =? ( tuiexit ) 
-
-	toUpp
-	$44 =? ( filedebug ) | Debug
-	$45	=? ( fileedit )	| Edit
-	$49	=? ( r3repl )	| Interactive
-	$50 =? ( fileprof )	| P Profiler
-	$48 =? ( 'helpdlg onTui ) | H Help	
-	$4e =? ( filenew )	| New
-	$52 =? ( filerun )	| Run
-	$53 =? ( filesearch )	| S search
-	$58 =? ( filedelete ) | X Delete	
-	drop
+	$3 =? ( tuiexit )		| ctrl+c
+	$11 =? ( tuiexit )		| ctrl+q
+	[esc] =? ( tuiexit )
+	$8 =? ( 'helpdlg onTui )	| ctrl+h
+	$48 =? ( 'helpdlg onTui )	| H
+	$68 =? ( 'helpdlg onTui )	| h
+	dokey
 	;
-
+	
 |-----------------------------------
 :main
 	mark

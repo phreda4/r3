@@ -67,7 +67,7 @@
 #ffast 0			| 1 = the word that is compiled is a fast word
 #adapt 0			| 1 = the registers of the inputs of the fast word are not decided yet ( the allocator decides )
 #fbad 0				| 1 = the signature of the fast word is wrong
-#min 1				| cells of the entry window ( in registers ) of the block
+#wmin 1				| cells of the entry window ( in registers ) of the block
 #rin 0 0 0 0 0 0 0 0		| registers of the entry window ( top first )
 #wmask 0			| registers that the word writes ( for its signature )
 #spb 1				| first cell above rbp of the frame of the spills of the block
@@ -86,7 +86,7 @@
 	'rin lget 1+ ;
 
 :nextent | -- k v
-	ve min <? ( drop
+	ve wmin <? ( drop
 		ve pinval nid 'pin lset
 		nid ve 'eid lset
 		0 nid 1 've +! 1 'nid +! ; ) drop
@@ -137,7 +137,7 @@
 	+? ( $2b ,c ) ,d ;
 
 :,ent | j -- ; entry cell j >= min : [rbp+8*(min-j)]
-	"qword[rbp" ,s min swap - 3 << ,off "]" ,s ;
+	"qword[rbp" ,s wmin swap - 3 << ,off "]" ,s ;
 
 :,stg | k -- ; scratch cell k of the data stack, above the frame of the spills ( only in the tail of a block )
 	"qword[rbp+" ,s spb nspill + 1+ + 3 << ,d "]" ,s ;
@@ -897,8 +897,8 @@
 	0 ( 10 <? dup 'apool + c@ dup bit used taken or and 0? ( drop nip ; ) 2drop 1+ ) drop 0 ;
 
 :fin.default | -- ; the inputs of the word arrive in the registers of the policy
-	0 ( min <? dup 'argr lget dup wm+ over 'rin lset 1+ ) drop
-	'farg 'rin min move
+	0 ( wmin <? dup 'argr lget dup wm+ over 'rin lset 1+ ) drop
+	'farg 'rin wmin move
 	0 'adapt ! ;
 
 :fin.dead | j -- ; an input that nobody uses: any free register
@@ -906,10 +906,10 @@
 
 :fin.alloc | -- ; the inputs of the word arrive where the allocator put them
 	0 'used ! 0 'taken !
-	0 ( min <? dup 'eid lget lreg@ dup pick2 'rin lset
+	0 ( wmin <? dup 'eid lget lreg@ dup pick2 'rin lset
 		+? ( dup bit used or 'used ! ) drop 1+ ) drop
-	0 ( min <? dup fin.dead 1+ ) drop
-	'farg 'rin min move
+	0 ( wmin <? dup fin.dead 1+ ) drop
+	'farg 'rin wmin move
 	used wmask or 'wmask !
 	0 'adapt ! ;
 
@@ -919,7 +919,7 @@
 
 :prol.reg | --
 	0 'np !
-	0 ( min <? dup prol.pair 1+ ) drop
+	0 ( wmin <? dup prol.pair 1+ ) drop
 	pm.run ;
 
 :emit.all | -- ; the ops of the block
@@ -972,7 +972,7 @@
 	0 'trm ! -1 'th ! ;
 
 :ent.canon | --
-	1 'min ! 0 'rin ! 0 'rn ! 0 'erm ! rh 'eh ! ;
+	1 'wmin ! 0 'rin ! 0 'rn ! 0 'erm ! rh 'eh ! ;
 
 :r.unfold | n -- ; the n cells on the top of the entry are virtual R cells
 	0? ( drop ; )
@@ -985,10 +985,10 @@
 	'rn ! uf 'vn ! ;
 
 :ent.fromT | -- ; the entry of the next block is the target state
-	tm 'min ! 'rin 'tr 8 move 0 'rn ! th 'rh ! th 'eh ! trm 'erm ! trm r.unfold ;
+	tm 'wmin ! 'rin 'tr 8 move 0 'rn ! th 'rh ! th 'eh ! trm 'erm ! trm r.unfold ;
 
 :entry>T | -- ; the target is the state of the entry
-	min 'tm ! 'tr 'rin 8 move erm 'trm ! eh 'th ! ;
+	wmin 'tm ! 'tr 'rin 8 move erm 'trm ! eh 'th ! ;
 
 :lt.set | idx -- ; the target is the state of the label idx ( if it is defined )
 	dup 'tlab ! lst@ 0? ( drop 0 'tdef ! ; ) unpackst 1 'tdef ! ;
@@ -1000,7 +1000,7 @@
 
 :state.same? | -- f ; the entry has the state of the target
 	tdef 0? ( drop 0 ; ) drop
-	min tm <>? ( drop 0 ; ) drop
+	wmin tm <>? ( drop 0 ; ) drop
 	erm trm <>? ( drop 0 ; ) drop
 	eh th <>? ( drop 0 ; ) drop
 	0 ( tm <? dup 'rin lget over 'tr lget <>? ( 2drop 0 ; ) drop 1+ ) drop 1 ;
@@ -1016,7 +1016,7 @@
 	nn 1- swap - ;
 
 :slot | idx -- ; the place in memory of the V cell idx : [rbp+8*(min-ne+idx+1)]
-	"qword[rbp" ,s ne - min + 1+ 3 << ,off "]" ,s ;
+	"qword[rbp" ,s ne - wmin + 1+ 3 << ,off "]" ,s ;
 
 | the entry cell is already in its final place in memory
 :inplace? | idx -- f
@@ -1085,7 +1085,7 @@
 	-1 'keepid ! ;
 
 :adjrbp | -- ; rbp of the target state
-	min ne - nn + tm - 3 << ,rbp+ ;
+	wmin ne - nn + tm - 3 << ,rbp+ ;
 
 |--- definition of the state of a label from the first exit that arrives
 :cand | p -- r ; the register of the value of the position p
@@ -1116,7 +1116,7 @@
 	1 'tdef ! ;
 
 :matwin | -- ; all the entries of the window are cells of V
-	( ve min <? drop nextent insb ) drop ;
+	( ve wmin <? drop nextent insb ) drop ;
 
 :mat.scale | v -- id ; the scaled cell ( id , shift ) is computed now
 	dup $ffffffff and swap 32 >>
@@ -1152,7 +1152,7 @@
 	xrexit 1? ( dup ex ) drop
 	matwin
 	vn 'nn ! ve 'ne ! 0 'nstg !
-	min ne - nn + tm - 'dlt !
+	wmin ne - nn + tm - 'dlt !
 	isret 1? ( dlt 0 <>? ( 1 'fbad ! ) drop ) drop
 	emit.all
 	tdef 0? ( defstate def.save ) drop
@@ -1207,7 +1207,7 @@
 |---------------------------------------------------------------
 ::vs.fast | nin nout -- ; the word that starts is a fast word
 	'fnout ! 'fnin ! 1 'ffast ! 0 'fbad ! $300 'wmask !
-	fnin 'min ! 1 'adapt !
+	fnin 'wmin ! 1 'adapt !
 	'rin 0 8 fill
 	0 ( fnout <? dup 'argr lget wm+ 1+ ) drop ;
 
@@ -1437,7 +1437,7 @@
 
 :v.not [ not ; ] "R||R|not #0" un ;
 :v.neg [ neg ; ] "R||R|neg #0" un ;
-:v.abs [ abs ; ] "R||R|mov r10,#0;sar r10,63;add #0,r10;xor #0,r10" un ;
+:v.abs [ abs ; ] "R||R|mov r10,#0;neg #0;cmovs #0,r10" un ;
 
 |---------------------------------------------------------------
 | CONDITIONS  ( compare the cells and jump, a stays in the stack )
@@ -1663,7 +1663,14 @@
 :v.*>> "AHK{0}|d|A|imul #1^AHK{1,63}|d|A|imul #1;shrd rax,rdx,$0^AHK{64}|d|D|imul #1^AHK{65,}|d|D|imul #1;sar rdx,$0-64^AHN|d|A|imul #1;shrd rax,rdx,$0;sar rdx,$0;and ecx,64;cmovne rax,rdx" vop ;
 :v.<</ "AHN|d|A|cqo;shld rdx,rax,$0;shl rax,$0;idiv #1" vop ;
 :v.sqrt "R||R|cvtsi2sd xmm0,#0;sqrtsd xmm0,xmm0;cvttsd2si #0,xmm0" vop ;
-:v.clz "R||R|bsr #0,#0;xor #0,63" vop ;
+:v.clz [ clz ; ] "R||R|lzcnt #0,#0" un ;
+:v.ctz [ ctz ; ] "R||R|tzcnt #0,#0" un ;
+:v.min [ min ; ] "~Rr||R|cmp #1,#0;cmovg #1,#0" bin ;
+:v.max [ max ; ] "~Rr||R|cmp #1,#0;cmovl #1,#0" bin ;
+:v.i2fp [ i2fp ; ] "R|c|R|mov r10,#0;push rcx;mov r11,r10;sar r11,63;xor r10,r11;sub r10,r11;shl r11,63;shr r11,32;bsr rcx,r10;xor ecx,63;shl r10,cl;shr r10,40;and r10d,8388607;neg rcx;add rcx,190;shl rcx,23;or r10,rcx;or r10,r11;pop rcx;mov r11d,0;test #0,#0;cmovz r10,r11;mov #0,r10" un ;
+:v.f2fp [ f2fp ; ] "R|c|R|mov r10,#0;push rcx;mov r11,r10;sar r11,63;xor r10,r11;sub r10,r11;shl r11,63;shr r11,32;bsr rcx,r10;xor ecx,63;shl r10,cl;shr r10,40;and r10d,8388607;neg rcx;add rcx,174;shl rcx,23;or r10,rcx;or r10,r11;pop rcx;mov r11d,0;test #0,#0;cmovz r10,r11;mov #0,r10" un ;
+:v.fp2i [ fp2i ; ] "R|c|R|mov r10,#0;push rcx;mov rcx,r10;mov r11d,r10d;and r11d,8388607;or r11d,8388608;shr rcx,23;and ecx,255;cmovz r11d,ecx;sub rcx,150;mov r10d,39;cmp rcx,r10;cmovg rcx,r10;mov r10,-63;cmp rcx,r10;cmovl rcx,r10;mov r10,r11;shl r10,cl;neg rcx;shr r11,cl;test rcx,rcx;cmovg r10,r11;pop rcx;mov r11,r10;neg r11;bt #0,31;cmovc r10,r11;mov #0,r10" un ;
+:v.fp2f [ fp2f ; ] "R|c|R|mov r10,#0;push rcx;mov rcx,r10;mov r11d,r10d;and r11d,8388607;or r11d,8388608;shr rcx,23;and ecx,255;cmovz r11d,ecx;sub rcx,134;mov r10d,39;cmp rcx,r10;cmovg rcx,r10;mov r10,-63;cmp rcx,r10;cmovl rcx,r10;mov r10,r11;shl r10,cl;neg rcx;shr r11,cl;test rcx,rcx;cmovg r10,r11;pop rcx;mov r11,r10;neg r11;bt #0,31;cmovc r10,r11;mov #0,r10" un ;
 :v.>a "G|-|-|mov r14,#0" vop ;
 :v.a> "|-|n|mov %0,r14" vop ;
 :v.a+ "G|-|-|add r14,#0" vop ;
@@ -1852,7 +1859,7 @@
 'v.dup 'v.drop 'v.over 'v.pick2 'v.pick3 'v.pick4 'v.swap 'v.nip 		| DUP DROP OVER PICK2 PICK3 PICK4 SWAP NIP
 'v.rot 'v.-rot 'v.2dup 'v.2drop 'v.3drop 'v.4drop 'v.2over 'v.2swap 		| ROT -ROT 2DUP 2DROP 3DROP 4DROP 2OVER 2SWAP
 'v.>r 'v.r> 'v.r@ 'v.and 'v.or 'v.xor 'v.nand 'v.add 'v.sub 'v.mul 'v./ 'v.shlx 'v.>> 'v.>>> 		| >R R> R@ AND OR XOR NAND + - * / << >> >>>
-'v.mod 'v./mod 'v.*/ 'v.*>> 'v.<</ 'v.not 'v.neg 'v.abs 'v.sqrt 'v.clz 		| MOD /MOD */ *>> <</ NOT NEG ABS SQRT CLZ
+'v.mod 'v./mod 'v.*/ 'v.*>> 'v.<</ 'v.not 'v.neg 'v.abs 'v.sqrt 'v.clz 'v.ctz 'v.min 'v.max 'v.i2fp 'v.f2fp 'v.fp2i 'v.fp2f 		| MOD /MOD */ *>> <</ NOT NEG ABS SQRT CLZ CTZ MIN MAX I2FP F2FP FP2I FP2F
 'v.fq 'v.fb 'v.fw 'v.fd 'v.fp8 'v.fp1 'v.fp2 'v.fp4 		| @ C@ W@ D@ @+ C@+ W@+ D@+
 'v.st8 'v.st1 'v.st2 'v.st4 'v.sp8 'v.sp1 'v.sp2 'v.sp4 		| ! C! W! D! !+ C!+ W!+ D!+
 'v.ad8 'v.ad1 'v.ad2 'v.ad4 		| +! C+! W+! D+!

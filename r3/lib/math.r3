@@ -146,23 +146,17 @@
 ::average | x y -- v ; (x+y)/2 rounded down, without overflow
 	2dup xor 1 >> -rot and + ;
 
-::min | a b -- m ; the smaller one
-	over - dup 63 >> and + ;
-
-::max | a b -- m ; the larger one
-	over swap - dup 63 >> and - ;
-
 ::clampmax | v max -- v ; v limited to at most max
-	swap over - dup 63 >> and + ;
+	min ;
 
 ::clampmin | v min -- v ; v limited to at least min
-	dup rot - dup 63 >> and - ;
+	max ;
 
 ::clamp0 | v -- v ; v limited to at least 0
-	dup neg 63 >> and ;
+	0 max ;
 
 ::clamp0max | v max -- v ; v limited to 0..max
-	swap over - dup 63 >> and + dup neg 63 >> and ;
+	min 0 max ;
 
 ::clamps16 | v -- v ; v limited to -32768..32767
 	-32768 32767 in? ( ; ) 
@@ -173,17 +167,6 @@
 
 ::msb | x -- n ; index (0-63) of the most significant bit; undefined for 0
 	clz 63 xor ;
-	
-::ctz | x -- n ; number of trailing zero bits (64 if x = 0)
-	0? ( 64 + ; ) 
-	dup neg and 0 swap
-    $00000000FFFFFFFF nand? ( swap 32 + swap ) 
-    $0000FFFF0000FFFF nand? ( swap 16 + swap )
-    $00FF00FF00FF00FF nand? ( swap 8 + swap )
-    $0F0F0F0F0F0F0F0F nand? ( swap 4 + swap )
-    $3333333333333333 nand? ( swap 2 + swap )
-    $5555555555555555 nand? ( swap 1 + swap )
-	drop ;
 	
 :step | op res one r+o -- op res one
 	pick3 >? ( drop swap 2/ swap ; )
@@ -371,25 +354,7 @@
 	clz 32 - ; |0 max ;
 
 |--- integer to floating point
-::i2fp | i -- fp ; integer to float32 bits (in the low 32 bits)
-	0? ( ; )
-	dup 63 >> $80000000 and 
-	swap abs		| sign abs(i)
-	dup clzd 8 - 	| s i shift
-	swap over shift	| s shift i
-	150 rot - 23 << | s i m
-	swap $7fffff and or or ;
-
 |--- fixed point to floating point	
-::f2fp | fix -- fp ; 48.16 fixed point to float32 bits (in the low 32 bits)
-	0? ( ; )
-	dup 63 >> $80000000 and 
-	swap abs		| sign abs(i)
-	dup clzd 8 - 	| s i shift
-	swap over shift	| v s shift i
-	134 rot - 23 << | s i m | 16 - (fractional part)
-	swap $7fffff and or or ;
-
 ::memfloat | cnt adr -- ; convert in place cnt 32-bit fixed point values at adr to float32
 	>a ( 1? 1- da@ f2fp da!+ ) drop ;
 	
@@ -400,18 +365,6 @@
 	>b >a ( 1? 1- da@+ f2fp db!+ ) drop ;
 	
 |--- floating point	to fixed point (32 bit but sign bit in 64)
-::fp2f | fp -- fix ; float32 bits to 48.16 fixed point; negative values need fp sign-extended to 64 bits (as d@ reads it)
-	0? ( ; )
-	dup $7fffff and $800000 or
-	over 23 >> $ff and 134 - 
-	shift swap -? ( drop neg ; ) drop ;
-
-::fp2i | fp -- int ; float32 bits to integer, truncated; negative values need fp sign-extended like in fp2f
-	0? ( ; )
-	dup $7fffff and $800000 or
-	over 23 >> $ff and 134 - 16 -
-	shift swap -? ( drop neg ; ) drop ;
-
 ::fp16f | fp16 -- fix ; half float (16 bits) to 48.16 fixed point; negative values need the 16 bits sign-extended (as w@ reads it)
 	0? ( ; ) 
 	dup $3ff and $400 or

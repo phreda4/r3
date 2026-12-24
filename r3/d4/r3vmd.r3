@@ -98,6 +98,13 @@
 ::.ABS	TOS abs 'TOS ! ;
 ::.NEG	TOS neg 'TOS ! ;
 ::.CLZ	TOS clz 'TOS ! ;
+::.CTZ	TOS ctz 'TOS ! ;
+::.MIN	NOS @ TOS min .NIP 'TOS ! ;
+::.MAX	NOS @ TOS max .NIP 'TOS ! ;
+::.I2FP	TOS i2fp 'TOS ! ;
+::.F2FP	TOS f2fp 'TOS ! ;
+::.FP2I	TOS fp2i 'TOS ! ;
+::.FP2F	TOS fp2f 'TOS ! ;
 ::.SQRT	TOS sqrt 'TOS ! ;
 ::.<<	NOS @ TOS << .NIP 'TOS ! ;     | need LSB (TOS is 32bits)
 ::.>>	NOS @ TOS >> .NIP 'TOS ! ;     | need LSB (TOS is 32bits)
@@ -200,7 +207,7 @@
 .AND .OR .XOR .NAND 
 .+ .- .* ./ .<< .>> .>>> 
 .MOD ./MOD .*/ .*>> .<</ 
-.NOT .NEG .ABS .SQRT .CLZ 
+.NOT .NEG .ABS .SQRT .CLZ .CTZ .MIN .MAX .I2FP .F2FP .FP2I .FP2F
 .@ .C@ .W@ .D@ 
 .@+ .C@+ .W@+ .D@+ 
 .! .C! .W! .D! 

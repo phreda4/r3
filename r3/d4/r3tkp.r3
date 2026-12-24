@@ -27,13 +27,13 @@
 ::t.- 50 ;
 ::t.* 51 ;			| in data : a buffer
 ::t.<< 53 ;
-::t.@ 66 ;			| 66..69 the sizes , the same for ! and +!
-::t.! 74 ;
-::t.+! 82 ;
-::t.a> 87 ;
-::t.b> 102 ;
-::t.loadlib 128 ;
-::t.sys0 130 ;		| SYS0..SYS10 follow
+::t.@ 73 ;			| 73..76 the sizes , the same for ! and +!
+::t.! 81 ;
+::t.+! 89 ;
+::t.a> 94 ;
+::t.b> 109 ;
+::t.loadlib 135 ;
+::t.sys0 137 ;		| SYS0..SYS10 follow
 
 |--- properties
 ::tp.cond $01 ;		| condition : 0? .. in?
