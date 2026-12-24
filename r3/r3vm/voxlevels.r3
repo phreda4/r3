@@ -116,6 +116,8 @@
 	lvsort
 	0 ( nlevels <? dup lvread 1 + ) drop ;
 
+::lvfile | n -- str		; file name of the puzzle
+	slotf ;
 ::lvname | n -- str
 	6 << 'lvnames + ;
 ::lvhint | n -- str

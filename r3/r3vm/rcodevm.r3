@@ -656,6 +656,12 @@ $10 $f1 $10 $f1 $10 $f1 $10 $f1 $00 $00
 	dup vm!			| guarda el estado en el bloque del cpu
 	data code 8 - @ 32 >> + 'here ! ;
 	
+::vmstart | ip --	; like vmreset, but the variables are kept
+	0 'REGA ! 0 'REGB !
+	data 512 - 'NOS ! 0 'TOS !
+	data 8 - 0 over ! 'RTOS !
+	'ip ! ;
+
 ::vmboot
 	code 8 - @ | header
 	$ffff and 3 <<		|dup "boot: %d" .println	

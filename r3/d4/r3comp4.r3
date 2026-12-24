@@ -188,7 +188,9 @@
 	vs.norm ;
 
 :gclob | tok -- tok ; the code of the token can write any register
-	dup $ff and dup t.call =? ( $fff vs.clob ) drop t.ex >=? ( $fff vs.clob ) drop ;
+	dup $ff and
+	t.loadlib >=? ( drop sysclob vs.clob ; )		| a call to C keeps some registers
+	dup t.call =? ( $fff vs.clob ) drop t.ex >=? ( $fff vs.clob ) drop ;
 
 #skip		| tokens already generated
 
@@ -521,11 +523,17 @@
 		drop
 		1+ ) 2drop ;
 
+:sys.abi | -- ; the registers that a call to C keeps : Windows rbx rsi rdi r13 , Linux rbx r13
+	osgen 0? ( drop $7c7 'sysclob ! ; )			| r12 keeps rsp around the call
+	1 =? ( drop $7f7 'sysclob ! ; )
+	drop $fff 'sysclob ! ;						| not checked : all
+
 :compiling..
 	tk.init
 	bo.load
 	targetplain
 	osgen bo.osname "target: %s" blog
+	sys.abi
 	osgen 4 =? ( 1 'opt.noalias ! ) drop		| Haiku: nasm , without the alias of labels
 	selos 'osfrag ! buildtab
 	checktab

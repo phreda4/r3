@@ -938,6 +938,7 @@
 | rh cells are on the x86 stack , rn virtual cells ( kind , value ) are on top of them : >r r> r@ write no code.
 | In a jump or a label the virtual cells go on top of the data cells , so they use the window of registers;
 | before a call they are pushed. The state of a label keeps trm ( bit 32 ) and th ( bit 36 )
+##sysclob $fff	| registers that a call to C can change ( the target sets it , bit = index in rq )
 ##rvirt 0		| 1 = the R stack of this word is virtual
 ##rfail 0		| 1 = it does not fit in this word : generate it again without
 #rh #rn
@@ -1794,8 +1795,8 @@
 	"CDEF" "ISDCEF" oss + c@ ;
 
 :sysfin | -- f
-	nt 1- op@ 'rec ! f.mask rf@ $fff or f.mask rf! 1 f.call rf!
-	$fff vs.clob 1 ;
+	nt 1- op@ 'rec ! f.mask rf@ sysclob or f.mask rf! 1 f.call rf!
+	sysclob vs.clob 1 ;
 
 :v.sysop | -- f
 	sysops? 0? ( drop v.sys ; ) drop
