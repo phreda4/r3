@@ -78,23 +78,85 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 :icos | a amp -- v
 	popn popn 8 << sincos nip *. 32 << vmpush ;
 
+:hash3 | x y z -- 0..255
+	1274126177 * swap 668265263 * + swap 374761393 * +
+	dup 13 >> xor 1103515245 * 16 >> $ff and ;
+
+#nx0 #ny0 #nz0 #ntx #nty #ntz #ns
+:corner | i -- v		; value of the lattice point i of the cell
+	dup 1 and nx0 +
+	over 1 >> 1 and ny0 +
+	pick2 2 >> nz0 +
+	hash3 nip ;
+:lerp | a b t -- v		; t 0..256
+	>r over - r> 8 *>> + ;
+:smooth | n -- cell t	; t eased 0..256
+	100000 ns * + dup ns / swap ns mod 8 << ns /
+	dup dup * 768 rot 2* - * 16 >> ;
+
+:inoise | x y z size -- 0..255	; smooth noise, size = cell in voxels
+	popn 1 max 'ns !
+	popn smooth 'ntz ! 'nz0 !
+	popn smooth 'nty ! 'ny0 !
+	popn smooth 'ntx ! 'nx0 !
+	0 corner 1 corner ntx lerp 2 corner 3 corner ntx lerp nty lerp
+	4 corner 5 corner ntx lerp 6 corner 7 corner ntx lerp nty lerp
+	ntz lerp 32 << vmpush ;
+
+:isphere | cx cy cz r -- d	; <=0 inside
+	popn dup * neg
+	popn vz orgz - - dup * +
+	popn vy orgy - - dup * +
+	popn vx orgx - - dup * +
+	32 << vmpush ;
+
+:ibox | cx cy cz rx ry rz -- d	; <=0 inside
+	popn popn popn		| rz ry rx
+	popn vz orgz - - abs pick3 -
+	popn vy orgy - - abs pick3 - max
+	popn vx orgx - - abs pick2 - max
+	nip nip nip 32 << vmpush ;
+
+#hh #hs #hv #hf
+:hsvp hv 255 hs - * 255 / ;
+:hsvq hv 255 hs hf * 255 / - * 255 / ;
+:hsvt hv 255 hs 255 hf - * 255 / - * 255 / ;
+:hsvrgb | r g b -- col
+	8 << swap 16 << or swap 24 << or 32 << vmpush ;
+:ihsv | hue sat val -- color	; all 0..255, the hue wraps
+	popn byte0 'hv ! popn byte0 'hs !
+	popn $ff and 6 * dup $ff and 'hf ! 8 >> 'hh !
+	hh
+	0? ( drop hv hsvt hsvp hsvrgb ; )
+	1 =? ( drop hsvq hv hsvp hsvrgb ; )
+	2 =? ( drop hsvp hv hsvt hsvrgb ; )
+	3 =? ( drop hsvp hsvq hv hsvrgb ; )
+	4 =? ( drop hsvt hsvp hv hsvrgb ; )
+	drop hv hsvp hsvq hsvrgb ;
+
 #wordt * 640
 #words "x" "y" "z" "min" "max" "sign"
 	"white" "grey" "black" "darkbrown" "brown" "pink" "red" "orange"
 	"yellow" "lightgreen" "green" "darkblue" "blue" "lightblue" "purple" "peach"
-	"tic" "rgb" "mat" "sin" "cos" 0
+	"tic" "rgb" "mat" "sin" "cos"
+	"noise" "sphere" "box" "hsv" 0
 #worde ix iy iz imin imax isign
 	kwhite kgrey kblack kdarkbrown kbrown kpink kred korange
 	kyellow klightgreen kgreen kdarkblue kblue klightblue kpurple kpeach
 	itic irgb imat isin icos
+	inoise isphere ibox ihsv
 #wordd ( $10 $10 $10 $f2 $f2 $01
 	$10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10
-	$10 $e3 $d4 $f2 $f2 0 )
+	$10 $e3 $d4 $f2 $f2
+	$d4 $d4 $b6 $e3 0 )
 
 #steps #errip
 ::voxvm_ini
 	'wordt 'words vmlistok
 	'wordt 'worde 'wordd vmcpuio ;
+
+::voxvm_game | --	; the game does not get the construction words (noise sphere box hsv)
+	0 'wordt 27 3 << + ! ;
 
 :vmloop | --		; from ip to the end of the word, or until an error
 	0 'steps !

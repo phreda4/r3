@@ -209,6 +209,9 @@ packrota | rx ry rz -- rp ; pack three angles of 16 bits: rx<<32 | ry<<16 | rz (
 +rota | ra rb -- rr ; add two packed rotations (the lowest bit of each 16 bit field is lost)
 pack21 | vx vy vz -- vp ; pack three 21-bit values: vx<<42 | vy<<21 | vz
 +p21 | va vb -- vr ; add two pack21 values (the lowest bit of each 21 bit field is lost)
+argc | arguments seen by the script
+arg | n -- "str" ; argument n (0 = script name); "" if it does not exist
+getenv | "NAME" -- "value"/0 ; 0 if the variable is not defined (Windows: also if it is empty; the value is only valid until the next use of memory)
 base64decode | src dest -- 'dest
 base64encode | len src dest -- 'dest
 copyclipboard | 'mem cnt --
@@ -450,6 +453,37 @@ gamma.d | x -- r ; gamma function (BUG: the Stirling step adds x instead of subt
 beta.d | x y -- r ; beta function (BUG: same Stirling problem as gamma.d; beta 2 3 gives 0.0129 instead of 0.0833)
 str>f.d | adr -- adr' fix ; skip blanks and read a decimal number with sign and fraction (-43.04) as 32.32; 0 if there is no number
 f32! | "str" 'var -- ; read the decimal number of the text and store it (32.32) at 'var
+IniVideo
+LoadVideo
+VideoBox
+VideoPoly
+VideoFlag
+VideoTex
+PlayVideo
+StopVideo
+PauseVideo | video on --       1=pausa 0=play
+SeekVideo | video t --         ir a t y seguir reproduciendo
+SeekVideoFrame | video n --    ir al frame n (0 = primero)
+SpeedVideo | video pct --      100=x1 (con audio) 50=x0.5 200=x2 (sin audio) 10..400
+VideoPos | video -- t          posicion actual 48.16 (la nativa se llama VideoTime)
+ShutdownVideo | --
+LOADING
+VID_NO_AUDIO
+VID_LOOP
+VID_WAIT
+VID_KEEP | al terminar queda en el ultimo frame esperando un seek
+VID_ENDED | (solo lectura en VideoFlag) llego al final con VID_KEEP
+VID_LIVE | camara / stream en vivo (rtsp:// rtmp:// http:// mjpeg, hls): baja latencia,
+VideoTime | video -- len
+VideoSize | video -- w h
+VideoEnded | video -- 0/$80
+SeekVideoSec | video sec --
+SeekVideoMs | video ms --
+VideoPosMs | video -- ms
+vshow | x y img --
+vshowZ | x y zoom img --
+vshowR | x y ang img --
+vshowRZ | x y ang zoom img --
 loadShaderv | "shader" -- idprogram
 loadShader | "shader" -- idprogram
 shadera!i | int shader "name"  --
@@ -649,9 +683,17 @@ socket-close | ( sock -- result )
 net-addr-to-int | ( "ip-string" -- addr )
 net-htons | ( port -- network_port )
 net-get-last-error | ( -- error_code )
-server-socket | ( port -- sock )
-client-socket | ( -- sock )
 socket-final | ( sock -- )
+server-socket | ( port -- sock/-1 ) ; escucha en todas las interfaces, no bloqueante, con reuseaddr
+server-socket-ip | ( "ip" port -- sock/-1 ) ; idem, solo en la interfaz "ip" (ej. "127.0.0.1")
+client-socket | ( -- sock )
+client-connect | ( "ip" port -- sock/-1 ) ; conecta (bloqueante) y deja el socket no bloqueante
+server-accept | ( sock -- newsock/-1 ) ; no bloqueante: -1 si no hay conexion pendiente
+peer-ip | -- ip
+peer-port | -- port
+socket-ready | ( sock msec -- 0/1 ) ; 1 si hay datos (o conexion pendiente en un socket de escucha) antes de msec
+socket-write | ( sock buf len -- n ) ; envia (una llamada); <0 si falla
+socket-read | ( sock buf len -- n ) ; >0 bytes leidos, 0 nada por ahora, -1 cerrado o error
 str$>nro | adr -- adr' nro ; hexadecimal digits at adr (no $ prefix), stops at the first other char; adr' = that char
 str%>nro | adr -- adr' nro ; binary digits at adr (no % prefix; also . counts as 0 and / as 1), stops at the first other char
 str>nro | adr -- adr' nro ; number at adr: 1234 $12f %101 -12 (no leading blanks); adr' = first char after it, nro = 0 if there is none
@@ -1672,8 +1714,8 @@ dt>64 | 'timedate -- dt64 ; pack a timedate in 64 bits: year<<48 | month<<44 | w
 ,64>dtt | dt64 -- ; write the time of a dt64 as hh:mm:ss
 64>dtc | dt64 -- ; write a dt64 as date and time
 rowdb | number of the record the incremental words (loaddb-i, prevdb-i) will load next
-getnfilename | n "path" -- filename/0 ; name of the nth file of a folder (Windows only: it uses the Windows directory entry layout); 0 if there are fewer
-loadnfile | "path" -- filename ; incremental: each call returns the next file name of the folder, the position is kept in the file "path.now" and wraps to the first (Windows only)
+getnfilename | n "path" -- filename/0 ; name of the nth file of a folder, not counting names that start with '.'; 0 if there are fewer. It reads the whole folder, so the handle is closed
+loadnfile | "path" -- filename ; incremental: each call returns the next file name of the folder, the position is kept in the file "path.now" and wraps to the first
 >>line | adr -- adr' ; address after the next ^ (end of record), or the final 0 if there is none
 loaddb-i | "filename" -- ; incremental: load the record number kept in "filename.now" and split it in fields (read them with dbfld), then advance to the next record (wraps at the end)
 prevdb-i | "filename" -- ; step the position kept in "filename.now" back one record (the next loaddb-i loads the previous one)
@@ -2091,6 +2133,7 @@ flxC | w h -- ; frame w x h cent
 tuDlg | "title" w h --
 tuDlgEnd | --
 filename
+ylinea | primera linea visible
 fuente | fuente editable
 fuente> | cursor
 $fuente | fin de texto
@@ -2155,9 +2198,9 @@ pad.draw | 'buff -- ; draw the edited line at the cursor with a blinking cursor 
 .hline | w -- ; horizontal line of w columns with a light box character
 .vlined | x h -- ; vertical double line of h rows in column x from the cursor row
 .hlined | w -- ; horizontal double line of w columns
-.boxl | x y w h -- ; box of light lines at x y of w by h cells
-.boxc | x y w h -- ; box of light lines with rounded corners
-.boxd | x y w h -- ; box of double lines
+.boxl | x y w h -- ;
+.boxc | x y w h -- ;
+.boxd | x y w h -- ;
 .boxf | x y w h -- ; fill the area x y w h with spaces using the current colors
 lalign | cnt str -- ; the string left aligned in cnt characters (UTF-8 aware: cut if longer, padded with spaces) in a temporary string at here
 calign | cnt str -- ; like lalign centered (the extra space goes to the left)
@@ -2221,6 +2264,74 @@ sdlx | -- x ; mouse x in virtual screen pixels (it replaces the sdlx of sdl2 for
 sdly | -- y ; mouse y in virtual screen pixels (it replaces the sdly of sdl2 for the code that follows)
 %w | frac -- px ; fixed point fraction of the virtual screen width (1.0 = all) in pixels (it replaces the one of sdl2)
 %h | frac -- px ; fixed point fraction of the virtual screen height (1.0 = all) in pixels (it replaces the one of sdl2)
+wpnv | vertices de la malla (WPG+1)^2
+wpni | indices de la malla WPG*WPG*6
+wpvert | (32+1)^2 vertices x 20 bytes
+wpidx | 32*32*6 indices x 4 bytes
+wptex
+wpamt
+wpt
+wpnx
+wpny
+wpdx
+wpdy
+wpdu
+wpdv
+wpdl
+wpda
+wpc
+wprgdraw | -- (lee wptex wpbm)
+wpfx | 'deformador amt --
+wptfx | 'tintshader --
+wptint | argb --
+wptint4 | c00 c10 c11 c01 --
+wpuv | u0 v0 u1 v1 --
+wpuvall | --
+wpblend | mode --
+wptime | t --
+wpdrawer! | 'word --
+wpreset | --
+wpquad | x y ang hw hh tex --
+wpsprite | x y ang zoom tex --
+wpimage | x y w h tex -- rectangulo de esquina x y y tamano w h (px enteros), como images de sdl2gfx
+wpf.wave
+wpf.ripple
+wpf.twirl
+wpf.bulge
+wpf.skew
+wpf.tear
+wpf.flip | giro en Y con perspectiva
+wpf.jelly
+wpf.mirror | espejo horizontal (pliega u)
+wpf.mirror4 | espejo en los dos ejes
+wpf.crumple | bola de papel (wpk 1.0) -> papel plano (wpk 0)
+wpf.roll | papel enrollado: 8 direcciones (lados y diagonales), una por ciclo
+wpf.swing | pendulo: el papel cuelga y gira alrededor del centro del borde superior
+wpf.curl | una esquina (abajo a la derecha) se despega en un rollo grande, con sombra
+wpf.fold | plegado en dos y en cuatro (ciclo de ~12 s): dobla en x, luego en y, y desdobla
+wpf.accordion | fuelle: se comprime en x; los pliegues cambian la altura y la luz
+wpf.flag | bandera: el borde izquierdo queda fijo y la onda crece hacia la derecha
+wpf.blinds | persiana horizontal: 8 tiras (4 filas cada una) que giran sobre su eje
+wpf.drops | gotas en el agua: tres fuentes de ondas desfasadas
+wpf.shock | onda de choque: un anillo estrecho sale del centro y empuja hacia afuera
+wpf.fisheye | lente de ojo de pez que respira
+wpf.pinch | pellizco: el centro se chupa hacia adentro
+wpf.melt | derretido: la parte de abajo chorrea con distinto ritmo por columna
+wpf.heat | espejismo: el calor mueve la textura (uv) sin mover la malla
+wpf.cylinder | envuelve la imagen en un cilindro vertical
+wpf.globe | envuelve la imagen en una esfera
+wpf.glitch | franjas horizontales que saltan de lado a saltos (7 por segundo)
+wpf.explode | estallido (aprox. por vertice): salen disparados, se desvanecen y se rearman
+wptf.rainbow | matiz hsv2rgb (color.r3), pastel
+wptf.vign
+wptf.scan
+wptf.pulse
+wptf.sepia | tinte sepia con un poco de vineta
+wptf.duo | duotono: degradado diagonal entre celeste y naranja
+wptf.grad | degradado animado entre rosa y celeste
+wptf.vhs | scanlines que parpadean y una banda de ruido que sube
+wptf.neon | borde brillante y centro oscuro
+wptf.burn | papel que se quema desde los bordes hacia el centro
 color! | rgb -- ; load the color in the picker (alpha too when the mode has it)
 uiColor | 'var -- ; color swatch: a click opens the picker
 uiColorH | 'var -- ; swatch with the hex value over it
@@ -2275,8 +2386,22 @@ mdrag | number of the place (uiPlace) under the mouse while dragging, -1 if none
 uistate
 keymd | key modifiers: bit 0 is set while a shift key is down
 btnMouse | mouse button mask (sdlb) of the last press on a widget
+chx
+uioff | 1: the widgets take no mouse and no focus
+uiKey | 'key -- ; name the next widget: its focus follows it if widgets appear or go before it
+uiMClip | x y w h -- ; only that rectangle gets the mouse (until uiMClip0)
+uiMClip0 | -- ; no mouse clip
+uibtnprev | mouse buttons of the previous frame
+uilx
+uily
+uilw
+uilh | interaction area of the last widget
+uiDefer | 'v -- ; execute 'v in uiEnd, before the pop-up (to open one after all the widgets)
+uiOverlay | 'v -- ; execute 'v in uiEnd, drawn over everything (tooltips)
+uiModal | -- ; call it after uiSaveLast: the focus stays in the pop-up
 uiEx! | -- ; mark the last widget as activated (uiEx? is true)
 uiEx? | -- flag ; not 0 if the last widget was activated (clicked or Enter pressed)
+uiDrag | 'v -- ; execute 'v while the widget is active, also with the mouse out of its zone
 uiOvr | 'v -- ; execute 'v while the mouse is over the widget
 uiDwn | 'v -- ; execute 'v on the frame the button is pressed on the widget
 uiSel | 'v -- ; execute 'v while the widget is active (button held with the mouse over it)
@@ -2290,7 +2415,10 @@ idfs
 uiExitWidget | -- ; close the pending last widget (the open combo list)
 uiSaveLast | x y w h 'vector -- ; save a widget (its box and font) to be executed by uiEnd after the others (used for pop-ups)
 uiEnd | -- ; end of a gui frame: executes the pending last widget (the open combo list), drawn over the others
-chx
+uiHover? | -- flag ; the mouse is over the last widget (and no pop-up covers it)
+uiMouseIn? | x y w h -- flag ; the mouse is inside that rectangle and can reach it
+uiClickOut? | -- flag ; a click outside the current frame, true on release (so it does not reach what is below)
+uiPopClose | -- ; call it inside a pop-up: ESC or a press out of the pop-up and of its widget closes it
 uiZone | -- ; define the interaction area of the widget (cursor box, one text line high) and compute its mouse and focus state; read it with uiOvr uiClk uiFocus...
 uiZoneL | nlines -- ; like uiZone with an area of nlines text lines
 uiZoneW | -- ; like uiZone with the whole cursor box height
@@ -2310,6 +2438,13 @@ uiFocus>> | -- ; move the keyboard focus to the next widget
 uiFocus<< | -- ; move the keyboard focus to the previous widget
 tabfocus | -- ; action of the Tab key: next widget, or the previous one if shift is down
 uiDate | 'var -- ; date field: a click opens the calendar; the variable is a dt64 (0 = none)
+uiDateTime | 'var -- ; date and time field: the calendar with hour and minute; the variable is a dt64
+uiTime | 'var -- ; time field (hh:mm): a click opens two knobs; the date bits of the dt64 are kept
+uiMsgBox | 'ok "title" "text" -- ; modal message
+uiConfirm | 'yes 'no "title" "text" -- ; modal question
+uiDialog | 'vec "title" w h -- ; modal dialog of w x h pixels; 'vec draws its widgets every frame
+uiDialogClose | -- ; close the dialog (call it from its widgets)
+uiTooltip | "text" -- ; tooltip of the last widget (after 1/2 second)
 ycursor
 xcursor
 edfilename
@@ -2360,10 +2495,18 @@ ICUP
 ICPLUS
 ICMINUS
 uiIcon | n x y s -- ; draw the icon n in the square x y of side s with the draw color
+uiMItem | 'click "text" -- ; item of a menu
+uiMSep | -- ; separator of a menu
+uiMenuBar | -- ; start of the menu bar, in the current row
+uiMenu | 'items "title" -- ; title of the menu bar
+uiMenuEnd | -- ; end of the menu bar
+uiContext | 'items -- ; right click inside the current frame opens the menu (call it for the zone you want)
 gclip | x y w h -- ; clip the drawing to the rectangle
 gclip0 | -- ; remove the clip
 gclipPush | x y w h -- ; clip to the rectangle intersected with the current clip; gclipPop goes back
 gclipPop | -- ; back to the clip before gclipPush
+uiTableHead | 'wts "headers" -- ; header of the table
+uiTable | 'var lines nrows 'cell -- ; body of the table, under uiTableHead
 colBac | field background (normal)
 colFil | fill: normal and light
 colTxt | text
@@ -2440,7 +2583,7 @@ uil.. | -- ; move the cursor down one row
 ui.. | -- ; the widget is done: next cell (columns) or down one row plus the padding
 ui-- | -- ; separator: a line across the frame, in its own row
 uiClip | -- ; clip the drawing to the interaction area
-uiUnclip | -- ; remove the clip
+uiUnclip | -- ; back to the clip before uiClip
 ttwrite | "text" -- ; text left aligned in the cursor box
 ttwritec | "text" -- ; text centered in the cursor box width
 ttwriter | "text" -- ; text right aligned in the cursor box
@@ -2467,6 +2610,8 @@ uiProgressf | min max 'value -- ; progress bar of a fixed point value (it can be
 uiProgressi | min max 'value -- ; progress bar of an integer value
 uiSliderfL | "name" min max 'value -- ; slider with the name at the left and the value at the right
 uiSlideriL | "name" min max 'value -- ; like uiSlideri with the name at the left and the value at the right
+uiBarf | min max 'value -- ; progress bar of a fixed point value, read only
+uiBari | min max 'value -- ; progress bar of an integer value, read only
 uiVSliderf | min max 'value -- ; vertical slider of a fixed point value (ch = height; in flow mode set ch before: it is the height of the line)
 uiVSlideri | min max 'value -- ; vertical slider of an integer value
 uiNindx | n -- str ; string number n of the list being drawn by the list widgets ("" if n is out of range)
@@ -2481,4 +2626,15 @@ uiPanelBg | -- ; background of the frame with the skin of the panels
 uiList | 'var cntl 'list -- ; list box of cntl lines over the strings of the list; 'var points to two cells: the selected number and the first line shown (it scrolls with the wheel, keys or the bar)
 uiTree | 'var cntl 'list -- ; like uiList for a tree: every string starts with a byte (level in $1f, $20 has children, $80 open) and a click toggles a folder
 uiCombo | 'var 'list -- ; combo box (the variable has TWO cells: chosen, first line shown): it shows the chosen string of the list (the variable holds its number); a click opens the list of up to 6 lines, drawn by uiEnd over the rest
-uiInputLine | 'buff max -- ; text line editor on the buffer (max bytes): insert or overwrite (Ins), left, right, home, end, backspace, delete, Tab and Enter
+uiInputLine | 'buff max -- ; text line editor on the buffer (max bytes): insert or overwrite (Ins), click and drag, shift+arrows, Ctrl-A C X V, Tab and Enter
+uiSwitch | 'var "text" -- ; like uiToggle (variable 0 or 1) drawn as a switch with the text at its right
+uiKnobf | min max 'value -- ; rotary knob of a fixed point value (set ch for its height)
+uiKnobi | min max 'value -- ; rotary knob of an integer value
+uiKnobSf | "name" min max 'value -- ; simple rotary knob of a fixed point value (set ch for its height)
+uiKnobSi | "name" min max 'value -- ; simple rotary knob of an integer value
+uiDisable | flag -- ; 1: the next widgets are gray and can not be used; 0 ends it
+uiDragf | min max 'value -- ; number field of a fixed point value: drag it to change it
+uiDragi | min max 'value -- ; number field of an integer value
+uiSplit | 'var -- ; draggable bar: takes a strip of 'var pixels from the left of the rest of the frame (like uiO), then uiRest gives the other side
+uiScroll | 'var h -- ; scroll panel of h pixels in the cursor box; 'var has TWO cells (offset, content height)
+uiEndScroll | -- ; end of the scroll panel

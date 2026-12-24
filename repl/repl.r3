@@ -1,5 +1,5 @@
 |MEM 128
-| r3repl2 - REPL environment for R3Forth with a text box of several lines  (folder repl/)  TUI version (util/tui.r3)
+| r3repl - REPL environment for R3Forth with a text box of several lines  (folder repl/)  TUI version (util/tui.r3)
 | The box edits a zone as a whole: a definition (:), a data (#), a block of comments (|) or a line to run.
 | What is typed is classified while it is typed: the color of the bar and of the words tells what it is.
 |   immediate (blue)  it is run, it goes to the history and not to the code
@@ -34,9 +34,26 @@
 #ntl 0
 #scroll 0
 
+#tlk 0 #tlb 0 #tld 0
+:tlmove | i -- i
+	dup tlk + 3 << 'tl + @ tld -
+	over 3 << 'tl + ! ;
+
+:tlhalf | -- ; drops the older half of the lines
+	ntl 1+ 2/ 'tlk !
+	tlk ntl >=? ( drop 0 'ntl ! tp 'tp> ! ; ) drop
+	tlk 3 << 'tl + @ 8 >> 'tlb !
+	tp tlb tp> tlb - cmove
+	tlb tp - dup 8 << 'tld ! neg 'tp> +!
+	ntl tlk - 'ntl !
+	0 ( ntl <? tlmove 1+ ) drop ;
+
+:tlfull? | -- 0/1
+	ntl 1000 >=? ( drop 1 ; ) drop
+	tp> tp - $1f000 >? ( drop 1 ; ) drop 0 ;
+
 :tl+p | "txt" style -- 'guardado
-	ntl 1000 >=? ( 0 'ntl ! tp 'tp> ! ) drop
-	tp> tp - $1f000 >? ( 0 'ntl ! tp 'tp> ! ) drop
+	( tlfull? 1? drop tlhalf ) drop
 	tp> 8 << or
 	ntl 3 << 'tl + !
 	tp> swap over strcpyl 'tp> !
@@ -308,7 +325,7 @@
 	q 'pprev =pre nip ;
 
 :getlist | --
-	cached? 1? ( drop refilter csort ; ) drop
+	cached? 1? ( drop refilter ; ) drop		| filtering keeps the order
 	gather ;
 
 :setq | -- ; pq = 1 if the word starts with '
@@ -561,6 +578,7 @@
 	1 =? ( drop
 		ga trim tok drop
 		'tk 1+ filexist 0? ( drop "file not found" tse 0 ; ) drop
+		'tk inc? 0? ( ninc 31 >=? ( 2drop "include limit reached (31), not added" tse 0 ; ) drop ) drop
 		'tk inc+ 1 ; )
 	drop 1 ;
 
@@ -622,6 +640,18 @@
 	"r3 did not produce the stack dump (the program crashed)" 4 tstep
 	"(big data needs a |MEM n line in the project)" 6 tstep ;
 
+|---------------- an address does not survive to the next line (it is another process)
+#sn0 0
+:quoted? | adr -- 0/1 ; the line has a string or a 'word (before a comment)
+	( c@+ $ff and 1?
+		34 =? ( 2drop 1 ; ) 39 =? ( 2drop 1 ; ) 124 =? ( 2drop 0 ; )
+		drop ) nip ;
+
+:addr-warn | -- ; heuristic: the line has a string or a 'word and the stack grew
+	sn sn0 <=? ( drop ; ) drop
+	ga quoted? 0? ( drop ; ) drop
+	"warning      an address left on the stack may not be valid on the next line" 6 tstep ;
+
 :real-eval | adr -- ok
 	m.ready
 	dup 'ga ! lkind 'gk !
@@ -639,6 +669,7 @@
 	"mem/repl.trc" delete
 	chk-gen 0? ( drop "the program could not be generated from the tokens" tse fail ; ) drop
 	datacheck
+	sn 'sn0 !
 	do-run
 	"error.log" filexist 1? ( drop show-err fail ; ) drop
 	readdump
@@ -656,7 +687,7 @@
 	gk 0 <>? ( psave ) drop
 	ninc ninc0 <>? ( psave ) drop
 	0 'busy !
-	gk 0? ( stack$ 5 tstep ) drop
+	gk 0? ( stack$ 5 tstep addr-warn ) drop
 	tsb 1 ;
 
 |---------------- comandos
@@ -1077,15 +1108,42 @@
 :cmd-exit | arg --
 	drop tuiexit ;
 
-#cmdv 'cmd-stack 'cmd-fmt 'cmd-term 'cmd-src 'cmd-list 'cmd-redef 'cmd-del 'cmd-format 'cmd-trace 'cmd-clear 'cmd-reset 'cmd-save 'cmd-new 'cmd-load 'cmd-proj 'cmd-open 'cmd-find 'cmd-edit 'cmd-run 'cmd-init 'cmd-done 'cmd-help 'cmd-words 'cmd-lib 'cmd-exit 'cmd-undo
-| the same order as the commands of ctab (replhelp.r3)
+| name and word together: the order does not matter
+#cmdv
+"/stack" 'cmd-stack
+"/fmt" 'cmd-fmt
+"/term" 'cmd-term
+"/src" 'cmd-src
+"/list" 'cmd-list
+"/redef" 'cmd-redef
+"/del" 'cmd-del
+"/format" 'cmd-format
+"/trace" 'cmd-trace
+"/clear" 'cmd-clear
+"/reset" 'cmd-reset
+"/save" 'cmd-save
+"/new" 'cmd-new
+"/load" 'cmd-load
+"/proj" 'cmd-proj
+"/open" 'cmd-open
+"/find" 'cmd-find
+"/edit" 'cmd-edit
+"/run" 'cmd-run
+"/init" 'cmd-init
+"/done" 'cmd-done
+"/help" 'cmd-help
+"/words" 'cmd-words
+"/lib" 'cmd-lib
+"/exit" 'cmd-exit
+"/undo" 'cmd-undo
+( 0 )
 
 :docmd | adr -- ; the command goes to its word with the rest of the line
-	'ctab 'cmdv
-	( over c@ $ff and $2f =? drop
-		over pick3 = 1? ( drop nip @ swap >>sp swap ex ; ) drop
-		swap e.next swap 8 + )
-	4drop "unknown command  -  /help" tse ;
+	'cmdv
+	( dup c@ $ff and 1? drop
+		dup pick2 = 1? ( drop >>0 @ swap >>sp swap ex ; ) drop
+		>>0 8 + )
+	3drop "unknown command  -  /help" tse ;
 
 |---------------- historial (no se guarda con el proyecto)
 #hist * 8192

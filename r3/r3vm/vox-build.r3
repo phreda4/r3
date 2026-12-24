@@ -10,6 +10,10 @@
 |   r g b rgb                  color from 0..255 components
 |   col rough metal glow mat   material: rough 0..7, metal 0..7, glow 0..3
 |   a amp sin / cos            amp * sin(a), a: 256 = one turn
+|   x y z size noise           smooth noise 0..255 (size = cell in voxels)
+|   cx cy cz r sphere          <=0 inside
+|   cx cy cz rx ry rz box      <=0 inside (half sizes)
+|   hue sat val hsv            color (Full / Multi), the hue wraps
 |   : column ... ;             if defined, runs once per x z column before its voxels (y is 0
 |                              there); what it stores in variables is kept for the column
 | The code of each mode and the settings are saved by themselves in mem/voxbuild*.
@@ -106,11 +110,24 @@
 #msg 0
 #msgbuf * 256
 #tsave
-#recspr -1		| sprite shown while recording
+#recspr -1		| sprite of the pool being shown, -1 = the single cube
+#fnvx * 2048	| voxels of each frame of the pool
+#cok 0 #cfrom #cto	| frames from cfrom to cto are ready in the pool
 #jfile * 1024
 
 :say | "text" --
 	'msgbuf strcpy 'msgbuf 'msg ! ;
+
+| frames of the pool: built by Play (or Record), then only swapped
+:cacheoff 0 'cok ! -1 'recspr ! ;
+:cached? | -- 1/0		; the current tic is ready
+	cok 0? ( ; ) drop
+	tfrom cfrom <>? ( drop 0 ; ) drop
+	tto cto <>? ( drop 0 ; ) drop
+	tic tfrom <? ( drop 0 ; ) tto >? ( drop 0 ; ) drop
+	1 ;
+:nframes | -- n
+	tto tfrom - 1 + ;
 
 :regen | --		; single cube modes: runs the compiled code with the current tic
 	ustate 1 <>? ( drop ; ) drop
@@ -119,14 +136,14 @@
 	rspr putfull upvox ;
 
 :runsingle
-	0 'job ! -1 'recspr !
+	0 'job ! cok 1? ( poolclr ) drop cacheoff
 	compileuser 0? ( drop 0 'playing ! ; ) drop
 	findcolumn 'colip !
 	1 'ustate ! 0 'msg !
 	regen ;
 
 :runmulti
-	0 'job ! 0 'playing !
+	0 'job ! 0 'playing ! cacheoff
 	mnx mny * mnz * NPOOL >? ( drop "Too many sprites (max 256)" say ; ) drop
 	compileuser 0? ( drop ; ) drop
 	findcolumn 'colip !
@@ -152,35 +169,51 @@
 	jk jn <? ( drop ; ) drop
 	0 'job ! ;
 
+:showtic | --		; shows the frame of the current tic
+	cached? 1? ( drop tic tfrom - dup pbase + 'recspr ! 3 << 'fnvx + @ 'nvx ! ; ) drop
+	-1 'recspr ! regen ;
+
 :recend
-	0 'job ! -1 'recspr !
+	0 'job !
 	tsave 'tic !
-	regen ;
+	showtic ;
+
+:fillend | --		; all the frames from..to are in the pool
+	ssm_close
+	ssm_err 1? ( drop cacheoff "Out of color memory" say
+		job 3 =? ( 1 'playing ! ) drop	| play computing each tic
+		recend ; ) drop
+	1 'cok ! tfrom 'cfrom ! tto 'cto !
+	job 2 =? ( drop
+		'jfile pbase jn ssm_saver
+		jn "%d frames saved" sprint say
+		recend ; ) drop
+	0 'job ! tfrom 'tic ! showtic
+	msec 'tlast ! 1 'playing ! ;
 
 :jobrec1 | --		; one tic into one sprite of the pool
 	tfrom jk + 'tic !
-	0 0 0 genblk 0? ( drop 0 'job ! -1 'recspr ! tsave 'tic ! ; ) drop
+	0 'nvx !
+	0 0 0 genblk 0? ( drop 0 'job ! cacheoff tsave 'tic ! ; ) drop
 	jk pbase + dup putfull 'recspr !
+	nvx jk 3 << 'fnvx + !
 	1 'jk +!
 	jk jn <? ( drop ; ) drop
-	ssm_close
-	ssm_err 1? ( drop "Out of color memory: not saved" say recend ; ) drop
-	'jfile pbase jn ssm_saver
-	jn "%d frames saved" sprint say
-	recend ;
+	fillend ;
 
 #jt0
 :jobstep
 	job 0? ( drop ; ) drop
 	msec 'jt0 !
 	( job 1? drop
-		job 1 =? ( jobmulti1 ) 2 =? ( jobrec1 ) drop
+		job 1 =? ( jobmulti1 ) 2 =? ( jobrec1 ) 3 =? ( jobrec1 ) drop
 		msec jt0 - 60 >? ( drop upvox ; ) drop
 		) drop
 	upvox ;
 
 :canceljob
-	job 2 =? ( drop "Recording canceled" say recend ; )
+	job 2 =? ( drop cacheoff "Recording canceled" say recend ; )
+	3 =? ( drop cacheoff "Canceled" say recend ; )
 	1 =? ( "Canceled" say )
 	drop 0 'job ! ;
 
@@ -191,14 +224,14 @@
 	jn 1 <? ( drop "'to' must not be lower than 'from'" say ; )
 	NPOOL >? ( drop "Max 256 frames" say ; ) drop
 	0 'playing ! 0 'msg !
-	tic 'tsave ! poolclr
+	tic 'tsave ! poolclr cacheoff
 	0 'jk ! 0 'nvx ! 2 'job ! ;
 
 :ticset | n --
 	'tic !
 	freemode 3 =? ( drop ; ) drop
 	job 1? ( drop ; ) drop
-	regen ;
+	showtic ;
 :ticnext
 	tic 1 + tto >? ( drop tfrom ) ticset ;
 :ticprev
@@ -206,8 +239,14 @@
 :doplay
 	freemode 3 =? ( drop ; ) drop
 	ustate 1 <>? ( drop ; ) drop
-	1 playing xor 'playing !
-	msec 'tlast ! ;
+	job 3 =? ( drop canceljob ; ) 1? ( drop ; ) drop
+	playing 1? ( drop 0 'playing ! ; ) drop
+	msec 'tlast !
+	nframes 1 <? ( drop 1 'playing ! ; ) NPOOL >? ( drop 1 'playing ! ; ) drop
+	cok 1? ( tfrom cfrom =? ( tto cto =? ( 3drop 1 'playing ! ; ) drop ) drop ) drop
+	| prepare the frames first
+	0 'msg ! tic 'tsave ! poolclr cacheoff
+	nframes 'jn ! 0 'jk ! 0 'nvx ! 3 'job ! ;
 :anim
 	playing 0? ( drop ; ) drop
 	job 1? ( drop ; ) drop
@@ -274,7 +313,7 @@
 
 :dopend
 	fpend 0 'fpend !
-	1 =? ( drop 0 'playing ! 0 'job ! 'fbuf edload clearmark 0 'ustate ! "Code loaded: F1 to run" say uiRefocus ; )
+	1 =? ( drop 0 'playing ! 0 'job ! 'fbuf edload clearmark 0 'ustate ! cacheoff "Code loaded: F1 to run" say uiRefocus ; )
 	2 =? ( drop ".r3" ensext 'fbuf savesrc "Code saved" say ; )
 	3 =? ( drop ".ssv" ensext 'fbuf startrec ; )
 	4 =? ( drop ".ssm" ensext 'fbuf exportssm ; )
@@ -346,7 +385,7 @@
 :openmode | mode --
 	asflush
 	setvm
-	0 'playing ! 0 'job ! -1 'recspr ! 0 'msg ! 0 'fullview ! 0 'tic ! 0 'ustate ! 0 'dnx !
+	0 'playing ! 0 'job ! cacheoff 0 'msg ! 0 'fullview ! 0 'tic ! 0 'ustate ! 0 'dnx !
 	modecode asopen
 	clearmark
 	resetview
@@ -400,6 +439,7 @@
 	'sy !
 	job 1 =? ( drop jn jk "Generating sprite %d of %d  (ESC cancels)" sprint 16 sy $ffffe040 ttxt ; )
 	2 =? ( drop jn jk "Recording frame %d of %d  (ESC cancels)" sprint 16 sy $ffffe040 ttxt ; )
+	3 =? ( drop jn jk "Preparing frame %d of %d  (ESC cancels)" sprint 16 sy $ffffe040 ttxt ; )
 	drop
 	ustate 2 =? ( drop errtxt 16 sy $ffff6060 ttxt "look at the marked word in the editor" 16 sy 22 + $ffa0a0a0 ttxt ; )
 	1 =? ( nvx utok "%d tokens   %d voxels" sprint 16 sy $ffffffff ttxt )
@@ -469,6 +509,10 @@
 	"col rough metal glow mat     rough 0..7, metal 0..7, glow 0..3"
 	"a amp sin    a amp cos       256 = one turn"
 	": column ... ;               runs once per x z column (y is 0), faster"
+	"x y z size noise             smooth noise 0..255"
+	"cx cy cz r sphere            <=0 inside"
+	"cx cy cz rx ry rz box        <=0 inside (half sizes)"
+	"hue sat val hsv              color, all 0..255 (Full / Multi)"
 	" "
 	"F1 run   F2 play   F3 next tic   F4 reset view   F5 axes   F6 full view"
 	"Mouse: left = turn / orbit, right = pan, middle = look (Multi), wheel = zoom"

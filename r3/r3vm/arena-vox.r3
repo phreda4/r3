@@ -413,7 +413,7 @@
 	'vres 0 32768 cfill 'vshow 0 32768 cfill
 	lvload
 	mark						| the texts of the puzzles stay below this mark
-	voxvm_ini
+	voxvm_ini voxvm_game
 	loadbest
 	genrefs
 	initmem

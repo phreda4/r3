@@ -1,6 +1,6 @@
 | replcore - session and project of r3repl (no UI)
 | includes, defined names, project text (defs) and the repl/proj/<n>/<n>.r3 files
-| the generated program and its execution are in replgen.r3 ; the screen in repl2.r3
+| the generated program and its execution are in replgen.r3 ; the screen in repl.r3
 ^r3/lib/console.r3
 ^repl/replib.r3
 | r3token and r3genera must come before the definition of tok below (r3token uses the r3map one)
@@ -66,7 +66,7 @@
 	$23 =? ( drop 2 ; )
 	drop 0 ;
 
-:inc? | "^path" -- 0/1
+::inc? | "^path" -- 0/1
 	0 ( ninc <?
 		dup 7 << 'incs + pick2 = 1? ( 3drop 1 ; ) drop
 		1+ ) 2drop 0 ;

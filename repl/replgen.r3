@@ -74,10 +74,10 @@
 
 :runcmd | runs mem/repl.r3 with output to mem/repl.log
 	mark here
-|WIN|	"cmd /c ""r3 mem/repl.r3 > mem/repl.log 2>&1 < nul"""
+|WIN|	"powershell -NoProfile -Command ""$p = Start-Process cmd -ArgumentList '/c r3 mem\repl.r3 > mem\repl.log 2>&1 < nul' -NoNewWindow -PassThru; if (-not $p.WaitForExit(20000)) { taskkill /T /F /PID $p.Id | Out-Null }"""
 |LIN|	"timeout 20 ./r3lin mem/repl.r3 > mem/repl.log 2>&1 < /dev/null"
-|MAC|	"./r3mac mem/repl.r3 > mem/repl.log 2>&1 < /dev/null"
-|RPI|	"./r3rpi mem/repl.r3 > mem/repl.log 2>&1 < /dev/null"
+|MAC|	"perl -e 'alarm 20; exec @ARGV' ./r3mac mem/repl.r3 > mem/repl.log 2>&1 < /dev/null"
+|RPI|	"timeout 20 ./r3rpi mem/repl.r3 > mem/repl.log 2>&1 < /dev/null"
 |HAI|	"timeout 20 ./r3hai mem/repl.r3 > mem/repl.log 2>&1 < /dev/null"
 	,s 0 ,c
 	sys empty ;

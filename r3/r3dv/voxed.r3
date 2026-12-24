@@ -905,7 +905,10 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 :slotnext slotcur 1+ slotswitch ;
 
 |--- documento nuevo / abrir / grabar
+#keepbox 0		| 1 = the opened file has every sprite at nv^3 (an animation in a fixed box)
+
 :docclear
+	0 'keepbox !
 	cancel ssm_close
 	nslots ( 1? 1- dup 2 + ssm_clear ) drop ssm_close
 	nslots ( 1? 1- nv nv nv pick3 2 + ssm_size! ) drop
@@ -914,19 +917,26 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	0 slotopen
 	0 'modif ! 0 'ask ! 0 'umsg ! ;
 
+:markfresh | --	; only cropped sprites are centered: in a full one the position is data
+	'sfresh 0 256 cfill 1 'keepbox !
+	0 ( nslots <?
+		dup 2 + ssm_size * * nvox <>? ( 0 'keepbox ! 1 pick2 'sfresh + c! ) drop
+		1+ ) drop ;
+
 :docopen					| abre el .ssv de fbuf: reemplaza todo
 	cancel ssm_close
 	'fbuf 2 256 ssm_loadr
 	0? ( drop curspr ssm_edit "open failed" 'umsg ! ; )
 	'fbuf setpath
 	256 min 'nslots !
+	markfresh
 	nslots ( 1? 1- nv nv nv pick3 2 + ssm_size! ) drop
-	'sfresh 0 256 cfill 'sfresh 1 nslots cfill
 	txtpath ldnames
 	0 slotopen
 	0 'modif ! 0 'ask ! "opened" 'umsg ! ;
 
 :savessv
+	keepbox 1 xor ssm_crop!		| a full file is saved full: cropping would move its frames
 	savecull 1? ( drop 'fp1 2 nslots ssm_savecr ; ) drop
 	'fp1 2 nslots ssm_saver ;
 

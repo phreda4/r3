@@ -183,7 +183,9 @@
 	'ckword wfind 2 <>? ( drop 0 ; ) drop
 	ninc 'ckni !
 	cl "^%s" sprint inc+
-	ninc ckni - 1? ( drop 1 ; ) drop 0 ;
+	ninc ckni - 1? ( drop 1 ; ) drop
+	ninc 31 >=? ( 'ckword "include limit reached (31): the library of %s was not added" sprint 'ckmsg strcpy ) drop
+	0 ;
 
 :ckerrx | -- ; ckonerr, if there is one
 	ckonerr 1? ( ex ; ) drop ;
