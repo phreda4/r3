@@ -137,7 +137,7 @@
 #desrec [ 0 0 1 600 ]
 
 :face
-	altura 2 << $ff clampmax 
+	altura 2 << $ff min 
 	side 1? ( drop 2/ ; ) drop ;
 	
 :shadowface
@@ -199,7 +199,7 @@
 	drop ;
 	
 :8to24
-	$ff clampmax dup 8 << or dup 8 << or ;
+	$ff min dup 8 << or dup 8 << or ;
 	
 :oscurece | alt -- alt
 	dup 3 << 8to24 $ff000000 or sstint ;

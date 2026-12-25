@@ -144,7 +144,7 @@
 	;
 
 :limitmm | v -- vl
-	MaxDomain clampmax MinDomain clampmin ;
+	MaxDomain min MinDomain max ;
 	
 :updp | adr -- adr
 	dup .velx @ over .posx @ + limitmm over .posx !

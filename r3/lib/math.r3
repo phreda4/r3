@@ -146,15 +146,6 @@
 ::average | x y -- v ; (x+y)/2 rounded down, without overflow
 	2dup xor 1 >> -rot and + ;
 
-::clampmax | v max -- v ; v limited to at most max
-	min ;
-
-::clampmin | v min -- v ; v limited to at least min
-	max ;
-
-::clamp0 | v -- v ; v limited to at least 0
-	0 max ;
-
 ::clamp0max | v max -- v ; v limited to 0..max
 	min 0 max ;
 

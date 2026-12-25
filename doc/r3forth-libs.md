@@ -167,9 +167,6 @@ Binary angle: `0`=0°, `0.25`=90°, `0.5`=180°, `1.0`≈360°. Results are 48.1
 ```
 ::min ( a b -- m )            the smaller one
 ::max ( a b -- m )            the larger one
-::clampmax ( v max -- v )     v limited to at most max
-::clampmin ( v min -- v )     v limited to at least min
-::clamp0 ( v -- v )           v limited to at least 0
 ::clamp0max ( v max -- v )    v limited to 0..max
 ::clamps16 ( v -- v )         v limited to -32768..32767
 ::between ( v min max -- n )  n < 0 if v is outside min..max, n >= 0 if inside

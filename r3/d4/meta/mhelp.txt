@@ -587,9 +587,6 @@ atan2 | x y -- bangle ; angle of the vector (x,y) as binary angle: 0 for +x, 0.2
 atan2x | x y -- bangle ; like atan2 but more precise
 distfast | dx dy -- dist ; approximate distance: max*31/32 + min*3/8 (rough for small integers)
 average | x y -- v ; (x+y)/2 rounded down, without overflow
-clampmax | v max -- v ; v limited to at most max
-clampmin | v min -- v ; v limited to at least min
-clamp0 | v -- v ; v limited to at least 0
 clamp0max | v max -- v ; v limited to 0..max
 clamps16 | v -- v ; v limited to -32768..32767
 between | v min max -- n ; n < 0 if v is outside min..max, n >= 0 if inside

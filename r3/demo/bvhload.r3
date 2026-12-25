@@ -244,7 +244,7 @@
 	>b
 	framenow chsum * 2 << animation + 'anip !
 	0 ( db@+ 1? dup $ff and
-		rot over - 1 + clamp0 | anterior-actual+1
+		rot over - 1 + 0 max | anterior-actual+1
 		nmpop
 		mpush
 		db@+ db@+ db@+ mtransi
@@ -257,7 +257,7 @@
 :drawbones0 | bones --
 	>b
 	0 ( db@+ 1? $ff and
-		swap over - 1 + clamp0 nmpop
+		swap over - 1 + 0 max nmpop
 		mpush
 		db@+ db@+ db@+ mtransi
 		drawcube
@@ -268,7 +268,7 @@
 :drawbones1 | bones --	
 	>b
 	0 ( db@+ 1? $ff and
-		swap over - 1 + clamp0 | anterior-actual+1
+		swap over - 1 + 0 max | anterior-actual+1
 		nmpop
 		mpush
 		db@+ db@+ db@+ mtransi

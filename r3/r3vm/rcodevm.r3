@@ -454,7 +454,7 @@ $10 $f1 $10 $f1 $10 $f1 $10 $f1 $00 $00
 	dicc> 8 - @ 32 >> code +
 	( code> <? @+
 		dup vmtokmov dup	| calc mov stack
-		$f and deld swap - neg clamp0 usod max 'usod !
+		$f and deld swap - neg 0 max usod max 'usod !
 		56 << 60 >> 'deld +!
 		$1ff and 			| check level
 		10 =? ( 1 'lev +! pushvar )

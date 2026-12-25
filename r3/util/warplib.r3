@@ -397,7 +397,7 @@
 	wpny 0 >? ( dup wph 1.0 - *. 'wpdy ! wph abs 0.4 *. 0.6 + wpdl *. 'wpdl ! ) drop ;
 
 ::wpf.accordion | fuelle: se comprime en x; los pliegues cambian la altura y la luz
-	wpt 0.4 *. sin 1.0 + 2/ wpamt *. 3.0 *. 1.0 clampmax 'wpk !	| compresion 0..1.0
+	wpt 0.4 *. sin 1.0 + 2/ wpamt *. 3.0 *. 1.0 min 'wpk !	| compresion 0..1.0
 	wpnx 3.0 *. 'wph !						| fase de los pliegues
 	wpnx wpk *. 0.5 *. neg 'wpdx !
 	wpny wph sin *. wpk *. 0.15 *. 'wpdy !
@@ -415,7 +415,7 @@
 	wpny 1.0 + 2 << $ffff and 'wpd !				| posicion dentro de la tira
 	wpd 0.5 - 0.25 *. wptc 1.0 - *. 'wpdy !
 	wptc abs 0.55 *. 0.45 + 'wpdl !
-	wpd 0? ( wptc 0.15 + 1.0 clampmax 'wpda ! ) drop ;		| la fila del borde entre tiras se desvanece
+	wpd 0? ( wptc 0.15 + 1.0 min 'wpda ! ) drop ;		| la fila del borde entre tiras se desvanece
 
 :wpdrop | x y f --	gota en x y; f 0..1.0 = edad (el frente avanza hasta 2.0)
 	'wpk ! wpny swap - swap wpnx swap -			| ry rx
@@ -436,7 +436,7 @@
 	wpnx wpny distfast wph 1 << -				| e = distancia al frente
 	abs 4.0 *. 1.0 swap - 0 max dup *.				| anillo estrecho 0..1.0
 	1.0 wph - *. wpamt *. 2.0 *.					| a
-	dup 0.5 *. 1.0 clampmax 1.0 swap - 'wpdl !
+	dup 0.5 *. 1.0 min 1.0 swap - 'wpdl !
 	dup wpnx *. 'wpdx ! wpny *. 'wpdy ! ;
 
 ::wpf.fisheye | lente de ojo de pez que respira
@@ -525,7 +525,7 @@
 	wpdl *. 'wpdl ! ;
 
 ::wptf.neon | borde brillante y centro oscuro
-	wpnx abs wpny abs max 0.8 - 0 max 5.0 *. 1.0 clampmax	| g: 0 centro .. 1.0 borde
+	wpnx abs wpny abs max 0.8 - 0 max 5.0 *. 1.0 min	| g: 0 centro .. 1.0 borde
 	dup 0.65 *. 0.35 + wpdl *. 'wpdl !
 	$00ffffff $0040ffe0 rot lerpc wpc $ff000000 and or 'wpc ! ;
 

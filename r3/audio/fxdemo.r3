@@ -63,7 +63,7 @@
 	fxDefaults
 	3 randmax 'p_wave !
 	0.5 1.0 randminmax 'p_freq !
-	p_freq 0.3 - 0.1 clampmin 'p_freqlimit !
+	p_freq 0.3 - 0.1 max 'p_freqlimit !
 	-0.35 -0.15 randminmax 'p_freqramp !
 	0.0 1.0 randminmax 'p_duty !
 	0.1 0.3 randminmax 'p_sustain !

@@ -560,7 +560,7 @@
 	tok>dic 
 	dup @ 8 >> $ff and flag or 'flag !	| copy flags2 from called word
 	8 + @ 								| get info2 from word
-	dup $ff and deltaD swap - neg clamp0 usoD max 'usoD !
+	dup $ff and deltaD swap - neg 0 max usoD max 'usoD !
 	48 << 56 >> 'deltaD +!
 	;
 	
@@ -573,7 +573,7 @@
 	8 >> $ffffffff and strm + | string
 |	dup .write .cr
 	strusestack 
-	deltaD over - neg clamp0 usoD max 'usoD !
+	deltaD over - neg 0 max usoD max 'usoD !
 	neg 'deltaD +!
 	;
 :.;
@@ -621,7 +621,7 @@
 	toklend ( 1? 1- swap @+ vecinfo swap ) 2drop
 	vcnt 0? ( drop 1 'exunk ! ; ) drop	| no vectors (runtime var): unknown
 	vbad 1? ( drop 1 'exunk ! ; ) drop	| vectors differ: unknown
-	vuse deltaD swap - neg clamp0 usoD max 'usoD !
+	vuse deltaD swap - neg 0 max usoD max 'usoD !
 	vdel 'deltaD +! ;
 
 :.ex
@@ -630,7 +630,7 @@
 	-1 'lastdircode !	| consumed
 	dup @ 1 and? ( drop exdata ; ) drop
 	8 + @
-	dup $ff and deltaD swap - neg clamp0 usoD max 'usoD !
+	dup $ff and deltaD swap - neg 0 max usoD max 'usoD !
 	48 << 56 >> 'deltaD +!
 	;
 	
@@ -658,7 +658,7 @@
 |	debuginfo
 	dup $ff and | tok ntok
 	dup r3ainfo
-	c@+ deltaD swap - neg clamp0 usoD max 'usoD !
+	c@+ deltaD swap - neg 0 max usoD max 'usoD !
 	c@+ 'deltaD +!
 	c@+ 'deltaR +!
 	c@ $ff and flag or 'flag !

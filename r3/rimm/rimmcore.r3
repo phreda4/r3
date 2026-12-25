@@ -87,7 +87,7 @@
 		fx flpadx + 'cx ! fw flpadx 2* - 'cw ! ; ) drop
 	0 'cfix ! 0 'cprop !
 	0 ( cn <? cwts over 3 << + @ wacc 1+ ) drop
-	fw flpadx 2* - cn 1- flpadx * - cfix - clamp0 'crest !
+	fw flpadx 2* - cn 1- flpadx * - cfix - 0 max 'crest !
 	0 0 ( cn <?				| x i
 		dup colcalc				| x i w
 		pick2 pick2 2 << 'colx + d!		| colx[i] = x
@@ -143,10 +143,10 @@
 ::uiFull | -- ; the frame is the whole screen
 	0 0 sw sh uiBox ;
 
-:flx+! flstack> 8 - dup w@ rot + clamp0 swap w! ;
-:fly+! flstack> 8 - 2 + dup w@ rot + clamp0 swap w! ;
-:flw+! flstack> 8 - 4 + dup w@ rot + clamp0 swap w! ;
-:flh+! flstack> 8 - 6 + dup w@ rot + clamp0 swap w! ;
+:flx+! flstack> 8 - dup w@ rot + 0 max swap w! ;
+:fly+! flstack> 8 - 2 + dup w@ rot + 0 max swap w! ;
+:flw+! flstack> 8 - 4 + dup w@ rot + 0 max swap w! ;
+:flh+! flstack> 8 - 6 + dup w@ rot + 0 max swap w! ;
 
 ::uiPush | -- ; push the current frame on the layout stack (16 levels, the last ones are ignored)
 	flstack> 'flstack 128 + >=? ( drop ; ) drop

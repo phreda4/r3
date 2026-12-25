@@ -47,13 +47,13 @@
 	nspr sprplayer xp int. yp int. 64 64 tsdraws
 
 	xp vxp axp +
-	1.9 clampmax -1.9 clampmin | limites x
+	1.9 min -1.9 max | limites x
 	dup 'vxp !
 	+
 	'xp !
 
 	vyp ayp + 0.1 +
-	5.0 clampmax -4.0 clampmin | limite y
+	5.0 min -4.0 max | limite y
 	'vyp !
 	
 	vyp 'yp +!

@@ -128,7 +128,7 @@
 	1.0 p_lpfreso dup *. 20.0 *. +
 	5.0 swap /.
 	0.01 fltw + *.
-	0.8 clampmax 'fltdmp !
+	0.8 min 'fltdmp !
 	p_hpffreq dup *. 0.1 *. 'flthp !
 	1.0 p_hpframp 0.0003 *. + 'flthpd ! ;
 
@@ -225,7 +225,7 @@
 
 :fxHpRamp
 	flthpd 0? ( drop ; ) drop
-	flthp flthpd *. 0.00001 clampmin 0.1 clampmax 'flthp ! ;
+	flthp flthpd *. 0.00001 max 0.1 min 'flthp ! ;
 
 :fxHighpass | s -- s'
 	fxHpRamp

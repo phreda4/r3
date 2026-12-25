@@ -318,7 +318,7 @@
 	lmem @ dup inmem? 1? ( drop dup memdata - " ->+%h" sprint fMu .write 0 ) drop drop
 	fcr
 	lmem
-	fh 1- clamp0 ( 1? 1- swap
+	fh 1- 0 max ( 1? 1- swap
 		linemem fcr
 		swap ) 2drop ;
 
@@ -551,7 +551,7 @@
 	nvars varsel 1+ "%d/%d " sprint .write
 	fDi varmodestr "[%s]" sprint .write fcr
 	nvars 0? ( drop fDi " (no variables)" .write ; ) drop
-	vartop fh 1- clamp0 ( 1? 1- swap
+	vartop fh 1- 0 max ( 1? 1- swap
 		nvars <? ( dup varline )
 		fcr 1+ swap ) 2drop ;
 
@@ -572,7 +572,7 @@
 	dtackcnt 0? ( drop fDi "(empty)" .lw ; ) drop
 	fTx vmTOS stk. 
 	fMu
-	dtackcnt 10 min 1- clamp0 | hasta 8 
+	dtackcnt 10 min 1- 0 max | hasta 8 
 	vmNOS dstackoff +
 	( swap 1? 1- swap
 		8 - dup @ stk. 

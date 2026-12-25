@@ -52,10 +52,10 @@
 ::flx | --
 	1 1 cols rows flx! ;
 	
-:flx+! flstack> 8 - dup w@ rot + clamp0 swap w! ;
-:fly+! flstack> 8 - 2 + dup w@ rot + clamp0 swap w! ;
-:flw+! flstack> 8 - 4 + dup w@ rot + clamp0 swap w! ;
-:flh+! flstack> 8 - 6 + dup w@ rot + clamp0 swap w! ;
+:flx+! flstack> 8 - dup w@ rot + 0 max swap w! ;
+:fly+! flstack> 8 - 2 + dup w@ rot + 0 max swap w! ;
+:flw+! flstack> 8 - 4 + dup w@ rot + 0 max swap w! ;
+:flh+! flstack> 8 - 6 + dup w@ rot + 0 max swap w! ;
 
 ::flxpush	
 	fh fw fy fx flstack> w!+ w!+ w!+ w!+ 'flstack> ! ;
@@ -388,15 +388,15 @@ rflag $4 or 'rflag ! ;
 	cntlist >=? ( ; ) 
 	evtmw 0? ( drop ; )  | 'v h w
 	pick2 8 + dup 		| 'v h w S S
-	@ rot + clamp0 
-	cntlist pick3 - clampmax swap !
+	@ rot + 0 max 
+	cntlist pick3 - min swap !
 	;
 
 :pageadj | 'var n key -- 'var n key
 	pick2 @+ swap @ | value page
 	over >? ( drop pick3 8 + ! ; ) 
 	pick3 +
-	over <=? ( drop pick2 - 1+ clamp0 pick3 8 + ! ; )
+	over <=? ( drop pick2 - 1+ 0 max pick3 8 + ! ; )
 	2drop ;
 		
 |----- LIST

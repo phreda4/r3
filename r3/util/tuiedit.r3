@@ -407,7 +407,7 @@
 		atselect c@+ $ff and
 		0? ( drop 1- nip ; )
 		13 =? ( drop 1- nip ; )
-		9 =? ( rot 1- clamp0 -rot drop 32 )	| tab = 2 columnas
+		9 =? ( rot 1- 0 max -rot drop 32 )	| tab = 2 columnas
 		skipw ex utf8skip )
 	drop ;
 
@@ -453,10 +453,10 @@
 	evtmxy fy -
 	scrini> | x y c
 	( swap 1? 1- swap cr.. ) drop | x c
-	swap fx - nlw - clamp0 xlinea + swap | nlw<- line numbers
+	swap fx - nlw - 0 max xlinea + swap | nlw<- line numbers
 	( swap 1? 1- swap 
 		c@+ 
-		9 =? ( rot 1- clamp0 -rot )
+		9 =? ( rot 1- 0 max -rot )
 		13 =? ( 0 nip )
 		0? ( drop nip 1- ; ) 
 		drop utf8skip ) drop ;
@@ -865,7 +865,7 @@
 
 ::tuEditShowCursor
 	fx xcursor + xlinea - nlw +
-	fy ycursor ylinea - clamp0 fh 1- min +	| fila dentro del widget
+	fy ycursor ylinea - 0 max fh 1- min +	| fila dentro del widget
 	.at .savec
 	modo 'lins =? ( drop .insc ; ) drop .ovec 
 	;

@@ -53,11 +53,11 @@
 
 :leftp
 	"Paleta" pan
-	'leftv fh 1- clamp0 14 min .lines ;
+	'leftv fh 1- 0 max 14 min .lines ;
 
 |--- panel tabla 
 :tdefs | -- ; anchos de columna segun fw (50% 30% resto)
-	fw 3 - clamp0
+	fw 3 - 0 max
 	dup 1 >> 255 min 'tdb c!
 	dup 3 * 10 / 255 min 'tdb 2 + c!
 	dup 1 >> over 3 * 10 / + - 255 min 'tdb 4 + c! ;
@@ -69,12 +69,12 @@
 	"Tabla" pan
 	tdefs 'tdb tcols
 	"nombre|valor|ok" hdr
-	fh 2 - clamp0 ndat min
+	fh 2 - 0 max ndat min
 	0 ( over <? zebra 'dtable over n>>0 row 1+ ) 2drop ;
 
 |--- panel tabla con recuadro
 :tdefg | -- ; anchos segun fw (bordes y espacios = 10)
-	fw 10 - clamp0
+	fw 10 - 0 max
 	dup 1 >> 1 max 255 min 'tdg c!
 	dup 3 * 10 / 1 max 255 min 'tdg 2 + c!
 	dup 1 >> over 3 * 10 / + - 1 max 255 min 'tdg 4 + c! ;
@@ -86,7 +86,7 @@
 	tbtop
 	"nombre|valor|ok" tbhdr
 	tbsep
-	fh 5 - clamp0 ndat min
+	fh 5 - 0 max ndat min
 	0 ( over <? zebra 'dtable over n>>0 tbrow 1+ ) 2drop
 	bg1 tbbot ;
 

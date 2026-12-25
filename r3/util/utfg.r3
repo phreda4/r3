@@ -73,7 +73,7 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 :]nc "3A" .[w "D" .[w ; | 4upri;
 	
 :bigemit | ascii --
-	$7f and 32 - clamp0 
+	$7f and 32 - 0 max 
 	3 << 'f8x8 + @
 	bigline 16 >> ]nl 
 	bigline 16 >> ]nl

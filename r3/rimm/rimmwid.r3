@@ -194,8 +194,8 @@
 :slmove | min max 'v key dir -- min max 'v key
 	pick4 pick4 slstep *
 	pick2 @ +
-	pick4 clampmin
-	pick3 clampmax
+	pick4 max
+	pick3 min
 	pick2 ! uiEx! ;
 
 :kbSlide
@@ -500,15 +500,15 @@
 	sdlkey
 	<ret> =? ( uiEx! )
 	<tab> =? ( tabfocus )
-	<up> =? ( pick2 dup @ 1- clamp0 swap ! uiEx! rot rot lsvis rot )
-	<dn> =? ( pick2 dup @ 1+ cntlist 1- clampmax swap ! uiEx! rot rot lsvis rot )
+	<up> =? ( pick2 dup @ 1- 0 max swap ! uiEx! rot rot lsvis rot )
+	<dn> =? ( pick2 dup @ 1+ cntlist 1- min swap ! uiEx! rot rot lsvis rot )
 	drop
 	cscroll ;
 
 :cklist | 'var max --
 	sbon 1? ( drop ; ) drop
 	cntlist <? ( sdlx cx - cw 12 - >? ( drop lsclick ; ) drop )
-	sdly cy - rh / pick2 8 + @ + cntlist 1- clampmax pick2 !
+	sdly cy - rh / pick2 8 + @ + cntlist 1- min pick2 !
 	uiEx! ;
 
 :ilist | 'var max n -- 'var max n
@@ -536,7 +536,7 @@
 :cktree | 'var cnt --
 	sbon 1? ( drop ; ) drop
 	cntlist <? ( sdlx cx - cw 12 - >? ( drop lsclick ; ) drop )
-	sdly cy - rh / pick2 8 + @ + cntlist 1- clampmax
+	sdly cy - rh / pick2 8 + @ + cntlist 1- min
 	pick2 @ <>? ( pick2 ! ; )
 	3 << indlist + @
 	dup c@ $80 xor swap c! ;
@@ -578,7 +578,7 @@
 
 :comboclk | 'var cnt -- 'var cnt
 	cntlist <? ( sdlx cx - cw 12 - >? ( drop lsclick ; ) drop )
-	sdly cy - rh / pick2 8 + @ + cntlist 1- clampmax pick2 !
+	sdly cy - rh / pick2 8 + @ + cntlist 1- min pick2 !
 	uiExitWidget
 	;
 
@@ -816,7 +816,7 @@
 #kmin #kmax
 
 :kset | min max 'v value -- min max 'v
-	pick3 clampmin pick2 clampmax over ! uiEx! ;
+	pick3 max pick2 min over ! uiEx! ;
 
 :kstart | min max 'v -- min max 'v
 	dup @ 'kv0 ! sdlx 'kx0 ! sdly 'ky0 ! ;

@@ -298,10 +298,10 @@
 	toolbar
 	colorpanel
 
-	xi limx clampmin
-	yi limy clampmin
-	imagenw zoom << xi + sw clampmax
-	imagenh zoom << yi + sh clampmax
+	xi limx max
+	yi limy max
+	imagenw zoom << xi + sw min
+	imagenh zoom << yi + sh min
 	guiRect
 	mouseblk 0? ( modoex 1? ( dup guiI ) drop ) drop
 
