@@ -132,10 +132,8 @@
 
 |--- mantiene el cursor visible: ajusta viewy/viewx y recalcula view>
 :scrollfix
-	cury viewy <? ( dup 'viewy ! ) drop
-	cury viewy - viewrows >=? ( cury viewrows - 1+ 'viewy ! ) drop
-	dispcol viewx <? ( dup 'viewx ! ) drop
-	dispcol viewx - vieww GUTTER - >=? ( dispcol vieww - GUTTER + 1+ 'viewx ! ) drop
+	cury dup viewy min swap viewrows - 1+ max 'viewy !
+	dispcol dup viewx min swap vieww - GUTTER + 1+ max 'viewx !
 	src 0 ( viewy <? swap >>13 1+ swap 1+ ) drop 'view> ! ;
 
 #dc

@@ -456,9 +456,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 :pstrip | --
 	uiWinBox 'psth ! 'pstw ! 'psty ! 'pstx !
 	pstw 16 - 52 / 1 max 'psvis !
-	pfcur pfscr <? ( dup 'pfscr ! ) drop
-	pfcur pfscr psvis + >=? ( dup psvis - 1+ 'pfscr ! ) drop
-	pfscr pfcnt psvis - 0 max min 0 max 'pfscr !
+	pfcur dup pfscr min swap psvis - 1+ max pfcnt psvis - min 0 max 'pfscr !
 	pfcnt pfscr - psvis min 'psn !
 	psty 4 + 'psyy !
 	0 ( psn <?

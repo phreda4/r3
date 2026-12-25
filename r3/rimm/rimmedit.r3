@@ -65,7 +65,7 @@
 	1 '$fuente +!
 :lover | c --
 	fuente> c!+ dup 'fuente> !
-	$fuente >? ( dup '$fuente ! ) drop
+	$fuente max '$fuente !
 :0lin | --
 	0 $fuente c! ;
 
@@ -724,9 +724,7 @@
 	dup 'cursorlin !
 	( fuente> <? c@+ emitcur ) drop
 	xcursor
-	xlinea <? ( dup 'xlinea ! )
-	xlinea xvis + >=? ( dup xvis - 1+ 'xlinea ! )
-	drop ;
+	dup xlinea min swap xvis - 1+ max 'xlinea ! ;
 	
 :src2pos | src -- 
 	0 'xcursor ! 0 'ycursor !

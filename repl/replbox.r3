@@ -220,7 +220,5 @@
 
 ::bx.scroll | rows cols -- ; the cursor stays in the window
 	'bsc ! 'bsr !
-	bx.line bxy <? ( dup 'bxy ! ) drop
-	bx.line bxy bsr + >=? ( dup bsr - 1+ 'bxy ! ) drop
-	bx.col bxx <? ( dup 'bxx ! ) drop
-	bx.col bxx bsc + >=? ( dup bsc - 1+ 'bxx ! ) drop ;
+	bx.line dup bxy min swap bsr - 1+ max 'bxy !
+	bx.col dup bxx min swap bsc - 1+ max 'bxx ! ;

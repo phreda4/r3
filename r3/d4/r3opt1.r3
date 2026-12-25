@@ -133,6 +133,7 @@
 | HELD LINE : the last plain instruction waits one step ( hk = 1 ) to join with the next one
 |   mov A,B ; add A,n          ->  lea A,[B+n]       ( 1 instruction less )
 |   add/sub/and/or/xor/neg A ; test A,A   ->  the test is not needed ( jz jnz js jns )
+|   mov [X],B ; mov A,[X]      ->  mov [X],B ; mov A,B  ( not written if A = B )
 |   mov A,B ; ... ; mov B,A    ->  the second is not written ( A and B were not written between )
 | trk = 1 : the last register copy  tra <- trb  is still valid ( forgotten at calls , jumps , labels )
 |---------------------------------------------------------------
@@ -337,11 +338,32 @@
 	'hold strcpy
 	'hold 'hop 'ha 'hb split ;
 
+:hold.new | "instr" -- ; the held line goes out , this one is held
+	dup 'cur ! 'sop 'sa 'sb split
+	pflush0 cur 'hold strcpy 1 'hk !
+	'hold 'hop 'ha 'hb split
+	tr.upd ;
+
+| mov qword[X],B ; mov A,qword[X]  ->  mov qword[X],B ; mov A,B     ( nothing if A = B )
+:reload? | -- f ; the new line reads what the held line has just stored
+	hk 0? ( ; ) drop
+	'hop "mov" seq 0? ( ; ) drop
+	'sop "mov" seq 0? ( ; ) drop
+	'ha "qword[" =pre nip 0? ( ; ) drop
+	'hb reg? 0? ( ; ) drop
+	'sa reg? 0? ( ; ) drop
+	'sb 'ha seq ;
+
+:reload | --
+	'sa 'hb seq 1? ( drop ; ) drop
+	ib "mov " ,s 'sa ,s "," ,s 'hb ,s ie hold.new ;
+
 :hold.in | t -- ; a plain instruction
 	dup 'cur ! 'sop 'sa 'sb split
 	movmov? 1? ( drop ; ) drop
 	testelim? 1? ( drop ; ) drop
 	leafuse? 1? ( drop leagen tr.upd ; ) drop
+	reload? 1? ( drop reload ; ) drop
 	pflush0 cur 'hold strcpy 1 'hk !
 	'hold 'hop 'ha 'hb split
 	tr.upd ;

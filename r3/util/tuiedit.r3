@@ -206,9 +206,7 @@
 	ylinea 'ycursor !
 	( fuente> <? c@+ emitcur ) drop 
 	xcursor
-	xlinea <? ( dup 'xlinea ! )
-	xlinea fw + nlw - >=? ( dup fw - nlw + 1+ 'xlinea ! )
-	drop ;
+	dup xlinea min swap fw - nlw + 1+ max 'xlinea ! ;
 	
 |-----------
 :lineasup | adr n -- adr' ; sube n lineas (inicio de linea, >= fuente)

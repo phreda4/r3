@@ -174,7 +174,7 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 ::lalign | cnt str -- ; the string left aligned in cnt characters (UTF-8 aware: cut if longer, padded with spaces) in a temporary string at here
 	mark
 	utf8count	| cnt str scount
-	pick2 >? ( drop over ) 
+	pick2 min 
 	swap		| cnt scnt str
 	here pick2 utf8ncpy 'here !
 	- ,nsp 
@@ -183,7 +183,7 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 ::calign | cnt str -- ; like lalign centered (the extra space goes to the left)
 	mark
 	utf8count	| cnt str scount
-	pick2 >? ( drop over )	| cnt str scount
+	pick2 min	| cnt str scount
 	rot over -				| str scount resto
 	-rot 					| resto str scount
 	pick2 1+ 2/				| resto str scount ini
@@ -195,7 +195,7 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 ::ralign | cnt str -- ; like lalign right aligned
 	mark
 	utf8count	| cnt str scount
-	pick2 >? ( drop over ) 
+	pick2 min 
 	rot over - | str scount resto
 	,nsp
 	here swap utf8ncpy 'here ! 

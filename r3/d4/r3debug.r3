@@ -899,9 +899,7 @@
 	nvars 0? ( 2drop ; ) drop
 	varsel + 0 max nvars 1- min
 	dup 'varsel !
-	vartop <? ( dup 'vartop ! )
-	vartop 6 + >? ( dup 6 - 'vartop ! )
-	drop ;
+	dup vartop min swap 6 - max 'vartop ! ;
 
 :varmemgo
 	needvar

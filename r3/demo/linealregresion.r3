@@ -34,13 +34,11 @@
 |	@+ dup 'ymin ! 'ymax !
 	( points> <?
 		@+ 
-		xmin <? ( dup 'xmin ! )
-		xmax >? ( dup 'xmax ! )
-		drop
+		dup xmin min 'xmin !
+		xmax max 'xmax !
 		@+ 
-		ymin <? ( dup 'ymin ! )
-		ymax >? ( dup 'ymax ! )
-		drop
+		dup ymin min 'ymin !
+		ymax max 'ymax !
 		) drop 
 	xmax xmin 
 	2dup + 1 >> 'xc !

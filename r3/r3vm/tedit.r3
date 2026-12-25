@@ -47,7 +47,7 @@
 	1 '$fuente +!
 :lover | c --
 	fuente> c!+ dup 'fuente> !
-	$fuente >? ( dup '$fuente ! ) drop
+	$fuente max '$fuente !
 :0lin | --
 	0 $fuente c! ;
 

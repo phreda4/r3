@@ -333,9 +333,9 @@
 	b@+ dup 'zmin ! 'zmax !
 	8 b+
 	nver 1 - ( 1? 1 -
-		b@+ xmin <? ( dup 'xmin ! ) xmax >? ( dup 'xmax ! ) drop
-		b@+ ymin <? ( dup 'ymin ! ) ymax >? ( dup 'ymax ! ) drop
-		b@+ zmin <? ( dup 'zmin ! ) zmax >? ( dup 'zmax ! ) drop
+		b@+ dup xmin min 'xmin ! xmax max 'xmax !
+		b@+ dup ymin min 'ymin ! ymax max 'ymax !
+		b@+ dup zmin min 'zmin ! zmax max 'zmax !
 		8 b+
 		) drop ;
 

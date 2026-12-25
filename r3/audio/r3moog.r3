@@ -134,8 +134,7 @@
 
 
 :clamp | v min max - vv
-	pick2 <? ( nip nip ; ) drop 
-	over >? ( nip ; ) drop ;
+	-rot max min ;
 	
 :moog_ladder_filter | in curoff -- out
 	a> d.f_buff3 d@ 2 << resonance *. | input cut feed

@@ -40,7 +40,7 @@
 #pyp2 300
 
 :reset
-	score bscore >? ( dup 'bscore ! ) drop
+	score bscore max 'bscore !
 	0 'score !
 	200.0 'px ! 10.0 'py !
 	0.0 'vx ! 0.0 'vy !

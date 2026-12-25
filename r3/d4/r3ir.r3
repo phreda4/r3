@@ -1106,10 +1106,10 @@
 	cr dp 'tr lset ;
 
 :wlim | -- n ; the window of a label , with room for the R cells
-	wmax trm + 6 >? ( drop 6 ) ;
+	wmax trm + 6 min ;
 
 :defstate | --
-	nn wlim >? ( drop wlim ) 0? ( drop ffast 1 xor ) 'tm !	| a fast word may have no cells here
+	nn wlim min 0? ( drop ffast 1 xor ) 'tm !	| a fast word may have no cells here
 	0 'used ! 0 'taken !
 	0 ( nn <? dup usedreg 1+ ) drop
 	0 ( tm <? dup defw1 1+ ) drop
@@ -1627,7 +1627,7 @@
 	( rn 1? drop r.harden ) drop ;
 
 :r.deft | -- ; the first exit of a label defines its R cells
-	rn 4 >? ( drop 4 ) 'trm ! rh rn + trm - 'th ! ;
+	rn 4 min 'trm ! rh rn + trm - 'th ! ;
 
 :r.all | -- ; the target has all on the x86 stack
 	rh rn + 'th ! 0 'trm ! ;

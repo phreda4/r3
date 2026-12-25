@@ -377,7 +377,7 @@
 		wingame 1? drop 			
 		) drop
 	
-	score bestscore >? ( dup 'bestscore ! ) drop
+	score bestscore max 'bestscore !
 	;
 	
 #xhor

@@ -159,8 +159,7 @@
 	min 0 max ;
 
 ::clamps16 | v -- v ; v limited to -32768..32767
-	-32768 32767 in? ( ; ) 
-	63 >> $7fff xor ;
+	-32768 max 32767 min ;
 	
 ::between | v min max -- n ; n < 0 if v is outside min..max, n >= 0 if inside
 	pick2 - -rot - or ;
@@ -404,7 +403,7 @@
     $7fffff and $800000 or			| exp mant
     127 rot - >>					| val = mant >> (127 - exp)
     255 * $400000 + 23 >>			| redondeo
-    $ff >? ( drop $ff ) ;			| clamp
+    $ff min ;			| clamp
 
 |--- pack 4 words, get diference 	
 :4dif | v1 v2 -- abs

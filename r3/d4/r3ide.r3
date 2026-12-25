@@ -175,7 +175,7 @@
 
 :,scnt | str cnt -- ; the text cut or padded to cnt columns
 	swap utf8count					| cnt str scount
-	pick2 >? ( drop over ) swap	| cnt scnt str
+	pick2 min swap	| cnt scnt str
 	here pick2 utf8ncpy 'here !
 	- ,nsp ;
 

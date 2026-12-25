@@ -57,7 +57,7 @@
 	( fready 1? drop fdo ) drop ;
 
 ::frame-send | sock tipo "texto" -- n
-	count 254 >? ( drop 254 ) 'fn !
+	count 254 min 'fn !
 	fn 1+ 'fbuf c!
 	swap 'fbuf 1+ c!
 	'fbuf 2 + swap fn cmove
