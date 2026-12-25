@@ -1132,11 +1132,23 @@
 	0 swap 1 iset
 	t.rec vpop nip ;
 
+#mk #mv		| the deferred cell that was just computed: kind and value
+
+:matrep | id i -- id
+	dup kv@ mv <>? ( 3drop ; ) drop
+	mk <>? ( 2drop ; ) drop
+	0 pick2 rot kv! ;
+
+:matshare | id -- ; every copy of the cell mk,mv is now the value id
+	0 ( vn <? swap over matrep swap 1+ ) 2drop ;
+
 :mat8c | i --
-	dup kv@ swap 8 <>? ( 3drop ; ) drop mat.scale 0 swap rot kv! ;
+	dup kv@ swap 8 <>? ( 3drop ; ) drop
+	8 'mk ! dup 'mv ! mat.scale matshare drop ;
 
 :mat9c | i --
-	dup kv@ swap 9 <>? ( 3drop ; ) drop mat.off 0 swap rot kv! ;
+	dup kv@ swap 9 <>? ( 3drop ; ) drop
+	9 'mk ! dup 'mv ! mat.off matshare drop ;
 
 :vs.mat8 | -- ; no scaled cell is left in the stack
 	0 ( vn <? dup mat8c 1+ ) drop ;
@@ -1363,10 +1375,10 @@
 #osg
 :off? | sg -- f ; a is a value ( or value+k ) and b a small constant: value+k , no code
 	'osg !
-	bk 2 eq? 0? ( ; ) drop
+	bk 2 <>? ( drop 0 ; ) drop
 	bv abs $fffffff >? ( drop 0 ; ) drop
-	ak 0 eq? 1? ( drop pop2 av bv osg * off9 1 ; ) drop
-	ak 9 eq? 0? ( ; ) drop
+	ak 0? ( drop pop2 av bv osg * off9 1 ; ) drop
+	ak 9 <>? ( drop 0 ; ) drop
 	av 32 >> bv osg * + abs $fffffff >? ( drop 0 ; ) drop
 	pop2 av $ffffffff and av 32 >> bv osg * + off9 1 ;
 
@@ -1385,8 +1397,8 @@
 	0 iset t.rec 1 ;
 
 :lea.add | -- f
-	ak 8 eq? bk 8 eq? and 1? ( drop vs.matall "~RG||R|add #1,#0" vop ; ) drop
-	bk 8 eq? 1? ( drop vpop nip vpop rot lea.go ; ) drop
+	ak 8 xor bk 8 xor or 0? ( drop vs.matall "~RG||R|add #1,#0" vop ; ) drop
+	bk 8 =? ( drop vpop nip vpop rot lea.go ; ) drop
 	vpop vpop nip lea.go ;
 
 :fold2? | 'op -- f ; NOS and TOS constants: the result is a constant
@@ -1428,7 +1440,7 @@
 
 :v.mul
 	[ * ; ] fold2? 1? ( ; ) drop
-	bk 2 eq? ak 0 eq? and 1? ( drop bv mul35 1? ( mul.lea ; ) drop 0 ) drop
+	bk 2 xor ak or 0? ( drop bv mul35 1? ( mul.lea ; ) drop 0 ) drop
 	"~RG||R|imul #1,#0" vop ;
 :v.and [ and ; ] "~RG||R|and #1,#0" bin ;
 :v.or [ or ; ] "~RG||R|or #1,#0" bin ;
@@ -1660,7 +1672,14 @@
 :v.mod "AH|d|D|cqo;idiv #0" vop ;
 :v./mod "AH|d|AD|cqo;idiv #0" vop ;
 :v.*/ "AHH|d|A|imul #1;idiv #0" vop ;
-:v.*>> "AHK{0}|d|A|imul #1^AHK{1,63}|d|A|imul #1;shrd rax,rdx,$0^AHK{64}|d|D|imul #1^AHK{65,}|d|D|imul #1;sar rdx,$0-64^AHN|d|A|imul #1;shrd rax,rdx,$0;sar rdx,$0;and ecx,64;cmovne rax,rdx" vop ;
+:newa | -- ; a*b : the newest value goes to a , it is probably in rax
+	vn 3 <? ( drop ; ) drop
+	vn 3 - kv@ swap 1? ( 2drop ; ) drop
+	vn 2 - kv@ swap 1? ( 3drop ; ) drop
+	>=? ( drop ; ) drop
+	2 1 vxchg ;
+
+:v.*>> newa "AHK{0}|d|A|imul #1^AHK{1,63}|d|A|imul #1;shrd rax,rdx,$0^AHK{64}|d|D|imul #1^AHK{65,}|d|D|imul #1;sar rdx,$0-64^AHN|d|A|imul #1;shrd rax,rdx,$0;sar rdx,$0;and ecx,64;cmovne rax,rdx" vop ;
 :v.<</ "AHN|d|A|cqo;shld rdx,rax,$0;shl rax,$0;idiv #1" vop ;
 :v.sqrt "R||R|cvtsi2sd xmm0,#0;sqrtsd xmm0,xmm0;cvttsd2si #0,xmm0" vop ;
 :v.clz [ clz ; ] "R||R|lzcnt #0,#0" un ;

@@ -47,8 +47,20 @@
 :o.tab 9 ,c ;
 :o.nl 10 ,c ;
 
+:,reg32 | adr -- adr' ; the register at adr as r32 , adr' is after the comma
+	1+ dup c@ $30 $39 in? ( drop "r" ,s ( c@+ $2c <>? ,c ) drop "d" ,s ; )
+	drop "e" ,s ( c@+ $2c <>? ,c ) drop ;
+
+| mov r64 , $80000000..$FFFFFFFF  ->  mov r32 : same value , 4 bytes less
+:,ins | "instr" --
+	"mov r" =pre 0? ( drop ,s ; ) drop
+	dup 4 + ( c@+ $2c <>? drop ) drop
+	"0x" =pre 0? ( 2drop ,s ; ) drop
+	count 10 >? ( 2drop ,s ; ) 2drop
+	"mov " ,s 4 + ,reg32 "," ,s ,s ;
+
 :emit1 | "instr" --
-	1 'nout +! o.tab ,s o.nl ;
+	1 'nout +! o.tab ,ins o.nl ;
 
 :emitl | "label" --
 	,s o.nl ;
