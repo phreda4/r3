@@ -1,6 +1,10 @@
 | superMix
 | PHREDA 2025
 |-------------------
+| 16 voces, 64 instrumentos, salida estereo 16 bits a aurate
+| Si las 16 voces estan ocupadas, la nota nueva toma la voz en release mas baja
+| Las palabras exportadas preservan los registros A y B
+|-------------------
 
 ^r3/lib/sdl2gfx.r3
 ^r3/lib/sdl2mixer.r3
@@ -9,6 +13,7 @@
 |^r3/lib/trace.r3
 
 #master_volume 1.0
+##sm_linear 0		| 1 = sin fastanh., solo recorte: no colorea la senial
 #dt			| 2^32/aurate
 #dte			| 2^47/aurate (envelope)
 
@@ -27,6 +32,7 @@
 :c.state	a> ;		| state
 :c.id		a> 1 + ;	| id
 :c.crv		a> 2 + ;	| curva de envolvente: env^(n+1): 0 lineal, 1 cuadratica, 2 cubica, 3 cuartica (~exponencial)
+:c.pan		a> 3 + ;	| paneo -127 (izq) .. 127 (der)
 :d.freq		a> 4 + ;	| inc freq
 
 :q.AD		a> 8 + ;	| ADSR = 2 celdas (v1 v2 de packADSR), incrementos por muestra en 0.31 (1.0=$7fffffff)
@@ -47,10 +53,18 @@
 :d.Sus		a> 56 + ;	| Sustain (nivel 0.31)
 :d.Rdt		a> 60 + ;	| Release
 
-:newvoice | -- nv
-	voice> 'voice> >=? ( drop 0 ; )
+:stcmp | nv env adr -- nv env adr
+	dup c@ $ff and 4 <>? ( drop ; ) drop	| solo voces en release
+	dup 52 + d@ pick2 >=? ( drop ; )		| nv env adr e
+	>r nip nip r> over ;					| adr e adr
+
+:stealvoice | -- nv/0		| voz en release con menor envolvente
+	0 $80000000 'voice ( voice> <? stcmp 64 + ) 2drop ;
+
+:newvoice | -- nv/0
+	voice> 'voice> >=? ( drop stealvoice ; )
 	64 'voice> +! ;
-	
+
 :delvoicea | --
 	-64 'voice> +! a> voice> 8 move -64 a+ ;
 
@@ -130,10 +144,9 @@
 	16 >> $ffff and
 	q.func @ ex out ;
 
-:interpolate | scr sample -- value
-	w@+ swap 2 + w@	| src v0 v1 | 2 + stereo!
-	rot $ffff and 	| v1 v0 p
-	rot pick2 - *. + ;
+:interpolate | pos adr -- value
+	w@+ swap 2 + w@			| pos v0 v1 | 2 + = stereo
+	over - rot $ffff and *. + ;	| v0+(v1-v0)*frac
 
 :playsam
 	delaying 1? ( drop 0 ; ) drop
@@ -158,7 +171,9 @@
 
 ::sminit | -- ..
 	'instr 'instr> !					| tabla de instrumentos vacia
-	aurate $8010 2 1024 Mix_OpenAudio | minimal buffer for low latency
+	| los samples se convierten al formato del mixer: forzar aurate/16 bits/estereo
+	Mix_CloseAudio					| sdl2mixer ya lo abrio al cargarse
+	aurate $8010 2 1024 0 0 Mix_OpenAudioDevice drop
 
 	aurate	'auspec 0 + d! |freq
 	$8010	'auspec 4 + w! |format: 16-bit signed
@@ -179,21 +194,30 @@
 
 ##outbuffer * 8192 | Final output buffer (16-bit samples)
 
+:vpan | v -- vl vr		| paneo de la voz en A: centro = ambos canales completos
+	c.pan c@
+	0? ( drop dup ; )
+	+? ( 127 swap - over * 127 / swap ; )
+	127 + over * 127 / ;
+
+:tosample | mix -- s16
+	2/ master_volume *.
+	sm_linear 1? ( drop 2/ clamps16 ; ) drop	| sin limitador
+	fastanh. 2/ clamps16 ;			| fastanh. puede pasar de 1.0 con muchas voces
+
 :genAudio | genera audio
 	'outbuffer >b
 	2048 ( 1? 1-
 
-		0	| mix
+		0 0	| izq der
 		'voice ( voice> <? >a
-			q.vec @ ex |playosc 
-			| d.vel d@ *.	| VOLUME por voice
-			+ a> 64 + ) drop
+			q.vec @ ex				| L R v
+			vpan					| L R vl vr
+			rot + -rot + swap		| L' R'
+			a> 64 + ) drop
 
-		2/ | shift 
-		master_volume *.
-		fastanh. 2/ clamps16 $ffff and	| fastanh. puede pasar de 1.0 con muchas voces
-		
-		dup 16 << or       | to stereo
+		tosample 16 <<
+		swap tosample $ffff and or
 		db!+
 		) drop 
 	;	
@@ -207,14 +231,16 @@
 
 ##smqueue 8192			| bytes en cola por debajo de los cuales smupdate genera otro bloque (latencia maxima = smqueue + 8192)
 
-::smupdate | Queue audio: hasta 4 bloques por llamada
+:update
 	4 ( 1? 1-
 		audevice SDL_GetQueuedAudioSize smqueue >=? ( 2drop ; ) drop
 		runtick
 		genAudio
 		audevice 'outbuffer 8192 SDL_QueueAudio
 		) drop ;
-	
+
+::smupdate | -- ; encola audio: hasta 4 bloques por llamada
+	ab[ update ]ba ;
 
 |------------------- INSTRUMENTS
 
@@ -225,6 +251,8 @@
 #ins_aux
 #ins_vel 1.0
 #ins_crv 0
+#ins_pan 0
+#ins_save * 64		| copia de las 8 variables de arriba (smisave smirest)
 
 | ADSR en 2 celdas (v1 v2); iosc/isweep/isample/smASDR! las consumen tal cual
 |  v1 = Attack | Decay<<32     v2 = Sustain | Release<<32      (campos de 32 bits, incremento por muestra 0.31)
@@ -253,19 +281,19 @@
 :iend | aux -- n			| aux y salta al proximo slot
 	a!+ 24 a+ a> 'instr> ! ninstr ;
 
-::iosc | v1 v2 osc -- n		| -1 si la tabla esta llena
+:xosc
 	ifull? 1? ( drop 3drop -1 ; ) drop
 	instr> >a
 	'playosc a!+
 	a!+ iadsr 0 iend ;
 
-::isweep | v1 v2 osc -- n		| oscilador con pitch slide (ver smslide!)
+:xsweep
 	ifull? 1? ( drop 3drop -1 ; ) drop
 	instr> >a
 	'playsweep a!+
 	a!+ iadsr 0 iend ;
 
-::isuper | v1 v2 osc detune -- n	| supersaw: detune = fraccion de freq (0.01 = 1%) del osc extremo
+:xsuper
 	ifull? 1? ( drop 4drop -1 ; ) drop
 	instr> >a
 	'playsuper a!+
@@ -277,7 +305,7 @@
 		a> w@ 48 << 48 >>  a> 2 + w@ 48 << 48 >> + 2/	| frames m
 		dup a> w!  a> 2 + w!  4 a+ ) drop ;
 
-::isample | v1 v2 "" -- n
+:xsample
 	ifull? 1? ( drop 3drop -1 ; ) drop
 	mix_loadWAV 0? ( drop 'nochunk ) dup downmix
 	instr> >a
@@ -286,12 +314,23 @@
 	-rot iadsr
 	16 + d@ 2 >> iend ;	| len sample
 
-::isamplemem | v1 v2 adr frames -- n	| sample en memoria: 16 bits estereo intercalado (L R), 'frames' frames, a 44100 Hz
+:xsamplemem
 	ifull? 1? ( drop 4drop -1 ; ) drop
 	>r >r instr> >a
 	'playsam a!+
 	r> a!+							| adr
 	iadsr r> iend ;					| frames (se cambia con smAUX!); 440 Hz = velocidad original
+
+::iosc | v1 v2 osc -- n		| -1 si la tabla esta llena
+	ab[ xosc ]ba ;
+::isweep | v1 v2 osc -- n		| oscilador con pitch slide (ver smslide!)
+	ab[ xsweep ]ba ;
+::isuper | v1 v2 osc detune -- n	| supersaw: detune = fraccion de freq (0.01 = 1%) del osc extremo
+	ab[ xsuper ]ba ;
+::isample | v1 v2 "" -- n		| archivo de sonido (usa el canal izquierdo = promedio L R)
+	ab[ xsample ]ba ;
+::isamplemem | v1 v2 adr frames -- n	| sample en memoria: 16 bits estereo (L R), grabado a 44100 Hz
+	ab[ xsamplemem ]ba ;
 
 |---- SET INSTRUMENT
 ::smi! | n --
@@ -302,8 +341,13 @@
 	@+ 'ins_ADSR !
 	@+ 'ins_ADSR2 !
 	@ 'ins_aux !
-	1.0 'ins_vel ! 0 'ins_crv !	| se ajustan despues de smi! (smslide! smvel! smcurve!)
+	1.0 'ins_vel ! 0 'ins_crv ! 0 'ins_pan !	| se ajustan despues de smi! (smslide! smvel! smcurve! smpan!)
 	;
+
+::smisave | --			| guarda el instrumento seleccionado y sus ajustes (un solo nivel)
+	'ins_save 'ins_vector 8 move ;
+::smirest | --			| recupera lo guardado por smisave
+	'ins_vector 'ins_save 8 move ;
 
 ::smslide! | oct/s --		| slide (octavas por segundo, +sube -baja) para el proximo smplayd; despues de smi!
 	dt 45426 *. *. 'ins_aux ! ;
@@ -313,6 +357,9 @@
 
 ::smcurve! | n --		| curva de envolvente 0 lineal .. 3 cuartica (~exp); despues de smi!
 	'ins_crv ! ;
+
+::smpan! | p --			| paneo -1.0 (izq) .. 1.0 (der) de las proximas voces; despues de smi!
+	9 >> -127 max 127 min 'ins_pan ! ;
 
 ::smOSC! | osc n --
 	-? ( 2drop ; )
@@ -332,8 +379,8 @@
 ::smnote>hz | note -- hz		| midi -> Hz (16.16), 69 = 440 Hz
 	69 - fix. 12 / pow2. 440.0 *. ;
 
-::smplayhz | hz time --		| frecuencia en Hz (16.16), duracion en segundos (16.16)
-	newvoice 0? ( 3drop ; ) | No free voices|
+:playhz | hz time -- voz/0
+	newvoice 0? ( nip nip ; )		| sin voz libre ni en release
 	>a | Save voice index
 
 	aurate *. 32 << d.time !
@@ -349,23 +396,28 @@
 	ins_aux d.lensam d!
 	ins_vel d.vel d!
 	ins_crv c.crv c!
+	ins_pan c.pan c!
 	ins_vector 'playsweep =? ( 0 d.fresam d! )
 	'playsuper =? ( d.freq d@ d.lensam d@ *. d.fresam d! ) drop
 	
 	1 c.state w!					| state=1, id=0 (voz sin id: smplay lo asigna despues)
 	0 d.env d!
-	;
+	a> ;
+
+::smplayhz | hz time --		| frecuencia en Hz (16.16), duracion en segundos (16.16)
+	ab[ playhz drop ]ba ;
 
 ::smplayd | note time --
 	swap smnote>hz swap smplayhz ;
 
 #sdelay
+:playat
+	playhz 0? ( drop ; )
+	sdelay neg swap 24 + d! ;
+
 ::smplayhzat | hz time delay --	| como smplayhz pero empieza 'delay' muestras despues
 	'sdelay !
-	voice> >r
-	smplayhz
-	voice> r> =? ( drop ; ) drop
-	sdelay neg voice> 64 - 24 + d! ;
+	ab[ playat ]ba ;
 
 #nnote 1
 
@@ -381,12 +433,14 @@
 		idused? 0? ( 2drop nnote ; ) drop
 		) drop 0 ;
 
-::smplay | nota -- id		| id=0 si no hay voces libres o ids agotados
-	nextid 0? ( nip ; )
-	swap voice> >r
-	$7fffffff smplayd
-	voice> r> =? ( 2drop 0 ; ) drop
-	dup c.id c! ;				| c! (antes ! escribia 8 bytes y pisaba freq/vol/ADSR)
+:play
+	nextid 0? ( nip ; )			| nota id
+	swap smnote>hz $7fffffff playhz	| id voz
+	0? ( nip ; )
+	1+ over swap c! ;
+
+::smplay | nota -- id		| id=0 si no hay voces libres ni en release, o ids agotados
+	ab[ play ]ba ;
 	
 ::smstop | id --
 	$ff and 0? ( drop ; )		| 0 = voz sin id

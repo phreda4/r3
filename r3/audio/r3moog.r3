@@ -153,26 +153,27 @@
 #fattrt
 #fdecrt
 #frelrt
+| envolventes en 8.24 (1.0 = $1000000): en 16.16 el incremento daba 0 con tiempos > 1.48 s
 
 :calcvar
-	dt amp_attack 1 max / 'aattrt !
-	dt amp_decay 1 max / 'adecrt !
-	dt amp_release 1 max / 'arelrt !
-	dt fil_attack 1 max / 'fattrt !
-	dt fil_decay 1 max / 'fdecrt !
-	dt fil_release 1 max / 'frelrt !
+	dt 8 << amp_attack 1 max / 'aattrt !
+	dt 8 << amp_decay 1 max / 'adecrt !
+	dt 8 << amp_release 1 max / 'arelrt !
+	dt 8 << fil_attack 1 max / 'fattrt !
+	dt 8 << fil_decay 1 max / 'fdecrt !
+	dt 8 << fil_release 1 max / 'frelrt !
 	;
 
 :aenvelope | -- 
 	a> c.amp_state c@
 	1 =? ( drop | attack
 		aattrt +
-		1.0 <? ( ; ) 1.0 nip
+		$1000000 <? ( ; ) $1000000 nip
 		2 a> c.amp_state c!
 		; )
 	2 =? ( drop | decay
 		adecrt -
-		amp_sustain >? ( ; ) amp_sustain nip
+		amp_sustain 8 << >? ( ; ) drop amp_sustain 8 <<
 		3 a> c.amp_state c!
 		; )
 	3 =? ( drop ; ) |sustain
@@ -186,12 +187,12 @@
 	a> c.fil_state c@
 	1 =? ( drop | attack
 		fattrt +
-		1.0 <? ( ; ) 1.0 nip
+		$1000000 <? ( ; ) $1000000 nip
 		2 a> c.fil_state c!
 		; )
 	2 =? ( drop | decay
 		fdecrt -
-		fil_sustain >? ( ; ) fil_sustain nip
+		fil_sustain 8 << >? ( ; ) drop fil_sustain 8 <<
 		3 a> c.fil_state c!
 		; )
 	3 =? ( drop ; ) |sustain
@@ -235,14 +236,14 @@
 	a> d.fil_env d@ fenvelope a> d.fil_env d!
 	
 	cutoff
-	a> d.fil_env d@ contour_amount *. 2/ +
+	a> d.fil_env d@ 8 >> contour_amount *. 2/ +
 	mod_signal 0.2 *. +
 	0 0.999 clamp
 	moog_ladder_filter | in cutoff -- out
 	
 	a> d.amp_env d@ aenvelope a> d.amp_env d!
 	
-	a> d.amp_env d@ *.
+	a> d.amp_env d@ 8 >> *.
 	a> d.vel d@ *.
 	rot + swap ;
 
@@ -437,6 +438,7 @@
 #auspec * 32
 
 :iniaudio
+	$10 SDL_Init			| SDL_INIT_AUDIO: no depender de que SDLinit lo haya logrado
 	aurate 'auspec 0 + d! |freq
 	$8010 'auspec 4 + w! |format: 16-bit signed
 	2 'auspec 6 + c! |channels: stereo
@@ -574,6 +576,10 @@
 	uiPop
 	
 	uiEnd
+
+	|font1 txfont $ffffff color 8 578 txat	| estado del audio: dev 0 = no abrio
+	|audevice SDL_GetQueuedAudioSize audevice "audio dev %d  cola %d" sprint txprint
+
 	SDLredraw
 	keys
 	qaudio 

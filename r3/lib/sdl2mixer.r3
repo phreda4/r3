@@ -21,6 +21,7 @@
 #sys-Mix_PlayingMusic
 #sys-Mix_Playing
 #sys-Mix_MasterVolume
+#sys-Mix_OpenAudioDevice
 	
 ::Mix_Init | flags -- result ; initialize the audio format loaders (MIX_INIT_OGG, MIX_INIT_MP3...), returns the flags that were loaded
 	sys-Mix_Init sys1 ;
@@ -56,6 +57,8 @@
 	sys-Mix_FreeMusic sys1 drop ;
 ::Mix_OpenAudio | freq format channels chunksize -- ; open the audio device (for example 44100 $8010 2 4096)
 	sys-Mix_OpenAudio sys4 drop ;
+::Mix_OpenAudioDevice | freq format channels chunksize "device" changes -- result ; like Mix_OpenAudio; changes 0 = keep exactly this format; 0 if ok (needs SDL_mixer 2.0.2 or newer)
+	sys-Mix_OpenAudioDevice sys6 ;
 ::Mix_CloseAudio | -- ; close the audio device
 	sys-Mix_CloseAudio sys0 drop ;
 ::Mix_MasterVolume | volume -- ; set the master volume (0..128; needs SDL_mixer 2.6 or newer)
@@ -101,6 +104,7 @@
 	dup "Mix_PlayingMusic" getproc 'sys-Mix_PlayingMusic !
 	dup "Mix_Playing" getproc 'sys-Mix_Playing !
 	dup "Mix_MasterVolume" getproc 'sys-Mix_MasterVolume !
+	dup "Mix_OpenAudioDevice" getproc 'sys-Mix_OpenAudioDevice !
 		
 	drop
 	SNDInit

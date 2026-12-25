@@ -41,7 +41,7 @@
 |   id ins sfxtuneins         cambia el instrumento de una melodia que suena (vale desde la proxima nota)
 |   id sfxtuneplaying -- 0/1  la melodia sigue sonando?          id sfxtunecycle -- n   ciclo actual
 |   sfxstop                  corta todo
-|   v sfxvol                 volumen general (1.0 normal, 2.0 por defecto)
+|   v sfxvol                 volumen general (1.0 por defecto, 2.0 mas fuerte y satura antes)
 |
 | PISTAS: instrumento editable + melodia en bucle + notas sostenidas (teclado). 8 pistas, cada una con
 |   sus parametros y su melodia; sirven para editores/sliders (ver chipa.r3).
@@ -67,9 +67,9 @@
 |   Un CICLO dura 4 pulsos a 'bpm' (240/bpm segundos): "c4 d4 e4 f4" son cuatro negras. Para melodias largas se
 |   escribe un compas por ciclo con <...>:   <[c4 d4 e4 f4] [g4@2 e4@2]>   (loop 1 repite)
 | REGISTROS: el registro B apunta al registro actual (la melodia en proceso o el sonido que
-| se esta tocando); A es scratch de hojas (l.adsr) y lo usa smplayhz. Supermix solo usa A/B
-| dentro de genAudio, que corre despues del hook, asi que no hay choque. La API publica
-| (sfxupdate sfxplay sfxplayp sfxtune sfxtunemix) guarda y restaura A y B (ab[ ]ba).
+| se esta tocando); A es scratch de hojas (l.adsr). Las palabras exportadas de supermix preservan
+| A y B, y la API publica de gamesfx tambien (ab[ ]ba).
+| El instrumento elegido con smi! (y smvel! smcurve! smpan!) no cambia al usar esta API.
 | Capas y notas se disparan con smplayhzat (el retardo en muestras lo maneja la voz): no hay cola de eventos.
 
 ^r3/lib/math.r3
@@ -94,7 +94,7 @@
 #sxinsT			| instrumento de efectos: oscilador con barrido (tonos y ruidos)
 #sxclock 0		| muestra (absoluta) donde empieza el proximo bloque a generar
 #sxbstart 0		| inicio del bloque que se esta por generar
-#sxvolume 2.0		| master: con 2.0 'vol 1.0' de un sonido = fondo de escala
+#sxvolume 1.0		| master: con 1.0 quedan unos 5 dB de margen para sumar sonidos
 
 |--------------------------------------------------------------- sonidos (tono / ruido)
 :sxslideof | f0 f1 dur -- oct/s	| log2(f1/f0)/dur
@@ -160,7 +160,7 @@
 :sxgen | --			| evalua el ciclo actual de la melodia B y guarda sus eventos
 	'stack 'stack> !
 	t.tree @ t.cyc @ evalat
-	stack> 'stack - 3 >> dup t.nev !
+	stack> 'stack - 3 >> 256 min dup t.nev !	| t.evs: 256 eventos por melodia
 	t.evs 'stack rot move ;
 
 :sxevvel | ev -- vel	| volumen del evento (0 = normal) por el de la melodia
@@ -201,7 +201,7 @@
 |--------------------------------------------------------------- API
 :sxtick | --				| hook de supermix: antes de generar cada bloque
 	sxclock 'sxbstart !
-	sxtunesched
+	smisave sxtunesched smirest
 	2048 'sxclock +! ;
 
 |--------------------------------------------------------------- pistas: registro
@@ -259,10 +259,10 @@
 	dup 'sxvolume ! smmaster! ;
 
 ::sfxplay | 'sonido --
-	1.0 ab[ sxplaysound ]ba ;
+	1.0 smisave ab[ sxplaysound ]ba smirest ;
 
 ::sfxplayp | 'sonido semitonos --
-	fix. 12 / pow2. ab[ sxplaysound ]ba ;
+	fix. 12 / pow2. smisave ab[ sxplaysound ]ba smirest ;
 
 :sxtunefree | -- id/-1
 	0 ( 8 <?
@@ -400,7 +400,7 @@
 	smstop 0 swap c! ;
 
 ::sfxtrkon | midi n --
-	ab[ sfxtrk 'sxtk ! sxtkon ]ba ;
+	smisave ab[ sfxtrk 'sxtk ! sxtkon ]ba smirest ;
 
 ::sfxtrkoff | midi n --
 	ab[ sfxtrk 'sxtk ! sxtkoff ]ba ;

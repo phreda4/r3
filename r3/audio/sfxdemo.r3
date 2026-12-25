@@ -35,7 +35,7 @@
 #edit * 40		| copia del sonido en edicion (10 dwords)
 #cur 0			| sonido en edicion
 #col 1			| columna seleccionada (la 0 es el kind, no se edita)
-#vol 2.0
+#vol 1.0
 #bgm1 -1 #bgm2 -1
 #vu 0
 

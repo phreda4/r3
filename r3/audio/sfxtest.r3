@@ -10,6 +10,7 @@
 	"f1 - music1" .println
 	"f2 - music2" .println
 	"f3 - fx laser" .println
+	"f4 - stop" .println
 	.flush
 	;
 	
@@ -20,6 +21,7 @@
 
 
 :music
+	sfxstop			| reemplaza la musica anterior
 "<[c#4 e4 g#4 b4  a3 c#4 e4 g#4  e3 g#3 b3 e4  b3 d#4 f#4 b4]
 [a3 c#4 e4 e4  f#4 e4 d#4 c#4  b3 d#4 f#4 f#4  g#4 f#4 e4 d#4]
 [[c#4 e4 g#4 e4] [f#4 e4 c#4 e4]  [a3 c#4 e4 c#4] [f#4 e4 d#4 c#4]  [e3 g#3 b3 g#3] [e4 d#4 c#4 b3]  [b3 d#4 f#4 d#4] [g#4 f#4 e4 d#4]]
@@ -31,6 +33,7 @@
 	;
 
 :music2
+	sfxstop
 "<[f#2 c#2 e2 f#2 e2 c#2 b1 c#2]!6 [d2 d2 c#2 c#2 b1 b1 c#2 c#2]!2 [f#2 c#2 b1 c#2 d2 c#2 b1 c#2]!2>"
 
 	117 i2 1 sfxtune
@@ -50,6 +53,7 @@
 	[f1] =? ( music ) 
 	[f2] =? ( music2 ) 
 	[f3] =? ( 'sfx_laser sfxplay ) 
+	[f4] =? ( sfxstop ) 
 	;
 	
 :main

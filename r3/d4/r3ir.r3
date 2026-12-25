@@ -1109,7 +1109,7 @@
 	wmax trm + 6 >? ( drop 6 ) ;
 
 :defstate | --
-	nn wlim >? ( drop wlim ) 0? ( drop 1 ) 'tm !
+	nn wlim >? ( drop wlim ) 0? ( drop ffast 1 xor ) 'tm !	| a fast word may have no cells here
 	0 'used ! 0 'taken !
 	0 ( nn <? dup usedreg 1+ ) drop
 	0 ( tm <? dup defw1 1+ ) drop

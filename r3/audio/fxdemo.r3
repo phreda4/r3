@@ -8,19 +8,31 @@
 #font1
 
 |---- audio: supermix reproduce el buffer de fxsynth
-#fxins					| instrumento sobre 'fxbuf 
+#fxins					| instrumento sobre la copia que suena
+#fxid 0					| voz que esta sonando
+#fxn 0					| copia en uso (0..3)
+#fxplay * 2822400		| 4 copias de fxbuf: la voz saliente no lee el sonido nuevo
+
+:fxcopy | -- adr
+	fxn 1+ 3 and dup 'fxn !
+	705600 * 'fxplay + ;
 
 :fxAudioInit | --
 	sminit
-	0.0 0.0 1.0 0.01 packADSR 'fxbuf 0 isamplemem 'fxins ! ;
+	2.0 smmaster! 1 'sm_linear !	| mismo nivel que fxsynth, sin limitador
+	0.0 0.0 1.0 0.01 packADSR 'fxplay 0 isamplemem 'fxins ! ;
 
-:fxStop | --
-	smreset ;
+:fxStop | --			| apaga con el release de 10 ms
+	fxid smstop 0 'fxid ! ;
 
 :fxPlay | --
-	smreset
-	fxRender fxins smAUX!			| largo en frames
-	fxins smi!  69 smplay drop ;	| nota 69 = 440 Hz = velocidad original
+	fxStop
+	fxRender				| len
+	fxcopy over 1+ 2/		| len dst qwords
+	over 'fxbuf rot move	| len dst
+	fxins smOSC!			| len
+	fxins smAUX!			| largo en frames
+	fxins smi!  69 smplay 'fxid ! ;	| nota 69 = 440 Hz = velocidad original
 
 #fxbuff * 44 | 22*2
 
