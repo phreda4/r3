@@ -108,8 +108,8 @@
 	
 :load.inc | str -- str newsrc ; incluye codigo
 	here over realfilename rtrim 
-	dup filexist 0? ( nip
-			pick2 "Include not found" error!
+	dup filexist 0? ( 2drop drop	| the same two values as when it loads : str 0
+			dup "Include not found" error! 0
 			; ) drop
 	load 0 swap c!
 	here dup only13 'here !
@@ -120,9 +120,9 @@
 	dup ( trimcar 1?					| src src' char
 		( $5e =? drop 					| $5e ^  Include
 			ininc? 0? ( drop
-				load.inc 0? ( drop ; )	| no existe
+				load.inc 0? ( 2drop drop ; )	| no existe
 				includes
-				error 1? ( drop ; ) drop
+				error 1? ( 2drop drop ; ) drop
 				dup ) drop
 			>>cr trimcar )
 		includepal ) 2drop
@@ -430,7 +430,7 @@
 		inc> 16 - <? ( dic> 'dic< ! ) | main source code mark
 		8 + ) drop 
 	|callend
-	1 endef 0? ( 2drop ; ) drop	| endef deja 0 solo si hay error; el 1 evita leer basura de la pila
+	1 endef 0? ( drop ; ) drop	| endef deja 0 solo si hay error; el 1 evita leer basura de la pila
 	| continue word need add lengths
 	dic> 16 - ( dic >? 
 		16 - contword ) drop	
@@ -501,13 +501,15 @@
 #finlist * 800  | 100 ;
 #lastdircode
 #exunk	| 1 if the word has an ex with unknown stack effect
+#doubt	| 1 if the word calls a word whose stack effect is not reliable
+#wdoubt * $10000	| for each word of the dictionary : its effect is not reliable
 #regA #regB	| lastdircode saved by >a >b
 
 ::resetinfo | --
 	0 'flag !
 	'sst 'sst> !		| stack
 	0 'pano ! 0 'cano ! 0 'cntfin !
-	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! -1 'regA ! -1 'regB ! ;
+	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! 0 'doubt ! -1 'regA ! -1 'regB ! ;
 
 :pushvar
 	deltaD $ff and 8 << 
@@ -533,7 +535,7 @@
 
 |------------------------------------------
 | cantidad de pila usada en formato print "%d.."
-#controc ( 1  1  1  1  1  1  1  1  1  1  1  1  1  0  0  1 )
+#controc ( 1  1  1  1  1  0  1  1  1  1  1  1  1  1  0  1 )	| as ,emit : %% and %. take nothing , %m takes one
 
 :is25
 	$25 <>? ( drop ; ) drop
@@ -555,9 +557,15 @@
 :.adata 
 	8 >> $ffffff and 'lastdircode ! ;	| last address pushed (var or code), used by ex
 	
+:wdoubt> | dic -- adr
+	dic - 4 >> 'wdoubt + ;
+
+:inherit | dic -- dic ; the doubt of a called word passes to this one ( only for the warnings )
+	dup wdoubt> c@ 1? ( 1 'doubt ! ) drop ;
+
 :.code 
 	|dup 8 - @
-	tok>dic 
+	tok>dic inherit
 	dup @ 8 >> $ff and flag or 'flag !	| copy flags2 from called word
 	8 + @ 								| get info2 from word
 	dup $ff and deltaD swap - neg 0 max usoD max 'usoD !
@@ -604,10 +612,24 @@
 ##exstrict 0	| 1: error when the vectors of an ex table have different stack delta
 #vuse #vdel #vcnt #vbad #curdic
 
+|---- warnings : they do not stop the compilation
+| one qword for each : ( address of the word in the dictionary << 8 ) | type
+|   type 1 = the ; of the word leave different stack
+##cntwarn
+##warns * 2048
+
+:addwarn | type -- ; one for each word and type
+	curdic 8 << or
+	cntwarn 255 >? ( 2drop ; )
+	1? ( dup 1- 3 << 'warns + @ pick2 =? ( 3drop ; ) drop )
+	3 << 'warns + !
+	1 'cntwarn +! ;
+
 :vecinfo | tok --	; stack effect of one vector of the table
 	dup $ff and 3 <>? ( 2drop ; ) drop	| only code addresses
 	8 >> $ffffff and nro>dic
 	dup @ 1 and? ( 2drop ; ) drop
+	inherit
 	8 + @
 	dup $ff and vuse max 'vuse !	| use: the max of all
 	48 << 56 >>						| delta
@@ -629,6 +651,7 @@
 	lastdircode -? ( drop 1 'exunk ! ; ) nro>dic
 	-1 'lastdircode !	| consumed
 	dup @ 1 and? ( drop exdata ; ) drop
+	inherit
 	8 + @
 	dup $ff and deltaD swap - neg 0 max usoD max 'usoD !
 	48 << 56 >> 'deltaD +!
@@ -672,11 +695,12 @@
 
 :chkfin | --	; every ; of the word must leave the same stack movement
 	cntfin 2 <? ( drop ; ) drop
-	exunk 1? ( drop ; ) drop				| ex with unknown effect: can't compare
+	exunk doubt or 1? ( drop ; ) drop		| ex with unknown effect , here or in a called word : can't compare
 	curdic @ $20 and? ( drop ; ) drop	| recursive: own effect unknown
 	'finlist @ $ff00ff and 'finm !	| deltaD and deltaR (use may differ)
 	'finlist 8 + cntfin 1- ( 1? 1- swap
 		@+ $ff00ff and finm <>? ( 
+			1 addwarn
 			retstrict 1? ( curdic @ dic>name "different stack in ;" error! ) drop ) drop
 		swap ) 2drop ;
 
@@ -684,10 +708,12 @@
 	|dup @ dic>name "%w" .println
 	resetinfo
 	dup 'curdic !
+	0 over wdoubt> c!
 	dup toklen ( 1? 1- swap
 		@+ tokeninfo 
 		swap ) 2drop
 	chkfin
+	exunk doubt or curdic wdoubt> c!
 |	usoD deltaD " d:%d u:%d " .println .cr
 	| store in dic
 	flag 8 << 'flag !
@@ -729,6 +755,7 @@
 |-------------------------------------------
 	empty mark | reuse mem (need 1 mark) CAUTION
 	0 0 error!
+	0 'cntwarn !
 	dup 'filename strcpy
 	'r3path strpath
 	'src !
@@ -753,6 +780,7 @@
 |-------------------------------------------
 	empty mark | reuse mem (need 1 mark) CAUTION
 	0 0 error!
+	0 'cntwarn !
 	dup 'filename strcpy
 	'r3path strpath
 	'src !

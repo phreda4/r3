@@ -136,9 +136,19 @@
 	.eline
 	'msg strcpybuf ;
 	
+|---- warnings of this file ( r3token ) : F7 goes to the next one
+#wcur	| next one to show
+
+:filewarns | -- n ; the words of this file are analysed last : its warnings are the last ones
+	0 0 ( cntwarn <?
+		dup 3 << 'warns + @ 8 >>
+		dic< >=? ( rot 1+ -rot )
+		drop 1+ ) drop ;
+
 :codeok
 	.cl
 	cnttok cntdef cntinc " OK | inc:%d words:%d tokens:%d" .print 
+	filewarns 1? ( dup " | warnings:%d (F7)" .print ) drop
 	.eline
 	'msg strcpybuf ;
 
@@ -152,6 +162,16 @@
 
 :codeerr? | -- 0/1 ; compile the code; 1 = error (the cursor goes to it)
 	checkcode error 1? ( drop moderror 1 ; ) drop 0 ;
+
+:gowarn | F7: compile and go to the next word with a warning
+	codeerr? 1? ( drop ; ) drop
+	filewarns 0? ( drop "no warnings in this file" 'msg strcpy ; )
+	wcur over >=? ( drop 0 ) 'wcur !
+	cntwarn over - wcur + 3 << 'warns + @ 8 >>	| n dic
+	dup @ 40 >>> fuente + tuiecursor!
+	@ dic>name swap wcur 1+				| name n i
+	"warning %d/%d %w : its ; leave different stack" sprint 'msg strcpy
+	1 'wcur +! ;
 
 :togglechk | F6: error if the ; of a word leave different stack
 	retstrict 1 xor 'retstrict !
@@ -1082,7 +1102,7 @@
 	"ctrl+X Cut   ctrl+C Copy   ctrl+V Paste" .cw
 	"ctrl+Z Undo   ctrl+Y Redo" .cw
 	fcr
-	"F6 Check that all the ; of a word leave the same stack" .cw
+	"F6 Different stack in ; is an error   F7 Next warning" .cw
 	"ctrl+H Help   ctrl+Q or ESC Quit" .cw
 	tuDlgEnd
 	uikey
@@ -1132,6 +1152,7 @@
 	[f4] =? ( runcode )
 	[f5] =? ( debugcode )
 	[f6] =? ( togglechk )
+	[f7] =? ( gowarn )
 	
 	| ctrl
 	$4 =? ( debugcode ) 		| ctrl+d debug

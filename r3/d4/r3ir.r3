@@ -287,7 +287,7 @@
 	$26 =? ( drop 1 'tp +! tp str>nro swap 'tp ! and ,d ; )
 	drop ,d ;
 
-:ph% | --
+:ph@ | --
 	pdig 'orr lget ,reg ;
 
 :tpl1 | -- f
@@ -296,7 +296,7 @@
 	$3b =? ( drop ie opt.ins ib 1 ; )
 	$23 =? ( drop ph# 1 ; )
 	$24 =? ( drop ph$ 1 ; )
-	$25 =? ( drop ph% 1 ; )
+	$40 =? ( drop ph@ 1 ; )	| @ : not % , a literal with % counts as a print format
 	,c 1 ;
 
 :tpl | --
@@ -370,8 +370,8 @@
 	( po c@ 1? $7c <>? drop po c@ t.out1 1 'po +! ) drop ;
 
 :ldrow | k v -- k v "row" ; the constant 0 is a xor
-	over 2 =? ( over 0? ( 2drop "Z||n|xor %0,%0" ; ) drop ) drop
-	"Z||n|mov %0,#0" ;
+	over 2 =? ( over 0? ( 2drop "Z||n|xor @0,@0" ; ) drop ) drop
+	"Z||n|mov @0,#0" ;
 
 | a load op: mov reg,cell  ( input class Z , output n ) -> id of the new value
 :t.ld | k v -- id
@@ -690,7 +690,7 @@
 	0 f.mask rf! $4b f.icl rf! 0 f.call rf! ;
 
 :n.ld | slot id -- ; reload : id = qword[rbp+slot]
-	swap "K||n|mov %0,qword[rbp+$0]" n.op
+	swap "K||n|mov @0,qword[rbp+$0]" n.op
 	f.oid rf! 1 f.ni rf! 1 f.no rf! $6e f.ocl rf! ;
 
 :n.st | slot id -- ; store : qword[rbp+slot] = id
@@ -1298,7 +1298,7 @@
 | VAR cells : read the variables now ( before the code that writes memory )
 |---------------------------------------------------------------
 :cell2val | i -- ; the cell i is read now : a new value ( mov reg,cell )
-	"H||n|mov %0,#0" row!
+	"H||n|mov @0,#0" row!
 	dup kv@ 0 iset
 	t.rec
 	vpop pick2 kv! drop ;
@@ -1387,9 +1387,9 @@
 
 |--- SCALED cells ( kind 8 ): x<<1 x<<2 x<<3 , the value is id | shift<<32 ; they are fused by the + in a lea
 :learow | sh -- "row"
-	1 =? ( drop "rM||n|lea %0,[#0+#1*2]" ; )
-	2 =? ( drop "rM||n|lea %0,[#0+#1*4]" ; )
-	drop "rM||n|lea %0,[#0+#1*8]" ;
+	1 =? ( drop "rM||n|lea @0,[#0+#1*2]" ; )
+	2 =? ( drop "rM||n|lea @0,[#0+#1*4]" ; )
+	drop "rM||n|lea @0,[#0+#1*8]" ;
 
 :lea.go | k v sv -- f ; base + index*scale
 	dup 32 >> learow row!
@@ -1429,9 +1429,9 @@
 	mat9ab
 	"RG||R|sub #1,#0" vop ;
 :mul35 | c -- row|0
-	3 =? ( drop "r||n|lea %0,[#0+#0*2]" ; )
-	5 =? ( drop "r||n|lea %0,[#0+#0*4]" ; )
-	9 =? ( drop "r||n|lea %0,[#0+#0*8]" ; )
+	3 =? ( drop "r||n|lea @0,[#0+#0*2]" ; )
+	5 =? ( drop "r||n|lea @0,[#0+#0*4]" ; )
+	9 =? ( drop "r||n|lea @0,[#0+#0*8]" ; )
 	drop 0 ;
 
 :mul.lea | row -- f ; x*3 x*5 x*9 in a lea
@@ -1501,11 +1501,11 @@
 
 :v.fq | -- f
 	0 vtop drop 3 =? ( drop vpop nip 4 swap vpush 1 'hv ! 1 ; ) drop
-	"rK||n|mov %0,qword[#1+$0]" moff 1? ( ; ) drop
-	"M||n|mov %0,qword[#0]" vop ;
-:v.fb "rK||n|movsx %0,byte[#1+$0]" moff 1? ( ; ) drop "M||n|movsx %0,byte[#0]" vop ;
-:v.fw "rK||n|movsx %0,word[#1+$0]" moff 1? ( ; ) drop "M||n|movsx %0,word[#0]" vop ;
-:v.fd "rK||n|movsxd %0,dword[#1+$0]" moff 1? ( ; ) drop "M||n|movsxd %0,dword[#0]" vop ;
+	"rK||n|mov @0,qword[#1+$0]" moff 1? ( ; ) drop
+	"M||n|mov @0,qword[#0]" vop ;
+:v.fb "rK||n|movsx @0,byte[#1+$0]" moff 1? ( ; ) drop "M||n|movsx @0,byte[#0]" vop ;
+:v.fw "rK||n|movsx @0,word[#1+$0]" moff 1? ( ; ) drop "M||n|movsx @0,word[#0]" vop ;
+:v.fd "rK||n|movsxd @0,dword[#1+$0]" moff 1? ( ; ) drop "M||n|movsxd @0,dword[#0]" vop ;
 
 :v.st8 stm "VrK||-|mov qword[#1+$0],#2" moff 1? ( ; ) drop "VM||-|mov qword[#0],#1" vop ;
 :v.st4 stm "VrK||-|mov dword[#1+$0],#2D" moff 1? ( ; ) drop "VM||-|mov dword[#0],#1D" vop ;
@@ -1524,10 +1524,10 @@
 		vpop 3 av sw lbl+ vpush vpush 1 ; ) drop
 	rrg vop ;
 
-:v.fp8 "R||Rn|mov %1,qword[#0];add #0,8" "M||n|mov %0,qword[#0]" 8 vloadp ;
-:v.fp1 "R||Rn|movsx %1,byte[#0];add #0,1" "M||n|movsx %0,byte[#0]" 1 vloadp ;
-:v.fp2 "R||Rn|movsx %1,word[#0];add #0,2" "M||n|movsx %0,word[#0]" 2 vloadp ;
-:v.fp4 "R||Rn|movsxd %1,dword[#0];add #0,4" "M||n|movsxd %0,dword[#0]" 4 vloadp ;
+:v.fp8 "R||Rn|mov @1,qword[#0];add #0,8" "M||n|mov @0,qword[#0]" 8 vloadp ;
+:v.fp1 "R||Rn|movsx @1,byte[#0];add #0,1" "M||n|movsx @0,byte[#0]" 1 vloadp ;
+:v.fp2 "R||Rn|movsx @1,word[#0];add #0,2" "M||n|movsx @0,word[#0]" 2 vloadp ;
+:v.fp4 "R||Rn|movsxd @1,dword[#0];add #0,4" "M||n|movsxd @0,dword[#0]" 4 vloadp ;
 
 | store and increment   v a -- a+n
 :vstorep | "rowreg" "rowlbl" n -- f
@@ -1548,7 +1548,7 @@
 |---------------------------------------------------------------
 :v.ex | -- f
 	0 vtop 'bv ! 3 =? ( drop vpop 2drop vs.norm ib "call " ,s bv ,lbl ie opt.ins 1 ; ) drop
-	"H||C|mov %0,#0" vop drop
+	"H||C|mov @0,#0" vop drop
 	vpop nip 'keepid !
 	vs.norm
 	"call rcx" ins1 1 ;
@@ -1608,7 +1608,7 @@
 |--- words with a descriptor ( the first row that fits is used )
 |--- the R stack
 :r.push "G|-|-|push #0" vop ;
-:r.pop "|-|n|pop %0" vop ;
+:r.pop "|-|n|pop @0" vop ;
 
 :r.harden | -- ; the deepest virtual cell goes to the x86 stack
 	'rkk @ 'rvv @ vpush r.push drop
@@ -1651,7 +1651,7 @@
 :v.>r | -- f
 	rvirt 0? ( drop r.push ; ) drop
 	rn 12 >=? ( r.harden ) drop
-	0 vtop drop r.cell 0? ( "G|-|n|mov %0,#0" vop drop ) 2drop
+	0 vtop drop r.cell 0? ( "G|-|n|mov @0,#0" vop drop ) 2drop
 	vpop rn 'rvv lset rn 'rkk lset
 	1 'rn +! 1 ;
 
@@ -1662,8 +1662,8 @@
 	rn 'rkk lget rn 'rvv lget vpush 1 ;
 
 :v.r@ | -- f
-	rvirt 0? ( drop "|-|n|mov %0,[rsp]" vop ; ) drop
-	rn 0? ( drop "|-|n|mov %0,[rsp]" vop ; ) drop
+	rvirt 0? ( drop "|-|n|mov @0,[rsp]" vop ; ) drop
+	rn 0? ( drop "|-|n|mov @0,[rsp]" vop ; ) drop
 	rn 1- dup 'rkk lget swap 'rvv lget vpush 1 ;
 :v./ "AH|d|A|cqo;idiv #0" vop ;
 :v.<< "RK{0}||R|^RK||R|shl #1,$0&63^RN||R|shl #1,$0" vop ;
@@ -1691,34 +1691,34 @@
 :v.fp2i [ fp2i ; ] "R|c|R|mov r10,#0;push rcx;mov rcx,r10;mov r11d,r10d;and r11d,8388607;or r11d,8388608;shr rcx,23;and ecx,255;cmovz r11d,ecx;sub rcx,150;mov r10d,39;cmp rcx,r10;cmovg rcx,r10;mov r10,-63;cmp rcx,r10;cmovl rcx,r10;mov r10,r11;shl r10,cl;neg rcx;shr r11,cl;test rcx,rcx;cmovg r10,r11;pop rcx;mov r11,r10;neg r11;bt #0,31;cmovc r10,r11;mov #0,r10" un ;
 :v.fp2f [ fp2f ; ] "R|c|R|mov r10,#0;push rcx;mov rcx,r10;mov r11d,r10d;and r11d,8388607;or r11d,8388608;shr rcx,23;and ecx,255;cmovz r11d,ecx;sub rcx,134;mov r10d,39;cmp rcx,r10;cmovg rcx,r10;mov r10,-63;cmp rcx,r10;cmovl rcx,r10;mov r10,r11;shl r10,cl;neg rcx;shr r11,cl;test rcx,rcx;cmovg r10,r11;pop rcx;mov r11,r10;neg r11;bt #0,31;cmovc r10,r11;mov #0,r10" un ;
 :v.>a "G|-|-|mov r14,#0" vop ;
-:v.a> "|-|n|mov %0,r14" vop ;
+:v.a> "|-|n|mov @0,r14" vop ;
 :v.a+ "G|-|-|add r14,#0" vop ;
-:v.a@ "|-|n|mov %0,qword[r14]" vop ;
+:v.a@ "|-|n|mov @0,qword[r14]" vop ;
 :v.a! "V|-|-|mov qword[r14],#0" vop ;
-:v.a@+ "|-|n|mov %0,qword[r14];add r14,8" vop ;
+:v.a@+ "|-|n|mov @0,qword[r14];add r14,8" vop ;
 :v.a!+ "V|-|-|mov qword[r14],#0;add r14,8" vop ;
-:v.ca@ "|-|n|movsx %0,byte[r14]" vop ;
+:v.ca@ "|-|n|movsx @0,byte[r14]" vop ;
 :v.ca! "V|-|-|mov byte[r14],#0B" vop ;
-:v.ca@+ "|-|n|movsx %0,byte[r14];add r14,1" vop ;
+:v.ca@+ "|-|n|movsx @0,byte[r14];add r14,1" vop ;
 :v.ca!+ "V|-|-|mov byte[r14],#0B;add r14,1" vop ;
-:v.da@ "|-|n|movsxd %0,dword[r14]" vop ;
+:v.da@ "|-|n|movsxd @0,dword[r14]" vop ;
 :v.da! "V|-|-|mov dword[r14],#0D" vop ;
-:v.da@+ "|-|n|movsxd %0,dword[r14];add r14,4" vop ;
+:v.da@+ "|-|n|movsxd @0,dword[r14];add r14,4" vop ;
 :v.da!+ "V|-|-|mov dword[r14],#0D;add r14,4" vop ;
 :v.>b "G|-|-|mov r15,#0" vop ;
-:v.b> "|-|n|mov %0,r15" vop ;
+:v.b> "|-|n|mov @0,r15" vop ;
 :v.b+ "G|-|-|add r15,#0" vop ;
-:v.b@ "|-|n|mov %0,qword[r15]" vop ;
+:v.b@ "|-|n|mov @0,qword[r15]" vop ;
 :v.b! "V|-|-|mov qword[r15],#0" vop ;
-:v.b@+ "|-|n|mov %0,qword[r15];add r15,8" vop ;
+:v.b@+ "|-|n|mov @0,qword[r15];add r15,8" vop ;
 :v.b!+ "V|-|-|mov qword[r15],#0;add r15,8" vop ;
-:v.cb@ "|-|n|movsx %0,byte[r15]" vop ;
+:v.cb@ "|-|n|movsx @0,byte[r15]" vop ;
 :v.cb! "V|-|-|mov byte[r15],#0B" vop ;
-:v.cb@+ "|-|n|movsx %0,byte[r15];add r15,1" vop ;
+:v.cb@+ "|-|n|movsx @0,byte[r15];add r15,1" vop ;
 :v.cb!+ "V|-|-|mov byte[r15],#0B;add r15,1" vop ;
-:v.db@ "|-|n|movsxd %0,dword[r15]" vop ;
+:v.db@ "|-|n|movsxd @0,dword[r15]" vop ;
 :v.db! "V|-|-|mov dword[r15],#0D" vop ;
-:v.db@+ "|-|n|movsxd %0,dword[r15];add r15,4" vop ;
+:v.db@+ "|-|n|movsxd @0,dword[r15];add r15,4" vop ;
 :v.db!+ "V|-|-|mov dword[r15],#0D;add r15,4" vop ;
 :v.ab[ r.flush "|-|-|push r14;push r15" vop ;
 :v.]ba r.flush "|-|-|pop r15;pop r14" vop ;
@@ -1731,7 +1731,7 @@
 :v.dmove "ISC|-|-|rep movsd" vop ;
 :v.dmove> "ISC|-|-|lea rsi,[rsi+rcx*4-4];lea rdi,[rdi+rcx*4-4];std;rep movsd;cld" vop ;
 :v.dfill "IAC|-|-|rep stosd" vop ;
-:v.mem "|-|n|mov %0,[FREE_MEM]" vop ;
+:v.mem "|-|n|mov @0,[FREE_MEM]" vop ;
 
 
 |---------------------------------------------------------------
