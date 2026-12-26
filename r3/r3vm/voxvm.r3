@@ -31,8 +31,6 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 :ix vx orgx - 32 << vmpush ;
 :iy vy orgy - 32 << vmpush ;
 :iz vz orgz - 32 << vmpush ;
-:imin vmpop 32 >> vmpop 32 >> min 32 << vmpush ;
-:imax vmpop 32 >> vmpop 32 >> max 32 << vmpush ;
 :isign | -1, 0 or 1 (the sign of r3 returns 1 for 0)
 	vmpop 32 >>
 	0 <? ( drop -1 32 << vmpush ; )
@@ -135,17 +133,17 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	drop hv hsvp hsvq hsvrgb ;
 
 #wordt * 640
-#words "x" "y" "z" "min" "max" "sign"
+#words "x" "y" "z" "sign"
 	"white" "grey" "black" "darkbrown" "brown" "pink" "red" "orange"
 	"yellow" "lightgreen" "green" "darkblue" "blue" "lightblue" "purple" "peach"
 	"tic" "rgb" "mat" "sin" "cos"
 	"noise" "sphere" "box" "hsv" 0
-#worde ix iy iz imin imax isign
+#worde ix iy iz isign
 	kwhite kgrey kblack kdarkbrown kbrown kpink kred korange
 	kyellow klightgreen kgreen kdarkblue kblue klightblue kpurple kpeach
 	itic irgb imat isin icos
 	inoise isphere ibox ihsv
-#wordd ( $10 $10 $10 $f2 $f2 $01
+#wordd ( $10 $10 $10 $01
 	$10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10 $10
 	$10 $e3 $d4 $f2 $f2
 	$d4 $d4 $b6 $e3 0 )
@@ -156,7 +154,7 @@ $BFE9FF $FF6F3C $C0FF3E $3EFFC0 $3E8CFF $30406A $FF004D $FFEC27 ]
 	'wordt 'worde 'wordd vmcpuio ;
 
 ::voxvm_game | --	; the game does not get the construction words (noise sphere box hsv)
-	0 'wordt 27 3 << + ! ;
+	0 'wordt 25 3 << + ! ;
 
 :vmloop | --		; from ip to the end of the word, or until an error
 	0 'steps !

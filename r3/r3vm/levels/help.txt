@@ -18,6 +18,8 @@ ex	execute from address
 mod	| a b -- c	; module
 neg	| a -- b ; negate
 abs	| a -- b : absolute value
+min	| a b -- c ; minimum
+max	| a b -- c ; maximum
 sqrt | a -- b ; square root
 <<	| a b -- c ; binary left shift 
 >>	| a b -- c ; binary rigth shift 

@@ -89,6 +89,8 @@
 :i<</	2NOTOS 1? ( <</ i2NIP TOS! ; ) 3drop 9 'terror ! ; | need LSB (TOS is 32bits)
 :i/MOD	NOSTOS 1? ( /mod 32 << 'TOS ! 32 << NOS ! ; ) 2drop 9 'terror ! ;
 :iMOD	NOSTOS 1? ( mod iNIP TOS! ; ) 2drop 9 'terror ! ;
+:iMIN	NOSTOS min iNIP TOS! ;
+:iMAX	NOSTOS max iNIP TOS! ;
 :iABS	TOS 32 >> abs TOS! ;
 :iNEG	TOS 32 >> neg TOS! ;
 :iCLZ	TOS 32 >> clz TOS! ;
@@ -182,6 +184,7 @@ i<< i>> i>>> i/MOD i*/ i*>> i<</				|80-86
 iMOVE iMOVE> iFILL iCMOVE iCMOVE> iCFILL			|87-92
 i>R iR> iR@ i-ROT iNAND iDMOVE iDMOVE> iDFILL	|93-100
 iCA@ iCA! iCA@+ iCA!+ iCB@ iCB! iCB@+ iCB!+ iAB[ i]BA	|101-110
+iMIN iMAX										|111-112
 
 #toknames 
 ";" "(" ")" "[" "]" "ex" "0?" "1?" "+?" "-?"				|9-18
@@ -197,6 +200,7 @@ iCA@ iCA! iCA@+ iCA!+ iCB@ iCB! iCB@+ iCB!+ iAB[ i]BA	|101-110
 "move" "move>" "fill" "cmove" "cmove>" "cfill"				|87-92
 ">r" "r>" "r@" "-rot" "nand" "dmove" "dmove>" "dfill"	|93-100
 "ca@" "ca!" "ca@+" "ca!+" "cb@" "cb!" "cb@+" "cb!+" "ab[" "]ba"	|101-110
+"min" "max"													|111-112
 0
 
 #INTWORDS 9
@@ -217,6 +221,7 @@ $f2 $f2 $f2 $02 $e3 $e3 $e3
 $d3 $d3 $d3 $d3 $d3 $d3
 $f1 $10 $10 $03 $f2 $d3 $d3 $d3
 $10 $f1 $10 $f1 $10 $f1 $10 $f1 $00 $00
+$f2 $f2
 0 )
 
 #tokname * 1024
