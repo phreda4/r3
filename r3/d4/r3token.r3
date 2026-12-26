@@ -503,13 +503,18 @@
 #exunk	| 1 if the word has an ex with unknown stack effect
 #doubt	| 1 if the word calls a word whose stack effect is not reliable
 #wdoubt * $10000	| for each word of the dictionary : its effect is not reliable
+#prevtok		| number of the token before : 7 = ;  11 = ]  3 = 'word
+#bdepth * 512	| stack depth at each open (
+#bdepth> 'bdepth
+#cuse #cdel		| use and delta of the last [ ]
+#pend			| warnings of this word : 1 << ( type - 1 )
 #regA #regB	| lastdircode saved by >a >b
 
 ::resetinfo | --
 	0 'flag !
 	'sst 'sst> !		| stack
 	0 'pano ! 0 'cano ! 0 'cntfin !
-	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! 0 'doubt ! -1 'regA ! -1 'regB ! ;
+	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! 0 'doubt ! 0 'prevtok ! 0 'pend ! 'bdepth 'bdepth> ! -1 'regA ! -1 'regB ! ;
 
 :pushvar
 	deltaD $ff and 8 << 
@@ -594,16 +599,41 @@
 	1 'cntfin +! ;
 :.(
 	drop
+	deltaD bdepth> d!+ 'bdepth> !
 	pushvar ;
+
+| a block must leave the depth it had at the ( , except when it ends with ;
+:chkblock | --
+	bdepth> 'bdepth =? ( drop ; ) 4 - dup 'bdepth> ! d@
+	prevtok 7 =? ( 2drop ; ) drop
+	deltaD =? ( drop ; ) drop
+	pend 2 or 'pend ! ;
+
 :.)
 	drop
+	chkblock
 	popblk ;
 :.[
 	drop
-	pushvar 1 'pano +! 1 'cano +! ;
+	pushvar 1 'pano +! 1 'cano +!
+	0 'usoD ! 0 'deltaD ! ;		| measure the anonymous word alone
 :.]
 	drop
+	usoD 'cuse ! deltaD 1- 'cdel !	| the ] itself counts the address it pushes
 	popvar -1 'pano +! 1 'deltad +! ; | push adr
+
+| a continuation ( pushed with >r ) must take one cell at most and leave the same
+:badcont | use delta --
+	1? ( 2drop pend 4 or 'pend ! ; ) drop
+	1 >? ( pend 4 or 'pend ! ) drop ;
+
+:chkcont | -- ; the token is >r
+	prevtok
+	11 =? ( drop cuse cdel badcont ; )
+	3 <>? ( drop ; ) drop
+	lastdircode -? ( drop ; ) nro>dic
+	dup @ 1 and? ( 2drop ; ) drop	| a variable
+	8 + @ dup $ff and swap 48 << 56 >> badcont ;
 :.??
 	|dup 8 - @ 
 	24 << 32 >> over + 8 - 		| go to )
@@ -615,6 +645,8 @@
 |---- warnings : they do not stop the compilation
 | one qword for each : ( address of the word in the dictionary << 8 ) | type
 |   type 1 = the ; of the word leave different stack
+|   type 2 = a ( ) block changes the stack depth
+|   type 3 = a continuation ( >r ) changes the stack
 ##cntwarn
 ##warns * 2048
 
@@ -686,11 +718,12 @@
 	c@+ 'deltaR +!
 	c@ $ff and flag or 'flag !
 |	usoD deltaD " d:%d u:%d " .println
-	25 >? ( nip regtrack ; )
-	3 << 'toklis + @ ex	
-	;
+	42 =? ( chkcont )			| >r
+	dup >r
+	25 >? ( nip regtrack r> 'prevtok ! ; )
+	3 << 'toklis + @ ex
+	r> 'prevtok ! ;
 
-##retstrict 0	| 1: error when the ; of a word have different stack delta
 #finm
 
 :chkfin | --	; every ; of the word must leave the same stack movement
@@ -700,8 +733,7 @@
 	'finlist @ $ff00ff and 'finm !	| deltaD and deltaR (use may differ)
 	'finlist 8 + cntfin 1- ( 1? 1- swap
 		@+ $ff00ff and finm <>? ( 
-			1 addwarn
-			retstrict 1? ( curdic @ dic>name "different stack in ;" error! ) drop ) drop
+			1 addwarn ) drop
 		swap ) 2drop ;
 
 :anacode | dic --
@@ -713,6 +745,9 @@
 		@+ tokeninfo 
 		swap ) 2drop
 	chkfin
+	exunk doubt or curdic @ $20 and or 0? (
+		pend 2 and? ( 2 addwarn ) 4 and? ( 3 addwarn ) drop
+		) drop
 	exunk doubt or curdic wdoubt> c!
 |	usoD deltaD " d:%d u:%d " .println .cr
 	| store in dic

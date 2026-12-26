@@ -56,12 +56,15 @@
 	z.cond? 1? ( drop 0 ; ) drop
 	dup z.nextdef? ;
 
-#znl
 ::z.nl | i -- n ; lines
-	0 'znl !
-	dup z.adr swap z.len over + swap
-	( over <? c@+ 10 =? ( 1 'znl +! ) drop ) drop
-	1- c@ $ff and 10 <>? ( 1 'znl +! ) drop znl ;
+	dup z.adr swap z.len over +
+	dup 1- c@ $ff and 10 <>? ( drop 10 ccount 1+ ; ) drop 10 ccount ;
+
+#zcut 0 #zch 0
+::z[ | i -- adr ; the text of zone i alone: it is cut at its end until ]z (not nested)
+	dup z.adr swap z.len over + dup 'zcut ! c@ 'zch ! 0 zcut c! ;
+::]z | --
+	zch zcut c! ;
 
 |---------------- scan
 #zls		| start of the line of the current token
@@ -154,7 +157,7 @@
 
 |---------------- editing the text
 ::defs-recount | -- ; defl = lines of defs
-	0 defs ( c@+ $ff and 1? 10 =? ( rot 1+ -rot ) drop ) 2drop 'defl ! ;
+	defs count over + 10 ccount 'defl ! ;
 
 :,mem | adr n -- ; n bytes to here
 	dup >r here -rot cmove r> 'here +! ;

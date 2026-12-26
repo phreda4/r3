@@ -17,9 +17,6 @@
 :skipws | adr -- adr'
 	( dup c@ $ff and 1? 33 <? drop 1+ ) drop ;
 
-:skipws | adr -- adr'
-	( dup c@ $ff and 1? 33 <? drop 1+ ) drop ;
-
 :bound? | adr -- adr 0/1 ; a definition or a comment block starts here
 	dup c@ $ff and
 	$3a =? ( drop 1 ; ) $23 =? ( drop 1 ; )
@@ -42,9 +39,6 @@
 	rtok0 ;
 
 |---------------- what a token does to the stack
-:digit? | c -- 0/1
-	48 <? ( drop 0 ; ) 57 >? ( drop 0 ; ) drop 1 ;
-
 :dig? | c -- 0/1
 	48 <? ( drop 0 ; ) 57 >? ( drop 0 ; ) drop 1 ;
 
@@ -193,11 +187,7 @@
 |---------------- zones (replzone)
 ::fmt-zone | i -- ; formats the code zone i (the model must know the words)
 	dup z.kind 1 <>? ( 2drop ; ) drop
-	dup z.adr over z.len +
-	dup c@ $ff and >r 0 over c!
-	mark here
-	pick2 z.adr fmt-text 0 ,c
-	swap r> swap c!
+	dup z[ mark here swap fmt-text 0 ,c ]z
 	z.replace drop empty ;
 
 ::defs-fmt-all | -- ; formats every code zone and leaves one blank line after each zone

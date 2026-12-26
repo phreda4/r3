@@ -163,20 +163,22 @@
 :codeerr? | -- 0/1 ; compile the code; 1 = error (the cursor goes to it)
 	checkcode error 1? ( drop moderror 1 ; ) drop 0 ;
 
+:wmsg | type -- str
+	2 =? ( drop "a ( ) block changes the stack depth" ; )
+	3 =? ( drop "the continuation changes the stack" ; )
+	drop "its ; leave different stack" ;
+
 :gowarn | F7: compile and go to the next word with a warning
 	codeerr? 1? ( drop ; ) drop
 	filewarns 0? ( drop "no warnings in this file" 'msg strcpy ; )
 	wcur over >=? ( drop 0 ) 'wcur !
-	cntwarn over - wcur + 3 << 'warns + @ 8 >>	| n dic
+	cntwarn over - wcur + 3 << 'warns + @		| n entry
+	dup $ff and wmsg swap 8 >>				| n msg dic
 	dup @ 40 >>> fuente + tuiecursor!
-	@ dic>name swap wcur 1+				| name n i
-	"warning %d/%d %w : its ; leave different stack" sprint 'msg strcpy
+	@ dic>name rot wcur 1+				| msg name n i
+	"warning %d/%d %w : %s" sprint 'msg strcpy
 	1 'wcur +! ;
 
-:togglechk | F6: error if the ; of a word leave different stack
-	retstrict 1 xor 'retstrict !
-	checkcode ;
-	
 |--- F3 Rx: the stack of a word, token by token
 | ENTER on a word of the list: one row for each token of the word.
 |  TOKEN   the token, indented by the level of ( ) and [ ]
@@ -1102,7 +1104,7 @@
 	"ctrl+X Cut   ctrl+C Copy   ctrl+V Paste" .cw
 	"ctrl+Z Undo   ctrl+Y Redo" .cw
 	fcr
-	"F6 Different stack in ; is an error   F7 Next warning" .cw
+	"F7 Next warning" .cw
 	"ctrl+H Help   ctrl+Q or ESC Quit" .cw
 	tuDlgEnd
 	uikey
@@ -1117,9 +1119,6 @@
 	"back:" .write
 	tuejdepth "%d" sprint .write ;
 
-:retind | -- ; state of the check of ; (F6)
-	retstrict 1? ( drop bgGr fBk " ;chk " .write bg3 fTx ; ) drop
-	fDi " ;chk" .write fTx ;
 
 :main
 	.reset
@@ -1140,7 +1139,6 @@
 	fPr " ^T" .write fTx "back" .write 
 	fPr " ^H" .write fTx "elp" .write 
 	'prevfile c@ $ff and 1? ( fPr " ^B" .write fTx "file" .write ) drop
-	fPr " F6" .write retind
 	.eline
 	flxRest
 	tuEditCode
@@ -1151,7 +1149,6 @@
 	[f3] =? ( fxcode )
 	[f4] =? ( runcode )
 	[f5] =? ( debugcode )
-	[f6] =? ( togglechk )
 	[f7] =? ( gowarn )
 	
 	| ctrl

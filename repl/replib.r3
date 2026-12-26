@@ -9,6 +9,10 @@
 ^r3/d4/meta/mlibs.r3
 ^r3/d4/helptxt.r3
 
+#cc #cn
+::ccount | ini fin c -- n ; times the char c is in [ini,fin)
+	'cc ! 0 'cn ! swap ( over <? c@+ $ff and cc =? ( 1 'cn +! ) drop ) 2drop cn ;
+
 ##cw 0 ##cl 0 ##ce 0
 ##chelp 0			| the help line of the word (helptxt: name | effect ; description)
 #xvec 0 #xwd 0 #xin 0 #stp 0 #fxs 0 #xli 0 #xj 0

@@ -34,11 +34,8 @@
 
 :gnl ,nl 1 'gl +! ;
 
-#crc 0
 ::crn | adr -- n ; number of CR in the text (extra lines of a multi-line definition)
-	0 'crc !
-	( c@+ $ff and 1? 13 =? ( 1 'crc +! ) drop ) 2drop
-	crc ;
+	count over + 13 ccount ;
 
 ::inyour? | line -- n ; 0 = not in the typed text, else its line number inside it (1..)
 	gyour - -? ( drop 0 ; ) 1+ gyn 1+ >? ( drop 0 ; ) ;

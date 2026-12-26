@@ -32,10 +32,10 @@
 	bxc dup bx.ls - ;
 
 ::bx.line | -- n ; line of the cursor (0 = first)
-	0 0 ( bxc <? dup 'bx + c@ $ff and 10 =? ( rot 1+ -rot ) drop 1+ ) drop ;
+	'bx dup bxc + 10 ccount ;
 
 ::bx.nl | -- n ; lines of the text
-	1 0 ( dup 'bx + c@ $ff and 1? 10 =? ( rot 1+ -rot ) drop 1+ ) 2drop ;
+	'bx count over + 10 ccount 1+ ;
 
 ::bx.lineat | n -- i ; start of line n
 	0 swap ( 1? 1- swap bx.le 1+ swap ) drop bx.len min ;
@@ -103,9 +103,7 @@
 
 ::bx.zone | i -- ; the text of zone i in the box (bxrz = i: the zone is replaced when the box is taken)
 	dup 'bxrz !
-	dup z.adr over z.len + dup c@ $ff and >r 0 over c!
-	swap z.adr bx.set
-	r> swap c! ;
+	z[ bx.set ]z ;
 
 ::bx.out | -- adr ; the text with CR between the lines (as real-eval wants it)
 	'bxo >a 'bx ( c@+ $ff and 1? 10 =? ( drop 13 ) ca!+ ) 2drop 0 ca! 'bxo ;
@@ -136,7 +134,7 @@
 #pd 0 #po 0 #ps 0 #pbad 0 #ptst 0 #pt * 8192
 
 :quotes | str -- n
-	0 swap ( c@+ $ff and 1? 34 =? ( rot 1+ -rot ) drop ) 2drop ;
+	count over + 34 ccount ;
 
 :bx.col0? | -- 0/1 ; the token (ptst) starts a line
 	ptst 'bx - 0? ( drop 1 ; ) drop

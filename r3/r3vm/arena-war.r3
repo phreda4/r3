@@ -202,12 +202,12 @@
 | turn
 	a> .angd @ a> .ang @ - 
 	1? ( | cambiar rotacion
-		chang deltatime * *. a> .ang +!
+		dup chang deltatime * *. a> .ang +!
 		) drop
 | speed	
 	a> .tspeedd @ a> .tspeed @ - 
 	1? ( | cambiar velocidad
-		chspeed deltatime * *. a> .tspeed +!
+		dup chspeed deltatime * *. a> .tspeed +!
 		) drop	
 | motor	
 	a> .tspeed @ 

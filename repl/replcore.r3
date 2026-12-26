@@ -7,9 +7,6 @@
 ^r3/d4/r3token.r3
 ^r3/d4/r3genera.r3
 
-::loadz | adr "file" -- ; the file at adr as a text (0 at the end)
-	load 0 swap c! ;
-
 ##lmax $100000		| a file read to the free memory is limited to 1 MB
 ##lbig 0			| size of the last file that was not read because of lmax (0 = nothing left out)
 

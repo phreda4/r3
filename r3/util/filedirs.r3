@@ -177,9 +177,9 @@
 		1 b+ ) drop
 	b> ;
 
-:findh | str -- ; a:uidir
+:findh | str -- adr/0 ; a:uidir
 	a> ( dup c@ 1? drop
-		dup here = 1? ( drop >a drop ; ) drop
+		dup here = 1? ( drop dup >a nip ; ) drop
 		>>0 ) 
 	3drop 0 ;
 	
@@ -201,7 +201,7 @@
 	uiDirs >a 0 >b
 	next/ 0? ( ]ba ; ) 
 	( dup next/ 1? swap
-		dup find/ 0? ( nip nip ]ba ; ) drop
+		dup find/ 0? ( nip nip ]ba ; ) 2drop
 		a> c@ $80 or a> c! | open dir
 		1 b+ ) drop 
 	findl drop | last name
