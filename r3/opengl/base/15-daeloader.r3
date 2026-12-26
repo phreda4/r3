@@ -12,6 +12,10 @@
 
 |-------------- UTILS
 
+| returned by a parser when its closing tag is missing : an empty text , so
+| the parsers that follow find nothing
+#endtxt 0
+
 | next space or <, but if start with < skip (nodes not always space separator)
 :>>sp0 | adr -- adr'	; next space
 	dup c@ $3c =? ( swap 1 + swap ) drop
@@ -71,8 +75,8 @@
 	here >a
 	( trim 
 		"</float_array" =pre 1? ( drop a> 'here ! ; ) drop
-		getfenro a!+
-		1? ) drop ;
+		dup c@ 1? $3c <>? drop
+		getfenro a!+ ) 2drop 'endtxt ;
 
 :<vcount> | var str -- str
 	swap
@@ -81,8 +85,9 @@
 	here dup pick3 ! >a
 	( trim
 		"</vcount>" =pre 1? ( drop a> dup 'here ! rot 8 + ! ; ) drop
+		dup c@ 1? $3c <>? drop
 		getnro ca!+ | save bytes!!
-		1? ) drop ;		
+		) 3drop 'endtxt ;		
 		
 :<p> | var str -- str
 	swap
@@ -91,8 +96,9 @@
 	here dup pick3 ! >a
 	( trim 
 		"</p>" =pre 1? ( drop a> dup 'here ! rot 8 + ! ; ) drop
+		dup c@ 1? $3c <>? drop
 		getnro da!+ | save dwords
-		1? ) drop ;		
+		) 3drop 'endtxt ;		
 
 :<v> | var str -- str
 	swap
@@ -101,8 +107,9 @@
 	here dup pick3 ! >a
 	( trim 
 		"</v>" =pre 1? ( drop a> dup 'here ! rot 8 + ! ; ) drop
+		dup c@ 1? $3c <>? drop
 		getnro da!+ | save dwords
-		1? ) drop ;	
+		) 3drop 'endtxt ;	
 |-------------------------------
 #anisou * 1024
 #anisou$
@@ -115,7 +122,7 @@
 	( trim 
 		"</source" =pre 1? ( drop ; ) drop
 		<float_array>
-		>>sp0 1? ) drop ;	
+		>>sp0 1? ) drop 'endtxt ;	
 
 
 :parseAnimation | adr - adr
@@ -125,7 +132,7 @@
 	( trim 
 		"</library_animations" =pre 1? ( drop ; ) drop
 		tok<source 
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 
 |-------------------------------		
 :toklvl1ac		
@@ -136,7 +143,7 @@
 	( trim
 		"</library_animation_clips" =pre 1? ( drop ; ) drop
 		toklvl1ac 
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 
 |-------------------------------		
 #consou * 1024
@@ -168,7 +175,7 @@
 		"</source" =pre 1? ( drop ; ) drop
 		tok<input
 		<float_array>
-		>>sp0 1? ) drop ;	
+		>>sp0 1? ) drop 'endtxt ;	
 	
 :tok<wei	
 	"<vertex_weights" =pre 0? ( drop ; ) drop
@@ -179,13 +186,13 @@
 		"</vertex_weights" =pre 1? ( drop  ; ) drop
 		'bwc <vcount>
 		'bwp <v>
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 	
 :tok<joi	
 	"<joints>" =pre 0? ( drop ; ) drop
 	( trim 
 		"</joints>" =pre 1? ( drop  ; ) drop
-		>>sp0 1? ) drop ;	
+		>>sp0 1? ) drop 'endtxt ;	
 		
 :parseController | --
 	"<library_controllers" =pre 0? ( drop ; ) drop
@@ -195,7 +202,7 @@
 		"</library_controllers" =pre 1? ( drop ; ) drop
 		tok<source
 		tok<wei
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 
 |-------------------------------
 :loadimage | adr pre -- adr pre
@@ -213,7 +220,7 @@
 	( trim 
 		"</library_images" =pre 1? ( drop here 'images$ ! ; ) drop
 		"<image " =pre 1? ( loadimage ) drop
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 
 |-------------------------------		
 :parseEffect  | library node --
@@ -221,28 +228,28 @@
 	>>sp0
 	( trim 
 		"</library_effects" =pre 1? ( drop ; ) drop
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 		
 :parseMaterial | library node --
 	"<library_materials" =pre 0? ( drop ; ) drop
 	>>sp0
 	( trim 
 		"</library_materials" =pre 1? ( drop ; ) drop
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 		
 :parseCamera | library node --
 	"<library_cameras" =pre 0? ( drop ; ) drop
 	>>sp0
 	( trim 
 		"</library_cameras" =pre 1? ( drop ; ) drop
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 		
 :parseLight | library node --
 	"<library_lights" =pre 0? ( drop ; ) drop
 	>>sp0
 	( trim 
 		"</library_lights" =pre 1? ( drop ; ) drop
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 
 |-------------------------------
 
@@ -259,7 +266,7 @@
 	( trim 
 		"</source" =pre 1? ( drop ; ) drop
 		<float_array>
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 
 :getv | -- nv
 	da@+ $fffff and 
@@ -289,7 +296,7 @@
 		"</polylist" =pre 1? ( drop genvertexp ; ) drop
 		'datavc <vcount>
 		'datap <p>
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 
 :genvertext
 	here trib> !+ 'trib> !
@@ -309,7 +316,7 @@
 	( trim 
 		"</triangles" =pre 1? ( drop genvertext ; ) drop
 		'datap <p>
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 
 :parseGeometry | library node --
 	"<library_geometries" =pre 0? ( drop ; ) drop
@@ -319,7 +326,7 @@
 		tok<source
 		tok<poly
 		tok<tri
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 		
 |-------------------------------		
 	
@@ -328,7 +335,7 @@
 	>>sp0
 	( trim 
 		"</library_nodes" =pre 1? ( drop ; ) drop
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 		
 |-----------------------------------	
 #bone * 2048	
@@ -367,7 +374,7 @@
 |		"<instance_node" =pre 1? ( ) drop
 |		"<translate" =pre 1? ( ) drop
 |		"<rotate" =pre 1? ( ) drop
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 
 |-----------------------------------		
 :parseKinematicsModel | library node --
@@ -375,21 +382,21 @@
 	>>sp0
 	( trim 
 		"</library_kinematics_models" =pre 1? ( drop ; ) drop
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 		
 :parseKinematicsScene | adr -- adr
 	"<library_physics_models" =pre 0? ( drop ; ) drop
 	>>sp0
 	( trim 
 		"</library_physics_models" =pre 1? ( drop ; ) drop
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 		
 :parsePhysicsModel | library node --
 	"<scene" =pre 0? ( drop ; ) drop
 	>>sp0
 	( trim 
 		"</scene" =pre 1? ( drop ; ) drop
-		>>sp0 1? ) drop ;
+		>>sp0 1? ) drop 'endtxt ;
 		
 
 |------------------------------

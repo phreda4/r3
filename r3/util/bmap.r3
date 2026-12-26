@@ -1,14 +1,22 @@
-| bmap mapa de mosaicos con capas
-| PHREDA
+| bmap test 
+|
 |------------------
-^r3/lib/rand.r3
 ^r3/lib/console.r3
 ^r3/lib/sdl2gfx.r3
 ^r3/util/arr16.r3
+^r3/lib/rand.r3
+
+|----
+#sprplayer
+
+#btnpad
+#xvp #yvp		| viewport
+#xvpd #yvpd		| viewport dest
+#obj 0 0
 
 |----
 #mapgame
-#mapw #maph		| size map
+#mapw #maph 	| size map
 #mapx #mapy		| ini screen
 #maptw #mapth	| tile size
 #mapsx #mapsy	| size screen
@@ -22,25 +30,21 @@
 #boxsrc [ 0 0 0 0 ]
 #boxdst [ 0 0 0 0 ]
 
-:defsprite | x y n --
-	3drop ; | nota draw
-	
-##bsprdraw 'defsprite | word that drawmaps calls for each sprite of the list: x y n --  (the default one does nothing)
-
 |------------ order inscreen render
 #sprinscr 
 #sprinscr> 
 #sprinscr<
 
-::inisprite | -- ; start the list of sprites drawn in order with the map rows (call it every frame before +sprite); the list is in free memory at here
-	here 1 63 << dup rot !+ !+
-	dup 'sprinscr !
-	dup 'sprinscr> !
-	'sprinscr< !
+:inisprite
+	sprinscr 
+	dup 'sprinscr> ! 
+	'sprinscr< ! 
 	;
 	
-::+sprite | N x y -- ; add the sprite N at screen position x y to the sorted list; it is ignored if it is outside the screen
-	mapth neg <? ( 3drop ; ) sh mapth + >? ( 3drop ; ) 32 << 
+:+sprite | N x y --
+|	mapth neg <? ( 3drop ; ) | ******* crash
+	0 <? ( 3drop ; )
+	sh mapth + >? ( 3drop ; ) 32 << 
 	swap -32 <? ( 3drop ; ) sw 32 + >? ( 3drop ; )
 	$ffffffff and or | compress
 	sprinscr>
@@ -53,13 +57,13 @@
 	16 'sprinscr> +! 
 	;
 
-
 :drawobj | ylim a vyx -- ylim 'a
 	dup 32 << 32 >> | x
 	swap 32 >>		| adr x y
-	pick2 @			| tilenro
-	bsprdraw ex
-|sprplayer ssprite | x y n ssprite --
+	
+	2.0 			| zoom 2.0
+	pick3 @			| tilenro
+	sprplayer sspritez | x y n ssprite --
 	8 +
 	;
 
@@ -155,11 +159,13 @@
 	36 >> layer | Front2
 	;
 	
-|------------------------- 32x32 pixel
-::drawmaps | xvp yvp -- ; draw the map with its sprites from the viewport position xvp yvp in pixels (tiles of 32x32): back layers, then the sprites row by row, then the front layers
-	dup $1f and neg 'mapy ! 5 >> 'mapsy ! 
-	dup $1f and neg 'mapx ! 5 >> 'mapsx !
+|-------------------------	
+:drawmaps | --
 	0 sprinscr> !
+	xvp $1f and neg 'mapx !
+	yvp $1f and neg 'mapy !
+	xvp 5 >> 'mapsx !
+	yvp 5 >> 'mapsy !
 	0 ( mapsh <? 
 		0 ( mapsw <? 
 			setxy drawtile1 
@@ -172,10 +178,11 @@
 		0 ( mapsw <?
 			setxy drawtilelast
 			1 + ) 2drop		
-	cerasemap ;
+	cerasemap
+	;
 
 |------ LOAD MAP
-::loadmap | "filename" -- ; load a map file (8 bytes header, mapw maph, mapw*maph cells of 64 bits, tilew tileh, tileset image name) and its tileset; the view is 34x23 tiles of 32 pixels
+:loadmap | filename -- 
 	here dup rot load | inimem endmem
 	over =? ( 2drop ; ) 'here !
 	8 +
@@ -189,23 +196,207 @@
 	maptw mapth 32 << or 'boxdst 8 + !	| size dst
 	tilew tileh 32 << or 'boxsrc 8 + ! 	| size src w h 
 	tileset @+ 'tsimg ! 8 + 'tsmap !
-	34 'mapsw ! 23 'mapsh !	| conf?
+	34 'mapsw ! 22 'mapsh !	
+	;
+	
+|------ PLAYER
+:teclado
+	SDLkey 
+	>esc< =? ( exit )
+	<up> =? ( btnpad %1000 or 'btnpad ! )
+	<dn> =? ( btnpad %100 or 'btnpad ! )
+	<le> =? ( btnpad %10 or 'btnpad ! )
+	<ri> =? ( btnpad %1 or 'btnpad ! )
+	>up< =? ( btnpad %1000 nand 'btnpad ! )
+	>dn< =? ( btnpad %100 nand 'btnpad ! )
+	>le< =? ( btnpad %10 nand 'btnpad ! )
+	>ri< =? ( btnpad %1 nand 'btnpad ! )	
+	
+|	<f1> =? ( sprinscr ( sprinscr> <? @+ "%h " .print @+ "%h" .println ) drop .cr )
+|	<f2> =? ( 1 0 500 randmax +sprite )
+	drop 
 	;
 
-::bmap2xy | x y -- x y ; tile position x y to the pixel position in the tileset size (x*tilew, y*tileh) as fixed point
-	swap tilew * fix. swap tileh * fix. ;
-::whbmap | -- w h ; size of the map in tiles
-	mapw maph ;
+|---------------------
+#persona1
+(  0  1  0  2  3  4  3  5  6  7  6  8  9 10  9 11 )
+|#persona2 
+( 12 13 12 14 15 16 15 17 18 19 18 20 21 22 21 23 )
+|#persona3 
+( 24 25 24 26 27 28 27 29 30 31 30 32 33 34 33 35 )
+|#persona4 
+( 36 37 36 38 39 40 39 41 42 43 42 44 45 46 45 47 )
+
+:sumax | adv -- tilew
+	0? ( ; ) -? ( drop -20 ; ) drop 16 ;
+
+:xyinmap@ | x y
+	16 >> 32 + mapth / swap 
+	16 >> maptw / swap 
+	map> @ ;
 	
-::xyinmap@ | x y -- cell ; map cell (64 bits) at the position x y given as fixed point pixels (no range check)
-	16 >> mapth / swap 16 >> maptw / swap map> @ ;
+:xymove | dx dy --
+	a> @ pick2 + 16 >> pick2 sumax + | costados
+	maptw / 
+	a> 8 + @ pick2 + 16 >> 32 + | piso
+	mapth /
+	map> @ $1000000000000 and? ( 3drop ; ) 
+	
+	drop
+	a> 8 + +!
+	a> +!
+	;
 	
 :poketrigger | adr --
 	dup @ $4000000000000 nand? ( 2drop ; ) 
 	$8000000000000 or swap ! ;
 	
-::xytrigger | x y -- x y ; mark with the trigger flag (bit 51) the conditional tiles (bit 50) of the cells around x y; drawmaps clears the flag at the end of the frame
+:xytrigger | x y -- x y 
 	over 32 - maptw / over 32 + mapth / map>
 	dup poketrigger 
 	8 + poketrigger ;
 	
+:viewpostmove
+	xvpd xvp - 5 >> 'xvp +!
+	yvpd yvp - 5 >> 'yvp +!
+	;
+	
+:viewportx | x -- x
+	dup sw 1 >> - 'xvpd ! ;
+	
+:viewporty | y -- y
+	dup sh 1 >> - 'yvpd ! ;
+	
+:anim! | 'anim --
+	a> 2 3 << + ! ; 
+	
+:anim@
+	a> 2 3 << + @+ 2 << swap @ + ;
+	
+|  x y anim 
+:player	
+	8 + >a
+	btnpad
+	%1000 and? ( 3 anim! 0 -2.0 xymove )
+	%100 and? ( 0 anim! 0 2.0 xymove  )
+	%10 and? ( 1 anim! -2.0 0.0 xymove )
+	%1 and? ( 2 anim! 2.0 0.0 xymove )
+	1? ( msec 7 >> $3 and nip ) anim@ + c@
+	a@+ int. a@+ int. 
+	xytrigger
+	swap viewportx xvp -
+	swap viewporty yvp -
+	+sprite | a x y --
+	;	
+
+:+jugador | 'per x y --
+	'player 'obj p!+ >a
+	swap a!+ a!+
+	0 a!+ a!+ 
+	;	
+
+|---------------------
+
+#randmove ( %0000 %0001 %0010 %0100 %0101 %0110 %1000 %1001 %1010 )
+
+:randir
+	40 randmax 1? ( drop ; ) drop
+	9 randmax 'randmove + c@
+	a> 4 3 << + !
+	;
+	
+:npc
+	8 + >a
+	randir
+	a> 4 3 << + @
+	%1000 and? ( 3 anim! 0 -2.0 xymove )
+	%100 and? ( 0 anim! 0 2.0 xymove  )
+	%10 and? ( 1 anim! -2.0 0.0 xymove )
+	%1 and? ( 2 anim! 2.0 0.0 xymove )
+	1? ( msec 7 >> $3 and nip ) anim@ + c@
+	a@+ int. a@+ int.
+	xytrigger
+	swap xvp -
+	swap yvp -
+	+sprite	| a x y
+	;	
+
+:+npc | 'dib x y --
+	'npc 'obj p!+ >a
+	swap a!+ a!+
+	0 a!+ a!+ 0 a!+
+	;	
+
+|-----------------------------------
+:cosa
+	8 + >a
+	a> 2 3 << + @
+	a@+ int. xvp -
+	a@+ int. yvp -
+	+sprite	| a x y
+	;	
+
+:+cosa | ndib x y --
+	'cosa 'obj p!+ >a
+	swap a!+ a!+
+	a!+ 
+	;	
+
+	
+|----- JUGAR
+:jugar
+	0 cls
+	inisprite
+	'obj p.draw
+	drawmaps
+	viewpostmove
+
+	SDLredraw
+	teclado
+	;
+	
+:reset
+	'obj p.clear
+	;
+		
+:randnpc
+	4 randmax 4 << 'persona1 +
+	( 	2800.0 randmax 32.0 + 
+		1200.0 randmax 64.0 +
+		2dup xyinmap@ $1000000000000 and? 
+		3drop ) drop
+	+npc
+	;
+	
+:randcosa	
+	48
+	( 	2800.0 randmax 32.0 + 
+		1200.0 randmax 64.0 +
+		2dup xyinmap@ $1000000000000 and? 
+		3drop ) drop
+	+cosa
+	;
+	
+:juego
+	
+	here 'sprinscr ! 
+	$ffff 'here +!
+	inisprite
+	
+	reset
+	'persona1 130.0 300.0 +jugador
+	200 ( 1? 1 - randnpc ) drop
+	10 ( 1? 1 - randcosa ) drop
+	'jugar SDLshow
+	;	
+
+:main
+	"r3sdl" 1024 600 SDLinit
+	"r3/games/bmap/escuela1.bmap" loadmap 
+	32 32 "r3/games/bmap/protagonista.png" ssload 'sprplayer !
+	1000 'obj p.ini
+	juego
+	SDLquit
+	;
+	
+: main ;

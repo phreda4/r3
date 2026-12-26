@@ -196,7 +196,7 @@
 	dup 1- c@ $2f =? ( "index.html" rot strcpyl swap ) drop
 	mimeURL
 	'filemime 'filename "file: %s mime: %s" .println
-	;
+	drop ;
 	
 :http_not_found
 	mark

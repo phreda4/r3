@@ -225,7 +225,7 @@
 	pz + snapg 'pz ! py + snapg 'py ! px + snapg 'px !
 	applypos ;
 :scalestep | d --
-	nsel? 0? ( drop ; ) drop
+	nsel? 0? ( 2drop ; ) drop
 	syncvars sc + 0.1 max 'sc ! applysc ;
 
 :selprev sel 1- ssmo_nodes 1- min -1 max 'sel ! ;
