@@ -22,9 +22,9 @@
 	dup 8 + c@
 	swap dup 8 + blistdel ;
 	
-::blist? | f 'list -- f/0 ; f if the list has that byte, 0 if not (BUG: when found it also leaves the remaining count; fix: 3drop ; instead of 2drop ;)
+::blist? | f 'list -- f/0 ; f if the list has that byte, 0 if not
 	@+ ( 1? 1 - swap
-		c@+ pick3 =? ( 2drop ; )
+		c@+ pick3 =? ( 3drop ; )
 		drop swap ) 
 	3drop 0 ;
 	

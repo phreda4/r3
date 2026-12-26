@@ -167,20 +167,20 @@
 	
 :mimeURL | strl -- strl
 	"text/html" 'filemime strcpy 
-	".css"	=lpos 1? ( "text/css" 'filemime strcpy ; ) drop
-	".scss" =lpos 1? ( "text/x-scss" 'filemime strcpy ; ) drop
-	".css"	=lpos 1? ( "text/css" 'filemime strcpy ; ) drop
-	".php"	=lpos 1? ( "text/plain" 'filemime strcpy ; ) drop
-	".txt"	=lpos 1? ( "text/plain" 'filemime strcpy ; ) drop
-	".jpg"	=lpos 1? ( "image/jpeg" 'filemime strcpy ; ) drop
-	".jpeg" =lpos 1? ( "image/jpeg" 'filemime strcpy ; ) drop
-	".bmp"	=lpos 1? ( "image/bmp" 'filemime strcpy ; ) drop
-	".gif"	=lpos 1? ( "image/gif" 'filemime strcpy ; ) drop
-	".png"	=lpos 1? ( "image/png" 'filemime strcpy ; ) drop
-	".js"	=lpos 1? ( "application/js" 'filemime strcpy ; ) drop
-	".woff2" =lpos 1? ( "font/woff2" 'filemime strcpy ; ) drop
-	".woff"	=lpos 1? ( "font/woff" 'filemime strcpy ; ) drop
-	".ttf"	=lpos 1? ( "font/ttf" 'filemime strcpy ; ) drop
+	".css"	=lpos 1? ( drop "text/css" 'filemime strcpy ; ) drop
+	".scss" =lpos 1? ( drop "text/x-scss" 'filemime strcpy ; ) drop
+	".css"	=lpos 1? ( drop "text/css" 'filemime strcpy ; ) drop
+	".php"	=lpos 1? ( drop "text/plain" 'filemime strcpy ; ) drop
+	".txt"	=lpos 1? ( drop "text/plain" 'filemime strcpy ; ) drop
+	".jpg"	=lpos 1? ( drop "image/jpeg" 'filemime strcpy ; ) drop
+	".jpeg" =lpos 1? ( drop "image/jpeg" 'filemime strcpy ; ) drop
+	".bmp"	=lpos 1? ( drop "image/bmp" 'filemime strcpy ; ) drop
+	".gif"	=lpos 1? ( drop "image/gif" 'filemime strcpy ; ) drop
+	".png"	=lpos 1? ( drop "image/png" 'filemime strcpy ; ) drop
+	".js"	=lpos 1? ( drop "application/js" 'filemime strcpy ; ) drop
+	".woff2" =lpos 1? ( drop "font/woff2" 'filemime strcpy ; ) drop
+	".woff"	=lpos 1? ( drop "font/woff" 'filemime strcpy ; ) drop
+	".ttf"	=lpos 1? ( drop "font/ttf" 'filemime strcpy ; ) drop
 	;
 	
 :remove? | ladr -- ladr

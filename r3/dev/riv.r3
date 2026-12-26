@@ -316,8 +316,9 @@
 	ilinea src$ remend - + 'src$ !
 	ilinea 'src> !
 	0 'curx !
-	src> src <=? ( drop ; )
-	src> src$ <? ( drop ; )
+	src> 
+	src <=? ( drop ; ) 
+	src$ <? ( drop ; )
 	src> 2 - <<13 1+ 'src> !
 	-1 'cury +! ;
 

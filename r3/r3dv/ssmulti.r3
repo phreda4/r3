@@ -801,7 +801,7 @@
 #lfirst #lcnt
 ::ssm_loadr | "file" first cnt -- n
 	'lcnt ! 'lfirst !
-	lfirst -? ( drop 0 ; ) nspr >=? ( drop 0 ; ) drop
+	lfirst -? ( 2drop 0 ; ) nspr >=? ( 2drop 0 ; ) drop
 	nspr lfirst - lcnt min 'lcnt !
 	ldparse 0? ( ; ) drop
 	lcnt ( 1? 1- dup lfirst + ssm_clear ) drop

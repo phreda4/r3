@@ -29,18 +29,20 @@
 		$30 - $1 and rot 1 << + )
 	drop 1- swap ;
 
-::str>nro | adr -- adr' nro ; number at adr: 1234 $12f %101 -12 (no leading blanks); adr' = first char after it, nro = 0 if there is none
-	signo
-	over c@ 33 <? ( 2drop 1- 0 ; ) | caso + y - solos
-	swap 1? ( [ neg ; ] >r ) drop
-	$24 =? ( drop 1+ 16 'basen ! str$>nro ; )	| $ hexa $24
-	$25 =? ( drop 1+ 2 'basen ! str%>nro ; ) 	| % bin  $25
+:str>unro | adr c -- adr' nro
+	$24 =? ( drop 1+ 16 'basen ! str$>nro ; )
+	$25 =? ( drop 1+ 2 'basen ! str%>nro ; )
 	drop 10 'basen !
-	0 ( swap c@+ $2f >? 	| 0 adr car
-		$39 >? ( drop 1- swap ; )			| 0..9
+	0 ( swap c@+ $2f >?
+		$39 >? ( drop 1- swap ; )
 		$30 - rot 10* + )
 	drop 1- swap ;
 
+::str>nro | adr -- adr' nro ; number at adr: 1234 $12f %101 -12 (no leading blanks); adr' = first char after it, nro = 0 if there is none
+	signo
+	over c@ 33 <? ( 2drop 1- 0 ; )
+	swap 1? ( drop str>unro neg ; ) drop str>unro ;
+	
 ::?sint | adr -- adr' nro ; signed decimal integer at adr (+ or - optional); adr' = first char after the digits
 	signo swap
 	0 ( swap c@+ $2f >? $3a <?
