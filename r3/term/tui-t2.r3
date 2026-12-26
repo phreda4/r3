@@ -2,6 +2,7 @@
 | PHREDA 2026
 ^r3/util/tui.r3
 ^r3/lib/sdl2image.r3
+^r3/lib/sdl2gfx.r3
 
 |--- datos 
 #light 0
@@ -23,12 +24,6 @@
 #imgsurf
 #spitch
 #wsurf #hsurf
-
-:Surf>wh | surface -- surface w h ; also leave the width and the height
-	dup 16 + d@+ swap d@ ;
-
-:Surf>pixpi | surface -- pixels pitch 
-	dup 32 + @ swap 24 + d@ ;
 
 #lfg #lbg
 

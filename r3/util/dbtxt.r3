@@ -55,14 +55,6 @@
 	$7c =? ( drop 0 ,mf ,fld ; ) | |
 	,mf ;
 
-:loadrow | "" -- ""
-	'rowdb over "%s.now" sprint load
-	'rowdb =? ( 0 'rowdb ! ) drop ;
-
-:saverow | "" --
-	1 'rowdb +!
-	'rowdb 8 rot "%s.now" sprint save ;
-
 ::>>line | adr -- adr' ; address after the next ^ (end of record), or the final 0 if there is none
 	( c@+ 1?
 	 	$5e =? ( drop ; ) | ^

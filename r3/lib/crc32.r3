@@ -40,20 +40,20 @@
     over xor $FF and 2 << 'CRCtable + d@ $ffffffff and swap 8 >>> xor ;
 
 ::crc32 | a n - u
-	-1 -rot
+	$ffffffff -rot
 	( 1? >r
 		c@+ rot swap (crc32)
-		swap r> 1 - ) 2drop not ;
+		swap r> 1 - ) 2drop $ffffffff xor ;
 
 ::crc32n | a n p - u
-	not -rot
+	$ffffffff xor -rot
 	( 1? >r
 		c@+ rot swap (crc32)
-		swap r> 1 - ) 2drop not ;
+		swap r> 1 - ) 2drop $ffffffff xor ;
 
 
 ::adler32 | a n - u
-	0 0 2swap
+	0 1 2swap
 	( 1? >r
 		c@+ $ff and
 		2swap rot + 65521 mod

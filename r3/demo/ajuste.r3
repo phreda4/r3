@@ -4,19 +4,9 @@
 ^r3/lib/sdl2gfx.r3
 ^r3/lib/sdl2ttf.r3
 ^r3/lib/mem.r3
+^r3/util/datetime.r3
 
 |---- datetime
-:,time
-	time
-	dup 16 >> $ff and ,d ":" ,s
-	dup 8 >> $ff and ,2d ":" ,s
-	$ff and ,2d ;
-
-:,date
-	date
-	dup $ff and ,d "/" ,s
-	dup 8 >> $ff and ,d "/" ,s
-	16 >> $ffff and ,d ;
 
 |----------------
 #font

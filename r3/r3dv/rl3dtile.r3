@@ -171,7 +171,7 @@ void main(){
 	GL_ARRAY_BUFFER pl_vbo glBindBuffer
 	GL_ARRAY_BUFFER pini 32 * pcnt 32 * r> glBufferSubData
 	here >a
-	0 ( pcnt 6 * <? 
+	0 ( pcnt 4 * <? 
 		dup pini 4 * +
 		dup da!+ dup 1 + da!+ dup 2 + da!+
 		dup da!+ dup 2 + da!+ 3 + da!+

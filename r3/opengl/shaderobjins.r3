@@ -82,9 +82,6 @@
 	24 =? ( drop GL_RGB ; )
 	drop GL_RED ;
 	
-:isPowerOf2 | dim -- 0=is^2
-	dup 1 - and ;
-	
 ::glImgTex | "" -- texid
 	1 't glGenTextures
     GL_TEXTURE_2D t glBindTexture

@@ -34,8 +34,6 @@ $915ad3 $ea3c65 $cbcdcd $fedf7b ]
 	empty
 	;
 |-------------------------------------
-::2float | cnt mem --
-	>a ( 1? 1- da@ f2fp da!+ ) drop ;
 
 #vertexShader
 #fragmentShader

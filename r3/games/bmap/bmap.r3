@@ -184,7 +184,7 @@
 |------ LOAD MAP
 :loadmap | filename -- 
 	here dup rot load | inimem endmem
-	over =? ( 2drop 0 ; ) 'here !
+	over =? ( 2drop ; ) 'here !
 	8 +
 	d@+ 'mapw ! d@+ 'maph !
 	dup 'mapgame !

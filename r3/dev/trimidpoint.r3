@@ -3,6 +3,7 @@
 | para voxelizar triangulos texturados
 |--------------------------
 ^r3/lib/sdl2gfx.r3
+^r3/lib/color.r3
 
 #textbitmap #mpixel #mpitch
 
@@ -13,9 +14,6 @@
 	
 #verlist * $ffff
 #cache
-
-:colavg | a b -- c
-	2dup or -rot xor $fefefefe and 1 >> - ;
 
 | rrggbbxzzzyyyxxx
 :xyzavg

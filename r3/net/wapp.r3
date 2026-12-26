@@ -2,6 +2,7 @@
 | uso: r3 wapp.r3 [puerto=8080] [ip=127.0.0.1]   (ip 0.0.0.0 para abrirlo a la red)
 | carpeta "www" = sitio; peticiones .app = funciones internas (dir, load, save ...)
 ^r3/net/netutil.r3
+^r3/util/datetime.r3
 
 #server_socket
 #client_socket
@@ -19,18 +20,7 @@
 #hbody
 
 |---------------------
-::,time
-	time
-	dup 16 >> $ff and ,d ":" ,s
-	dup 8 >> $ff and ,2d ":" ,s
-	$ff and ,2d ;
 
-::,date
-	date
-	dup $ff and ,d "/" ,s
-	dup 8 >> $ff and ,d "/" ,s
-	16 >> $ffff and ,d ;
-	
 :slog | str --
 	mark
 	,date 32 ,c ,time 32 ,c
@@ -271,15 +261,6 @@
 	hbody delete
 	"ok" ,s sendokplain empty ;
 	
-:DT2str | adr --	; Windows: 2 qwords con los campos empaquetados; Linux/Mac: struct tm
-|WIN|	@+	dup date.y ,d "-" ,s dup date.m ,2d "-" ,s date.d ,2d " " ,s
-|WIN|	@	dup time.h ,2d ":" ,s dup time.m ,2d ":" ,s time.s ,2d
-|LIN|	dup date.y ,d "-" ,s dup date.m ,2d "-" ,s dup date.d ,2d " " ,s
-|LIN|	dup time.h ,2d ":" ,s dup time.m ,2d ":" ,s time.s ,2d
-|MAC|	dup date.y ,d "-" ,s dup date.m ,2d "-" ,s dup date.d ,2d " " ,s
-|MAC|	dup time.h ,2d ":" ,s dup time.m ,2d ":" ,s time.s ,2d
-	;
-	
 :fileadd | fn --
 	dup FNAME 
 	dup ".." = 1? ( 3drop ; ) drop
@@ -287,8 +268,8 @@
 	,s "{" ,s | NAME
 	dup FDIR ,h "{" ,s | file/dir
 	dup FSIZEF ,d "{" ,s | size
-	dup FWRITEDT DT2str "{" ,s | dt last write
-	dup FCREADT DT2str "{" ,s | dt create
+	dup FWRITEDT dt2timesql "{" ,s | dt last write
+	dup FCREADT dt2timesql "{" ,s | dt create
 	"^" ,s drop ;
 		
 :filedir

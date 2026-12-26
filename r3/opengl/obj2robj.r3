@@ -16,6 +16,7 @@
 ^r3/rimm/rimmsdl.r3
 ^r3/rimm/rimmwid.r3
 ^r3/rimm/rimmfile.r3
+^r3/util/varanim.r3
 
 #filename * 1024
 #cutpath ( $2f )
@@ -300,11 +301,6 @@
 	r> r> 2swap 2over line
 	line ;
 
-:d>xy | d -- x y
-	dup 32 >> swap 32 << 32 >> ;
-:xy>d | x y --
-	$ffffffff and swap 32 << or ;
-
 #colist $ff0000 $ff00 $ff $ffff00 $ff00ff $ffff $ffffff
 
 :ncolorset | nro -- nro
@@ -316,12 +312,12 @@
 	verl >b
 	nver ( 1? 1 -
 		b@+ b@+ b@+ 8 b+ project3d
-		xy>d ,q ) drop
+		xy32 ,q ) drop
 	facel >b
 	nface ( 1? 1 -
-		b@+ $fffff and 1 - 3 << v2d + @ d>xy
-		b@+ $fffff and 1 - 3 << v2d + @ d>xy
-		b@+ $fffff and 1 - 3 << v2d + @ d>xy
+		b@+ $fffff and 1 - 3 << v2d + @ 32xy
+		b@+ $fffff and 1 - 3 << v2d + @ 32xy
+		b@+ $fffff and 1 - 3 << v2d + @ 32xy
 		8 b+
 		drawtri
 		) drop

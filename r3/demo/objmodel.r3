@@ -7,16 +7,12 @@
 
 ^r3/lib/3d.r3
 ^r3/util/loadobj.r3
+^r3/util/varanim.r3
 
 
 |-------------
 #v2d
 
-:d>xy | d -- x y
-	dup 32 >> swap 32 << 32 >> ;
-:xy>d | x y --
-	$ffffffff and swap 32 << or ;
-	
 
 | WIRE
 |-------------
@@ -31,12 +27,12 @@
 	verl >b
 	nver ( 1? 1 -
 		b@+ b@+ b@+ 8 b+ project3d
-		xy>d ,q ) drop
+		xy32 ,q ) drop
 	facel >b
 	nface ( 1? 1 -
-		b@+ $fffff and 1 - 3 << v2d + @ d>xy
-		b@+ $fffff and 1 - 3 << v2d + @ d>xy
-		b@+ $fffff and 1 - 3 << v2d + @ d>xy
+		b@+ $fffff and 1 - 3 << v2d + @ 32xy
+		b@+ $fffff and 1 - 3 << v2d + @ 32xy
+		b@+ $fffff and 1 - 3 << v2d + @ 32xy
 		8 b+
 		drawtri
 		) drop

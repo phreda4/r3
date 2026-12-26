@@ -78,9 +78,6 @@ $915ad3 $ea3c65 $cbcdcd $fedf7b ]
 	
 	;
 	
-:2float | cnt mem --
-	>a ( 1? 1- da@ f2fp da!+ ) drop ;
-
 #VAO #VBO #EBO
 #TypeVBO
 
@@ -195,7 +192,7 @@ void main() {
 :progshader
 	|genrandcolor
 	|fillpaleta
-	8 3 * 'cubeVertices 2float
+	8 3 * 'cubeVertices memfloat
 
     1 'VAO glGenVertexArrays
     1 'VBO glGenBuffers

@@ -69,13 +69,10 @@
 #IDprojection
 #IDview
 
-:2float | cnt mem --
-	>a ( 1? 1- da@ f2fp da!+ ) drop ;
-	
 :prog
-	8 3 * 'cubeVertices 2float
-	4 3 * 'instanceColors 2float
-	4 3 * 'instanceOffsets 2float
+	8 3 * 'cubeVertices memfloat
+	4 3 * 'instanceColors memfloat
+	4 3 * 'instanceOffsets memfloat
 
 	1 'VAO glGenVertexArrays
 	1 'VBO glGenBuffers

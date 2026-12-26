@@ -22,11 +22,6 @@
 #tilesize 16 
 #tmul
 
-::%w | frac -- px ; replaces the sdl2 one: fraction of the map width
-	sW 16 *>> ;
-::%h | frac -- px ; replaces the sdl2 one: fraction of the map height
-	sH 16 *>> ;
-
 | MAP
 #marena * $ffff
 

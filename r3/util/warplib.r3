@@ -168,10 +168,6 @@
 	dup 24 >> $ff and wpda 1.0 clamp0max 8 >> * 8 >> 24 <<
 	swap wpdl 1.0 clamp0max 8 >> shadow8 or ;
 
-:wprgba | argb -- abgr ; SDL_Vertex guarda los bytes r g b a: intercambia rojo y azul
-	dup $ff00ff00 and swap
-	dup 16 >> $ff and swap $ff and 16 << or or ;
-
 :wpfu | i -- float32	u del vertice: de la tabla salvo que el deformador toque wpdu
 	wpdu 0? ( drop 2 << 'wpuf + d@ ; )
 	swap WPS << + 1.0 clamp0max wpuw *. wpu0 + f2fp ;
@@ -190,7 +186,7 @@
 	wpc00 'wpc !
 	wptg 1? ( wprl wprr pick3 WPS << lerpc 'wpc ! ) drop	| (i en pick3 por el valor de wptg)
 	wptfw 1? ( dup ex ) drop
-	wpc wpshade wprgba da!+
+	wpc wpshade swapcolor da!+
 	wpfu da!+ wpfv da!+ ;
 
 #wpbx #wpby		| parte del x e y de pantalla que no cambia en la fila
@@ -208,7 +204,7 @@
 		dup wpexx *. wpbx + f2fp da!+
 		wpexy *. wpby + f2fp da!+		| i
 		wptg 1? ( wprl wprr pick3 WPS << lerpc 'wpc ! ) drop
-		wpc wprgba da!+
+		wpc swapcolor da!+
 		dup 2 << 'wpuf + d@ da!+ wpvf da!+
 		1 + ) drop ;
 
