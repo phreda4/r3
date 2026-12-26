@@ -67,7 +67,7 @@
 	z.build bxrz fmt-zone z.norm drop
 	]tx m.ready
 	bxrz z.name m.find -? ( drop "replaced" 6 tl+ lnb 1 ; )
-	dup m.eff effstr over m.name "replaced  %s  ( %s )" sprint 6 tl+ drop lnb 1 ;
+	dup m.eff effstr over m.name "replaced  %s  ( %s )" sprint 6 tl+ w.word lnb 1 ;
 
 ::cmd-src | arg -- ; /src: the definitions of the project ; /src word: only that one
 	arg1 0? ( drop src-all ; ) drop

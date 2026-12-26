@@ -49,7 +49,7 @@
 	here 'gsrc !
 	gmem
 	"^repl/repldump.r3" ,s gnl
-	0 ( ninc <? dup 7 << 'incs + ,s gnl 1+ ) drop
+	0 ( ninc <? dup incnth ,s gnl 1+ ) drop
 	"#rdini 0" ,s gnl
 	gl 'ghead !
 	gen-defs

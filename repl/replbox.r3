@@ -94,7 +94,7 @@
 	13 =? ( drop ; ) 9 =? ( drop 32 ca!+ 32 ca!+ ; ) ca!+ ;
 
 :bx.lastlf? | -- 0/1
-	bx.len 0? ( ; ) 1- 'bx + c@ $ff and 10 =? ( drop 1 ; ) drop 0 ;
+	bx.len 0? ( ; ) bx.sol? ;
 
 ::bx.set | "text" -- ; the text in the box (CR LF becomes LF, no LF at the end), the cursor at the end
 	'bx >a ( c@+ $ff and 1? bx.put ) 2drop 0 ca!
@@ -137,8 +137,7 @@
 	count over + 34 ccount ;
 
 :bx.col0? | -- 0/1 ; the token (ptst) starts a line
-	ptst 'bx - 0? ( drop 1 ; ) drop
-	ptst 1- c@ $ff and 10 =? ( drop 1 ; ) drop 0 ;
+	ptst 'bx - bx.sol? ;
 
 :bx.newdef | po' -- ; a definition starts
 	po bx.col0? and 1? ( 1 'pbad ! ) drop
@@ -170,20 +169,25 @@
 	po 1? ( drop 0 ; ) drop
 	1 ;
 
-::bx.err | -- "msg" ; why a code zone is wrong (0 = it is fine) ; after bx.complete?
+:e.str | -- "msg" ; a string left open or a ) too many (0 = fine)
 	ps 1? ( drop "string not closed" ; ) drop
 	pd -? ( drop "unmatched )" ; ) drop
+	0 ;
+
+:e.par | -- "msg" ; a block left open (0 = fine)
+	pd 1? ( "%d ( not closed" sprint ; ) ;
+
+::bx.err | -- "msg" ; why a code zone is wrong (0 = it is fine) ; after bx.complete?
+	e.str 1? ( ; ) drop
 	pbad 1? ( drop "missing ;  before the next definition" ; ) drop
-	pd 1? ( drop pd "%d ( not closed" sprint ; ) drop
+	e.par 1? ( ; ) drop
 	po 1? ( drop "missing ;" ; ) drop
 	0 ;
 
 ::bx.open | -- "msg" ; a string or a block is left open (0 = fine) ; any mode
 	bx.parse
-	ps 1? ( drop "string not closed" ; ) drop
-	pd -? ( drop "unmatched )" ; ) drop
-	pd 1? ( drop pd "%d ( not closed" sprint ; ) drop
-	0 ;
+	e.str 1? ( ; ) drop
+	e.par ;
 
 |---------------- colors
 :bx.incursor? | -- 0/1 ; the cursor is in the token (or at its end)

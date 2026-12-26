@@ -3,6 +3,7 @@
 |  - compile error: message and exact file/line, without running anything
 |  - word not found: the library is looked up (wfind), included and the check repeated
 |  - stack: the line (the word rdline of mem/repl.r3) needs more values than the stack holds: its use, as r3token computed it
+|  - warnings of r3token (stack of blocks, exits and continuations)
 |  - memory: words of the line and project words that write memory
 | the program that is finally run is written by replinst.r3
 | chk-run  -- code    0 ok | 1 compile error | 2 stack underflow | 3 boot word in the project    (ckmsg ckfile ckline)
@@ -138,11 +139,23 @@
 	gk 2 <>? ( drop 0 ; ) drop
 	cknmain ( cntdef <? dup ckboottyped? 1? ( 2drop 1 ; ) drop 1+ ) drop 0 ;
 
+##ckwarn 0		| warnings of the typed line (bits of ckwbits)
+#wbd 0 #wbb 0
+
+::ckwbits | n -- bits ; warnings of r3token for the word n: type t -> bit 4<<t
+	nro>dic 'wbd ! 0 'wbb !
+	0 ( cntwarn <?
+		dup 3 << 'warns + @
+		dup 8 >> wbd =? ( over $ff and 4 swap << wbb or 'wbb ! ) 2drop
+		1+ ) drop
+	wbb ;
+
 :chk-user | -- code ; 0 ok, 2 stack, 3 a boot word typed in the project
-	'mwmb 'mwmb> ! 0 'mwmn ! 0 'mwflag ! 0 'ckline !
+	'mwmb 'mwmb> ! 0 'mwmn ! 0 'mwflag ! 0 'ckline ! 0 'ckwarn !
 	ckwriters
 	ckbootin 1? ( drop "boot words (: ...) are edited with /edit" 'ckmsg strcpy 3 ; ) drop
 	ckuser
+	gk 0? ( ckrdl ckwbits 'ckwarn ! ) drop
 	ckres ;
 
 |--- compile error: message, file and line (before the memory is freed)
@@ -203,8 +216,5 @@
 	drop ga gk gen-src
 	1+ ckloop ;
 
-::chk-run | -- code ; ga/gk = the line already generated with gen-src
-	0 ckloop ;
-
-::chk-loop | -- code ; the same loop for other analyses (set ckonok, ckonerr, ckauto before)
+::chk-run | -- code ; ga/gk = generated with gen-src ; other analyses set ckonok ckonerr ckauto before
 	0 ckloop ;

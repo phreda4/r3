@@ -31,12 +31,18 @@
 :switched | -- ; despues de cambiar de proyecto
 	0 'sn ! data-clear proj-remember ;
 
+:pwarns | -- ; warnings of the project words (the first 10 words that have them)
+	0 0 ( m.count <?
+		dup m.warns 1? ( rot 1+ -rot pick2 11 <? ( pick2 w.word ) drop ) drop
+		1+ ) drop
+	10 >? ( dup 10 - "...          %d more words with warnings" sprint 6 tl+ ) drop ;
+
 :pinfo | --
 	m.ready
 	m.count ninc 'pname "project %s  -  %d includes, %d definitions" sprint 6 tl+
 	m.ok 0? ( drop m.errline m.errmsg "the project does not compile: %s  (line %d)" sprint 4 tl+ 0 ) drop
 	m.boots 1? ( dup 0 m.bootline swap "%d boot word(s) ignored when running  (first at line %d)" sprint 6 tl+ ) drop
-	lnb ;
+	pwarns lnb ;
 
 :ls-proj | --
 |WIN|	"cmd /c ""dir /b repl\proj > mem/repl.ls 2>nul"""
@@ -87,8 +93,11 @@
 	"%s.r3" tryf 1? ( ; ) drop
 	"r3/%s.r3" tryf ;
 
+:lastsep | str -- adr ; the last / or \ of str, 0 = none
+	0 swap ( c@+ $ff and 1? $2f =? ( rot drop over 1- -rot ) $5c =? ( rot drop over 1- -rot ) drop ) 2drop ;
+
 :projbase | -- ; 'tk = nombre del archivo sin ruta ni .r3
-	'ofile dup ( c@+ $ff and 1? $2f =? ( rot drop over swap ) $5c =? ( rot drop over swap ) drop ) 2drop
+	'ofile lastsep 0? ( drop 'ofile 1- ) 1+
 	'tk strcpy
 	'tk ".r3" findstr dup 1? ( 0 over c! ) 2drop
 	'tk sanit ;
@@ -101,11 +110,10 @@
 
 :dirof | -- ; 'odir = the folder of 'ofile
 	'ofile 'odir strcpy
-	0 'odir ( c@+ $ff and 1? $2f =? ( rot drop over 1- -rot ) $5c =? ( rot drop over 1- -rot ) drop ) 2drop
-	0? ( 'odir + ) 0 swap c! ;
+	'odir lastsep 0? ( 'odir + ) 0 swap c! ;
 
 :reinc | i -- ; "^./x" is relative to the folder of the file that is opened
-	7 << 'incs +
+	incnth
 	dup "^./" =pre nip 0? ( 2drop ; ) drop
 	dup 3 + 'odir "^%s/%s" sprint 'oinc strcpy
 	'oinc swap strcpy ;

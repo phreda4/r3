@@ -26,7 +26,7 @@
 
 :okpaso | -- ; muestra los includes nuevos
 	ninc0 ( ninc <?
-		dup 7 << 'incs + "include      %s" sprint 3 tstep
+		dup incnth "include      %s" sprint 3 tstep
 		1+ ) drop ;
 
 :prep | -- ok ; kind 1: valida e incluye ; los boots y los includes que faltan los resuelve chk-run con los tokens
@@ -123,7 +123,7 @@
 	2 =? ( drop 'ckmsg "stack underflow: %s" sprint 4 tstep fail ; )
 	3 =? ( drop 'ckmsg tse fail ; )
 	drop
-	gk 0? ( mw.report ) drop
+	gk 0? ( mw.report ckwarn "line" w.report ) drop
 	"mem/repl.trc" delete
 	chk-gen 0? ( drop "the program could not be generated from the tokens" tse fail ; ) drop
 	datacheck
@@ -140,7 +140,7 @@
 	outlines
 	gk 2 =? (
 		m.count defs-mark ga defs+n m.ready
-		( m.count <? dup mdef 3 tstep dup mredef 1+ ) drop
+		( m.count <? dup mdef 3 tstep dup mredef dup w.word 1+ ) drop
 		defs-fmt z.norm drop ) drop
 	gk ninc ninc0 - or 1? ( proj-bak psave ) drop
 	0 'busy !

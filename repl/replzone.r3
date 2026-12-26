@@ -159,6 +159,9 @@
 ::defs-recount | -- ; defl = lines of defs
 	defs count over + 10 ccount 'defl ! ;
 
+:defs-end! | adr -- ; the text of the project now ends at adr
+	'defs> ! 0 defs> c! defs-recount 1 'mdirty ! ;
+
 :,mem | adr n -- ; n bytes to here
 	dup >r here -rot cmove r> 'here +! ;
 
@@ -170,8 +173,7 @@
 	defs sf + sn + defs> over - ,mem
 	defs sf + sa sc cmove
 	defs sf + sc + sT defs> defs sf + sn + - cmove
-	defs> sc + sn - 'defs> ! 0 defs> c!
-	defs-recount 1 'mdirty !
+	defs> sc + sn - defs-end!
 	empty 1 ;
 
 #zpend 0 #zany 0
@@ -208,8 +210,6 @@
 	mark here
 	0 ( zn <? dup z.adr over z.len ,mem dup z.adr over z.len + 1- c@ $ff and 10 <>? ( ,nl ) drop ,nl 1+ ) drop
 	here over - $1e000 >=? ( 2drop empty 0 ; ) drop
-	dup here swap - defs + 'defs> !
-	defs swap dup here swap - cmove
-	0 defs> c!
-	defs-recount 1 'mdirty !
+	defs over dup here swap - cmove
+	here swap - defs + defs-end!
 	empty 1 ;

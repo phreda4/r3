@@ -163,17 +163,12 @@
 :codeerr? | -- 0/1 ; compile the code; 1 = error (the cursor goes to it)
 	checkcode error 1? ( drop moderror 1 ; ) drop 0 ;
 
-:wmsg | type -- str
-	2 =? ( drop "a ( ) block changes the stack depth" ; )
-	3 =? ( drop "the continuation changes the stack" ; )
-	drop "its ; leave different stack" ;
-
 :gowarn | F7: compile and go to the next word with a warning
 	codeerr? 1? ( drop ; ) drop
 	filewarns 0? ( drop "no warnings in this file" 'msg strcpy ; )
 	wcur over >=? ( drop 0 ) 'wcur !
 	cntwarn over - wcur + 3 << 'warns + @		| n entry
-	dup $ff and wmsg swap 8 >>				| n msg dic
+	dup $ff and r3warnmsg swap 8 >>				| n msg dic
 	dup @ 40 >>> fuente + tuiecursor!
 	@ dic>name rot wcur 1+				| msg name n i
 	"warning %d/%d %w : %s" sprint 'msg strcpy

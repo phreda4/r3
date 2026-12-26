@@ -54,6 +54,12 @@
 	13 =? ( drop dup c@ $ff and 10 =? ( drop 1+ ; ) drop ; )
 	drop ;
 
+::eachline | adr 'vec -- ; for every line: the line goes to lo2 and vec ( adr -- adr ) is called
+	>r ( dup c@ $ff and 1? drop dup lcopy r@ ex nextl ) 2drop r> drop ;
+
+::incnth | i -- "^path" ; the include i of the session
+	7 << 'incs + ;
+
 ::lkind | adr -- k ; 0 expresion, 1 include, 2 definicion, 3 vacia/comentario
 	trim c@ $ff and
 	0? ( drop 3 ; )
@@ -65,13 +71,13 @@
 
 ::inc? | "^path" -- 0/1
 	0 ( ninc <?
-		dup 7 << 'incs + pick2 = 1? ( 3drop 1 ; ) drop
+		dup incnth pick2 = 1? ( 3drop 1 ; ) drop
 		1+ ) 2drop 0 ;
 
 ::inc+ | "^path" --
 	dup inc? 1? ( 2drop ; ) drop
 	ninc 31 >=? ( 2drop 1 'plost ! ; ) drop
-	ninc 7 << 'incs + strcpy 1 'ninc +! 1 'mdirty ! ;
+	ninc incnth strcpy 1 'ninc +! 1 'mdirty ! ;
 
 ::defs+ | str -- ; agrega la linea a las definiciones de la sesion
 	defs> defs - $1e000 >=? ( 2drop 1 'plost ! ; ) drop
@@ -79,9 +85,7 @@
 	0 over c! 'defs> ! 1 'defl +! 1 'mdirty ! ;
 
 ::defs+n | adr -- ; agrega un bloque de varias lineas, una por linea
-	( dup c@ $ff and 1? drop
-		dup lcopy 'lo2 defs+
-		nextl ) 2drop ;
+	[ 'lo2 defs+ ; ] eachline ;
 
 |---------------- proyectos: repl/proj/<nombre>/<nombre>.r3
 ##pdir "repl/proj/"
@@ -119,11 +123,8 @@
 
 ::proj-parse | adr -- ; includes y definiciones desde el texto
 	proj-clear
-	( dup c@ $ff and 1? drop
-		dup lcopy dup lenl 2047 >? ( 1 'plost ! ) drop pline
-		nextl )
-	drop
-	plost 'pro ! drop ;
+	[ dup lenl 2047 >? ( 1 'plost ! ) drop pline ; ] eachline
+	plost 'pro ! ;
 
 ::proj-load | -- ok
 	'ppath filexist 0? ( ; ) drop
@@ -146,7 +147,7 @@
 	'ptmp delete
 	mark
 	'pname "| r3repl - project %s" ,print ,nl
-	0 ( ninc <? dup 7 << 'incs + ,s ,nl 1+ ) drop
+	0 ( ninc <? dup incnth ,s ,nl 1+ ) drop
 	,nl
 	defs ,s
 	'ptmp savemem

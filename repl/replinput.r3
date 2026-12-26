@@ -19,14 +19,13 @@
 	"mem/repl.hist" savemem
 	empty ;
 
+::hist-first | -- ; the line in lo2 (255 characters at most) to the history
+	0 'lo2 255 + c! 'lo2 c@ 1? ( 'lo2 hist+ ) drop ;
+
 ::hist-load | --
 	mark "mem/repl.hist" loadtxt
-	( dup c@ $ff and 1? drop
-		dup lcopy
-		'lo2 255 + 0 swap c!
-		'lo2 c@ 1? ( 'lo2 hist+ ) drop
-		nextl )
-	2drop empty 0 'hp ! ;
+	[ hist-first ; ] eachline
+	empty 0 'hp ! ;
 
 :hup | -- ; recorre el historial hacia atras
 	hp 1+ dup hcnt >? ( 2drop ; ) drop
@@ -46,12 +45,10 @@
 
 |---------------- the box: enter takes it, ctrl+j new line
 :echo-box | -- ; the lines of the box to the transcript
-	1 'bx ( dup c@ $ff and 1? drop
-		dup lcopy 'lo2 c@ 1? ( 'lo2 pick3 tl+p drop rot drop 9 -rot ) drop
-		nextl ) 3drop ;
+	1 'bx [ 'lo2 c@ 1? ( 'lo2 pick3 tl+p drop rot drop 9 -rot ) drop ; ] eachline drop ;
 
 :hist-box | -- ; the first line goes to the history
-	'bx lcopy 'lo2 255 + 0 swap c! 'lo2 hist+ hist-save ;
+	'bx lcopy hist-first hist-save ;
 
 :lead | s -- n ; spaces at the start of the line s
 	0 swap ( dup 'bx + c@ $ff and 32 =? drop swap 1+ swap 1+ ) 2drop ;

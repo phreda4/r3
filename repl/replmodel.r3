@@ -3,7 +3,7 @@
 | and this model keeps what the dictionary says about the project words:
 | name, data/code, exported, writes memory, effect, uses, line of the project file
 | m.ready tokenizes again only if the project changed (mdirty is set by replcore)
-|   m.count m.name m.data? m.writes? m.eff m.line m.find m.ok
+|   m.count m.name m.data? m.writes? m.warns m.eff m.line m.find m.ok
 |   m.boots m.bootline (the boot words of the project)  m.prev (an earlier definition of the same name)
 |   m.ok = 0 : the project does not compile (m.errmsg m.errline say why); the model keeps the words before the error
 ^repl/replchk.r3
@@ -22,7 +22,7 @@
 	dup r3name 'mtmp swap copynom
 	0 'mtmp 23 + c!
 	'mtmp mp strcpy
-	dup nro>dic @ 3 and over ckwrites? 2 << or mp 24 + c!
+	dup nro>dic @ 3 and over ckwrites? 2 << or over ckwbits or mp 24 + c!
 	dup nro>dic 8 + @
 	dup $ff and mp 25 + c!
 	8 >> $ff and mp 26 + c!
@@ -67,7 +67,7 @@
 	ckonok 'msok ! ckonerr 'mser ! ckauto 'msau !
 	'm.snapok 'ckonok ! 'm.snaperr 'ckonerr ! 0 'ckauto !
 	gen-proj
-	chk-loop drop
+	chk-run drop
 	msok 'ckonok ! mser 'ckonerr ! msau 'ckauto !
 	msga 'ga ! msgk 'gk ! ;
 
@@ -98,6 +98,9 @@
 ::m.writes? | i -- 0/1
 	m.fl 4 and 2 >> ;
 
+::m.warns | i -- bits ; see ckwbits
+	m.fl $38 and ;
+
 ::m.eff | i -- eff ; use<<8 | delta&$ff, -1 = data (the format of effstr)
 	dup m.data? 1? ( 2drop -1 ; ) drop
 	5 << 'mtab + dup 25 + c@ $ff and 8 << swap 26 + c@ $ff and or ;
@@ -105,10 +108,13 @@
 ::m.line | i -- line ; line of the project file
 	5 << 'mtab + 30 + w@ $ffff and ;
 
-::m.find | "name" -- i ; the last definition of that name, -1 = none
-	mn ( 1? 1-
+:m.below | "name" i -- j ; the last word before i with that name, -1 = none
+	( 1? 1-
 		2dup m.name =s 1? ( drop nip ; ) drop )
 	2drop -1 ;
+
+::m.find | "name" -- i ; the last definition of that name, -1 = none
+	mn m.below ;
 
 ::m.boots | -- n
 	mbn ;
@@ -117,9 +123,7 @@
 	3 << 'mbs + @ ;
 
 ::m.prev | i -- j ; the previous definition of the same name, -1 = none
-	dup m.name swap
-	( 1? 1- 2dup m.name =s 1? ( drop nip ; ) drop )
-	2drop -1 ;
+	dup m.name swap m.below ;
 
 ::m.init | --
 	1 'mdirty ! ;

@@ -30,6 +30,8 @@
 ##nout 0			| instructions written
 
 #rbd 0				| pending displacement: real rbp + rbd = logical rbp
+#pda 0				| the same for A ( r14 ) : add r14,K not written yet
+#pdb 0				| and for B ( r15 )
 #ibuf * 256			| rewritten instruction
 #lbuf * 256			| text of the instruction in construction
 #hsv				| here saved
@@ -85,11 +87,15 @@
 	0? ( drop ; )
 	+? ( $2b cb!+ ) bnum ;
 
-:rbk | -- ; A is after "rbp"
-	rdk rbd + "[rbp" bput rbn $5d cb!+ 1 a+ ;
+:rbk | disp prefix -- ; A is after the register
+	swap rdk + swap bput rbn $5d cb!+ 1 a+ ;
 
+| [r14...] is touched only with a pending displacement : then it is [r14] or [r14+k]
 :lbr | -- ; A is after "["
-	a> "rbp" =pre 1? ( 2drop 3 a+ rbk ; ) 2drop $5b cb!+ ;
+	a> "rbp" =pre 1? ( 2drop 3 a+ rbd "[rbp" rbk ; ) drop
+	"r14" =pre 1? ( drop pda 1? ( nip 3 a+ "[r14" rbk ; ) ) drop
+	"r15" =pre 1? ( drop pdb 1? ( nip 3 a+ "[r15" rbk ; ) ) drop
+	drop $5b cb!+ ;
 
 :rwc | ch --
 	$5b =? ( drop lbr ; )
@@ -107,15 +113,42 @@
 
 |---------------------------------------------------------------
 | pending displacement
-:flushadd | --
+:flushrbp | --
 	rbd 0? ( drop ; )
 	+? ( o.tab "add rbp," ,s ,d o.nl 0 'rbd ! ; )
 	neg o.tab "sub rbp," ,s ,d o.nl 0 'rbd ! ;
 
-:flushlea | --
+:learbp | --
 	rbd 0? ( drop ; )
 	+? ( o.tab "lea rbp,[rbp+" ,s ,d "]" ,s o.nl 0 'rbd ! ; )
 	neg o.tab "lea rbp,[rbp-" ,s ,d "]" ,s o.nl 0 'rbd ! ;
+
+:flushA | --
+	pda 0? ( drop ; )
+	1 'nout +!
+	+? ( o.tab "add r14," ,s ,d o.nl 0 'pda ! ; )
+	neg o.tab "sub r14," ,s ,d o.nl 0 'pda ! ;
+:flushB | --
+	pdb 0? ( drop ; )
+	1 'nout +!
+	+? ( o.tab "add r15," ,s ,d o.nl 0 'pdb ! ; )
+	neg o.tab "sub r15," ,s ,d o.nl 0 'pdb ! ;
+:leaA | --
+	pda 0? ( drop ; )
+	1 'nout +!
+	+? ( o.tab "lea r14,[r14+" ,s ,d "]" ,s o.nl 0 'pda ! ; )
+	neg o.tab "lea r14,[r14-" ,s ,d "]" ,s o.nl 0 'pda ! ;
+:leaB | --
+	pdb 0? ( drop ; )
+	1 'nout +!
+	+? ( o.tab "lea r15,[r15+" ,s ,d "]" ,s o.nl 0 'pdb ! ; )
+	neg o.tab "lea r15,[r15-" ,s ,d "]" ,s o.nl 0 'pdb ! ;
+
+| everything that is pending becomes real
+:flushadd | -- ; flushA flushB and rbp
+	flushA flushB flushrbp ;
+:flushlea | -- ; the same without changing the flags
+	leaA leaB learbp ;
 
 |---------------------------------------------------------------
 | PEEPHOLE : pending lines
@@ -392,9 +425,60 @@
 #rsa 0
 #rsk 0
 
+|---------------------------------------------------------------
+| folding of A and B : add r14,K is kept in pda , [r14] receives it
+| Any other use of the register writes it first
+|---------------------------------------------------------------
+:acc | n 'pd -- ; the register changes , but the line is not written
+	pk 1? ( pflush0 ) drop		| a pending call or jump must not absorb it
+	0 'trk !
+	+! ;
+
+:memform | adr -- f ; adr at "r14" : it is [r14] or [r14+k] or [r14-k]
+	dup 1- c@ $5b <>? ( 2drop 0 ; ) drop
+	3 + c@+
+	$5d =? ( 2drop 1 ; )
+	$2b <>? ( $2d <>? ( 2drop 0 ; ) ) drop
+	( c@+ $2f >? $3a <? drop )
+	$5d =? ( 2drop 1 ; )
+	2drop 0 ;
+
+#rreg #rk
+:regkind | str reg -- k ; 0 = not used , 1 = only as [reg+k] , 2 = other use
+	'rreg ! 0 'rk !
+	( rreg findstr 1?
+		dup memform 0? ( 2drop 2 ; ) drop
+		1 'rk ! 3 + ) drop
+	rk ;
+
+:useA | str -- str ; before the line str is written
+	pda 0? ( drop ; ) drop
+	dup "r14" regkind 2 <? ( drop ; ) drop
+	"mov r14," =pre 1? ( drop dup 8 + "r14" findstr 0? ( drop 0 'pda ! ; ) ) drop
+	"pop r14" =pre 1? ( drop 0 'pda ! ; ) drop
+	pflush0 flushA ;
+
+:useB | str -- str
+	pdb 0? ( drop ; ) drop
+	dup "r15" regkind 2 <? ( drop ; ) drop
+	"mov r15," =pre 1? ( drop dup 8 + "r15" findstr 0? ( drop 0 'pdb ! ; ) ) drop
+	"pop r15" =pre 1? ( drop 0 'pdb ! ; ) drop
+	pflush0 flushB ;
+
+:sysflush | str -- str ; a call to the system may come back to r3 code
+	pda pdb or 0? ( drop ; ) drop
+	"call" =pre 1? ( drop pflush0 flushA flushB ; ) drop
+	"acall" =pre 1? ( drop pflush0 flushA flushB ; ) drop
+	"cinvoke" =pre 1? ( drop pflush0 flushA flushB ; ) drop ;
+
 :ins1 | "instr" -- ; the normal path
 	"add rbp," =pre 1? ( drop 8 + parsemul 'rbd +! ; ) drop
 	"sub rbp," =pre 1? ( drop 8 + parsemul neg 'rbd +! ; ) drop
+	"add r14," =pre 1? ( drop dup 8 + dec? 1? ( drop 8 + str>nro nip 'pda acc ; ) ) drop
+	"sub r14," =pre 1? ( drop dup 8 + dec? 1? ( drop 8 + str>nro nip neg 'pda acc ; ) ) drop
+	"add r15," =pre 1? ( drop dup 8 + dec? 1? ( drop 8 + str>nro nip 'pdb acc ; ) ) drop
+	"sub r15," =pre 1? ( drop dup 8 + dec? 1? ( drop 8 + str>nro nip neg 'pdb acc ; ) ) drop
+	sysflush useA useB
 	rewrite dispatch ;
 
 :rflush | -- ; the held lines are written
@@ -481,7 +565,7 @@
 	emitl ;
 
 ::opt.clear | -- ; the state of the optimizer ( the counters stay )
-	0 'rsa ! 0 'rsk ! 0 'rbd ! 0 'pk ! 0 'dead ! 0 'plb ! 0 'hk ! 0 'trk ! ;
+	0 'rsa ! 0 'rsk ! 0 'rbd ! 0 'pda ! 0 'pdb ! 0 'pk ! 0 'dead ! 0 'plb ! 0 'hk ! 0 'trk ! ;
 
 ::opt.reset | --
 	0 'nins ! 0 'nout ! opt.clear ;

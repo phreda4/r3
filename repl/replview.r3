@@ -113,7 +113,7 @@
 	ninc 0? ( fDi "  + added as needed" .lw )
 	6 min
 	0 ( over <?
-		dup 7 << 'incs + 4 + bul
+		dup incnth 4 + bul
 		1+ ) 2drop ;
 
 :drawside | --

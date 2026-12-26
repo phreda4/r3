@@ -52,21 +52,16 @@
 :bind? | c -- 0/1
 	48 =? ( drop 1 ; ) 49 =? ( drop 1 ; ) drop 0 ;
 
-:alld | adr -- 0/1 ; all the chars are digits (or a point)
-	( c@+ $ff and 1? decd? 1? drop ) drop 1- c@ $ff and 0? ( drop 1 ; ) drop 0 ;
-
-:allh | adr -- 0/1
-	( c@+ $ff and 1? hexd? 1? drop ) drop 1- c@ $ff and 0? ( drop 1 ; ) drop 0 ;
-
-:allb | adr -- 0/1
-	( c@+ $ff and 1? bind? 1? drop ) drop 1- c@ $ff and 0? ( drop 1 ; ) drop 0 ;
+:all | adr 'ok? -- 0/1 ; all the chars pass the test
+	>r ( c@+ $ff and 1? r@ ex 1? drop ) drop r> drop
+	1- c@ $ff and 0? ( drop 1 ; ) drop 0 ;
 
 ::num? | adr -- 0/1 ; a number: 12  -3  0.5  $ff  %101  (0? 1+ 2* are words)
 	dup c@ $ff and
-	$24 =? ( drop 1+ dup c@ $ff and 0? ( 2drop 0 ; ) drop allh ; )
-	$25 =? ( drop 1+ dup c@ $ff and 0? ( 2drop 0 ; ) drop allb ; )
-	$2d =? ( drop 1+ dup c@ $ff and dig? 0? ( 2drop 0 ; ) drop alld ; )
-	dig? 1? ( drop alld ; )
+	$24 =? ( drop 1+ dup c@ $ff and 0? ( 2drop 0 ; ) drop 'hexd? all ; )
+	$25 =? ( drop 1+ dup c@ $ff and 0? ( 2drop 0 ; ) drop 'bind? all ; )
+	$2d =? ( drop 1+ dup c@ $ff and dig? 0? ( 2drop 0 ; ) drop 'decd? all ; )
+	dig? 1? ( drop 'decd? all ; )
 	2drop 0 ;
 
 :eff>delta | eff -- delta ; data (-1) puts its value

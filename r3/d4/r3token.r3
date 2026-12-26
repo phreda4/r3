@@ -657,6 +657,11 @@
 	3 << 'warns + !
 	1 'cntwarn +! ;
 
+::r3warnmsg | type -- str
+	2 =? ( drop "a ( ) block changes the stack depth" ; )
+	3 =? ( drop "the continuation changes the stack" ; )
+	drop "its ; leave different stack" ;
+
 :vecinfo | tok --	; stack effect of one vector of the table
 	dup $ff and 3 <>? ( 2drop ; ) drop	| only code addresses
 	8 >> $ffffff and nro>dic

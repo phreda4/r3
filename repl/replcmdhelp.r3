@@ -27,10 +27,12 @@
 :wline | e --
 	cmdstr 8 tstep ;
 
+:full12? | -- 0/1 ; one more match: only 12 are shown
+	1 'ntk +! ntk 12 >? ( drop 1 ; ) drop 0 ;
+
 :wtry | e --
 	dup carg findstri 0? ( 2drop ; ) drop
-	1 'ntk +!
-	ntk 12 >? ( 2drop ; ) drop
+	full12? 1? ( 2drop ; ) drop
 	wline ;
 
 :libline | -- 0
@@ -38,8 +40,7 @@
 
 :m.wlib | -- stop
 	carg wsub 0? ( ; ) drop
-	1 'ntk +!
-	ntk 12 >? ( drop 1 ; ) drop
+	full12? 1? ( ; ) drop
 	libline ;
 
 ::cmd-words | arg --

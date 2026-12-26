@@ -51,3 +51,15 @@
 	'tk c@ $ff and 0? ( drop zlast ; ) drop
 	'tk isNro 1? ( drop 'tk str>nro nip 1- zok ; ) drop
 	'tk z.find ;
+
+|--- warnings of r3token
+#wname 0
+
+::w.report | bits "name" --
+	'wname !
+	1 ( 4 <?
+		over 4 pick2 << and 1? ( over r3warnmsg wname "warning      %s: %s" sprint 6 tl+ ) drop
+		1+ ) 2drop ;
+
+::w.word | i -- ; the warnings of the project word i
+	dup m.warns swap m.name w.report ;
