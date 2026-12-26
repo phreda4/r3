@@ -14,8 +14,6 @@
 #dm0 0 #dl0 0
 
 |---------------- tokens: the ones of r3token (r3lex) ; a definition ends at the next : or #
-:skipws | adr -- adr'
-	( dup c@ $ff and 1? 33 <? drop 1+ ) drop ;
 
 :bound? | adr -- adr 0/1 ; a definition or a comment block starts here
 	dup c@ $ff and
@@ -35,7 +33,7 @@
 	swap r3lex drop rot >a rtcopy ;
 
 :rtok | adr dst -- adr' ; a whole token, but empty at the next definition
-	>a skipws bound? 1? ( drop 0 ca! ; ) drop
+	>a trim bound? 1? ( drop 0 ca! ; ) drop
 	rtok0 ;
 
 |---------------- what a token does to the stack

@@ -295,8 +295,6 @@
 	( 1? 1- scrollup scrollup ) ;	
 	
 |------------------------------------------------
-:simplehash | adr -- hash
-	0 swap ( c@+ 1? rot dup 5 << + + swap ) 2drop ;
 				
 :fin13 | -- ; queda solo cr al fin de linea
 	fuente only13 1- '$fuente ! ;
@@ -411,9 +409,6 @@
 		skipw ex utf8skip )
 	drop ;
 
-:cr.. | adr -- adr'
-	( c@+ 1? 13 =? ( drop ; ) drop ) drop 1- ;
-	
 :drawline | nlin adr -- nlin adr
 	inselect
 	0 'modoline ! | string multilinea****
@@ -429,7 +424,7 @@
 |	( atselect c@+ 13 <>? 
 |		0? ( drop 1- ; ) | end of text
 |		drop ) drop ;
-	cr.. ;
+	>>crnext ;
 
 |----------------------
 :emline | adr lin -- adr lin 
@@ -452,7 +447,7 @@
 :clickMouse0
 	evtmxy fy -
 	scrini> | x y c
-	( swap 1? 1- swap cr.. ) drop | x c
+	( swap 1? 1- swap >>crnext ) drop | x c
 	swap fx - nlw - 0 max xlinea + swap | nlw<- line numbers
 	( swap 1? 1- swap 
 		c@+ 
@@ -514,11 +509,6 @@
 	cursordel sele
 	0 'cachepi ! ;
 
-:cr>lf | adr cnt --
-	( 1? 1- swap
-		dup c@ 13 =? ( 10 pick2 c! ) drop
-		1+ swap ) 2drop ;
-		
 :txtcopy
 	inisel 0? ( drop ; )
 	finsel over -				| ini cnt (fin exclusivo)
@@ -530,11 +520,6 @@
 
 :txtcut
 	txtcopy remsel ;
-
-:pastefix | adr -- 
-	( dup c@ $ff and 1?
-		32 <? ( 9 <>? ( 13 <>? ( 32 pick2 c! ) ) )
-		drop 1+ ) 2drop ;
 
 :txtpaste
 	remsel
@@ -551,8 +536,6 @@
 	;
 		
 |-------------
-:swapchar | charnuevo adr -- charviejo ; escribe charnuevo en adr, devuelve lo que habia
-	dup c@ -rot c! ;
 
 :uget | adr -- ; decodifica el registro en ut uc up
 	dup 'ua ! @
@@ -701,9 +684,6 @@
 	$23 =? ( drop 1+ dup c@ $23 =? ( drop 1+ ; ) drop ; ) 
 	drop ;
 
-:gskipsp | adr -- adr' ; skips the blanks
-	( dup c@ $ff and 1? 33 <? drop 1+ ) drop ;
-
 :gstr | adr -- adr' ; a string (adr is in the first quote)
 	1+ ( dup c@ $ff and 1? $22 <>? drop 1+ )
 	$22 =? ( drop 1+ ; ) drop ;
@@ -729,7 +709,7 @@
 
 :gscan | -- ; gbest = the last definition before the cursor, gfirst = the first one
 	0 'gbest ! 0 'gfirst !
-	fuente ( gskipsp $fuente <? gstep ) drop ;
+	fuente ( trim $fuente <? gstep ) drop ;
 
 ::tuegodef | -- ; goes to the definition of the word under the cursor, saving the place to come back
 	wstart 'gcs !

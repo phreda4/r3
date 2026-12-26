@@ -56,9 +56,6 @@
 :xclip | x -- x' ; x sin scroll -> pantalla, recortado a la ventana
 	xoffs - xcodel max xcode wcode + min ;
 
-:skipcr | adr -- adr' ; hasta el CR (incluido) o fin de texto
-	( c@+ 1? 13 =? ( drop ; ) drop ) drop 1- ;
-
 |----- edicion
 :lins  | c --
 	fuente> dup 1- $fuente over - 1+ cmove>
@@ -251,10 +248,6 @@
 :kpgdn	hcode ( +? txh - kabajo ) drop ;
 
 |----------------------------------
-:cr>lf | adr cnt -- ; CR -> LF (portapapeles)
-	( 1? 1- swap
-		dup c@ 13 =? ( 10 pick2 c! ) drop
-		1+ swap ) 2drop ;
 
 :copysel
 	inisel 0? ( drop ; )
@@ -319,11 +312,6 @@
 :controlx | cut
 	controlc remsel ;
 
-:pastefix | adr -- ; caracteres de control (menos tab y CR) -> espacio
-	( dup c@ $ff and 1?
-		32 <? ( 9 <>? ( 13 <>? ( 32 pick2 c! ) ) )
-		drop 1+ ) 2drop ;
-
 :insblock | adr cnt -- ; inserta cnt bytes en el cursor como un solo paso de undo
 	0? ( 2drop ; )
 	$fuente fuente - over + edmax 2 - >? ( 2drop drop ; ) drop
@@ -343,8 +331,6 @@
 	SDL_free ;
 
 |-------------
-:swapchar | charnuevo adr -- charviejo ; escribe charnuevo en adr, devuelve lo que habia
-	dup c@ -rot c! ;
 
 
 :undo1 | adr -- ; deshace un registro
@@ -553,7 +539,7 @@
 	xvis xpad - 'xrem !
 	( c@+ 1?
 		13 =? ( drop swap rot ; )
-		xrem 1 <? ( 2drop skipcr swap rot ; ) drop
+		xrem 1 <? ( 2drop >>crnext swap rot ; ) drop
 		9 =? ( drop txtab 32 wcolor -3 'xrem +! )
 		32 =? ( wcolor )
 		$22 =? ( strcol )
@@ -926,8 +912,6 @@
 
 |------------------------------------------------
 #hashfile
-:simplehash | adr -- hash
-	0 swap ( c@+ 1? rot dup 5 << + + swap ) 2drop ;
 	
 :rewind | -- ; vista, cursor, seleccion y undo al inicio
 	0 'xlinea !

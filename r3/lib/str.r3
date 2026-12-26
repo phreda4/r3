@@ -318,6 +318,25 @@
 ::>>cr | adr -- adr' ; address of the next CR or LF, or of the final 0
 	( c@+ 1? 10 =? ( drop 1- ; ) 13 =? ( drop 1- ; ) drop ) drop 1- ;
 
+::>>crnext | adr -- adr' ; address after the next CR, or of the final 0 (>>cr stops at it)
+	( c@+ 1? 13 =? ( drop ; ) drop ) drop 1- ;
+
+::simplehash | adr -- hash ; hash of the string at adr
+	0 swap ( c@+ 1? rot dup 5 << + + swap ) 2drop ;
+
+::swapchar | charnew adr -- charold ; writes charnew at adr, returns what was there
+	dup c@ -rot c! ;
+
+::pastefix | adr -- ; control chars (but tab and CR) of the string become spaces
+	( dup c@ $ff and 1?
+		32 <? ( 9 <>? ( 13 <>? ( 32 pick2 c! ) ) )
+		drop 1+ ) 2drop ;
+
+::cr>lf | adr cnt -- ; CR -> LF in cnt bytes
+	( 1? 1- swap
+		dup c@ 13 =? ( 10 pick2 c! ) drop
+		1+ swap ) 2drop ;
+
 ::>>0 | adr -- adr' ; address after the next 0 (the next string of a list of strings)
 	( c@+ 1? drop ) drop ;
 

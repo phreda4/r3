@@ -515,8 +515,6 @@
 
 |------------------------------------------------
 #hashfile
-:simplehash | adr -- hash
-	0 swap ( c@+ 1? rot dup 5 << + + swap ) 2drop ;
 	
 ::edload | "" --
 	'edfilename strcpy

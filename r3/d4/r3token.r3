@@ -853,14 +853,10 @@
 	
 
 |--------- info map
-:>>13 | a -- a
-	( c@+ 1?
-		13 =? ( drop ; ) 
-		drop ) drop 1- ;
 	
 :countlines | adr -- line
 	0 src ( pick2 <=? 
-		>>13 swap 1+ swap ) 
+		>>crnext swap 1+ swap ) 
 	drop nip ;
 	
 :onlywords

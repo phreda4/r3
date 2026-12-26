@@ -83,11 +83,8 @@
 	dup ckwbase? 0? ( 3drop ; ) drop
 	nip 7 - basename 'cktmp2 lowcpy 'cktmp2 ckadd ;
 
-:cknl | adr -- adr' ; start of the next line (the text only has 13)
-	( c@+ 1? 13 =? ( drop ; ) drop ) drop 1- ;
-
 ::cklstart | line -- adr
-	src swap ( 1 >? 1- swap cknl swap ) drop ;
+	src swap ( 1 >? 1- swap >>crnext swap ) drop ;
 
 :ckutok | tok -- ; culprits of the line, and if its effect is fixed
 	dup 40 >>> src + ckus <? ( 2drop ; ) ckue >=? ( 2drop ; ) drop
@@ -106,7 +103,7 @@
 	0 'ckres ! 0 'ckstop !
 	gk 0 <>? ( drop ; ) drop
 	"rdline" ckfind -? ( drop ; ) 'ckrdl !
-	gyour cklstart dup 'ckus ! cknl 'ckue !
+	gyour cklstart dup 'ckus ! >>crnext 'ckue !
 	ckrdl nro>dic toklend
 	( 1? 1- swap @+ ckutok swap ) 2drop
 	ckstop 1? ( drop ; ) drop
