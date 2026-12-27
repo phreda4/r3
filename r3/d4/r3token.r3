@@ -252,15 +252,17 @@
 |  0     1    2     3     4    5     6
 | .lits .lit .word .wadr .var .vadr .str ...
 
+#strq
+
 :str! | src mem -- src 'mem
-	>a 1+ | skip "
+	>a dup 'strq ! 1+ | skip "
 	( c@+ 1? 
 		dup ca!+
 		34 =? ( drop c@+ 
 			34 <>? ( drop 1- 0 a> 1- c!+ ; ) 
 			) drop 
-		) swap "unfinish str" error! 
-		dup ;	
+		) 2drop strq "unfinish str" error! | at the opening quote
+		0 0 ;	
 	
 :.strvar | adr -- adr'
 	fmem> strm - 8 << 6 or ,t | ** check
@@ -301,6 +303,7 @@
 	;
 
 :blockOut | tok n -- tok
+	level 0? ( 2drop "missing (" error! 0 ; ) drop
 	0 'iswhile !
 	sst@ 3 << tok + 
 	tok> 			| src n from to
@@ -322,6 +325,7 @@
 	;
 	
 :anonOut
+	level 0? ( 2drop "missing [" error! 0 ; ) drop
 	-1 'endcnt +!
 	tok> 8 - @ $ff and 7 <>? ( | 7 = ;
 		pick2 "need ; in ]" error!
@@ -881,4 +885,4 @@
 
 	"mem/infomap.db" savemem
 	empty ;
-	
+	

@@ -18,7 +18,7 @@
 
 #lwords
 
-#mainfile * 256	| the program: it is what runs; tuefile is the file in the editor
+#mainfile * 1024	| the program: it is what runs. main.r3 writes 1024 bytes in mem/menu.mem
 #cbase		| free memory, to compile the program from disk
 
 #errname * 256	| file, offset and line of the last error
@@ -170,16 +170,19 @@
 |---- the line of the message, above the bar of keys
 :msgline | --
 	'msg c@ $ff and 0? ( drop ; ) drop
-	1 flxS .reset fhome 'msg .write .eline ;
+	1 flxS .reset fhome
+	'msg simplehash errsig =? ( bgRd fBk ) drop
+	'msg .write .eline ;
 
-:coderror | error --
+:coderror | error -- ; msg is written directly, not through the console buffer
 	finderr
-	.cl bgRd fBk lerror " %w | " .print
-	.write errline 'errname " in %s line %d" .print 
-	.eline
-	'msg strcpybuf
+	mark 'msg 'here !
+	lerror " %w | " ,print
+	,s
+	errline 'errname " in %s line %d" ,print
+	,eol empty
 	'msg simplehash 'errsig ! ;
-	
+
 |---- warnings of this file ( r3token ) : F7 goes to the next one
 #wcur	| next one to show
 
@@ -190,11 +193,10 @@
 		drop 1+ ) drop ;
 
 :codeok
-	.cl
-	cnttok cntdef cntinc " OK | inc:%d words:%d tokens:%d" .print 
-	filewarns 1? ( dup " | warnings:%d (F7)" .print ) drop
-	.eline
-	'msg strcpybuf ;
+	mark 'msg 'here !
+	cnttok cntdef cntinc " OK | inc:%d words:%d tokens:%d" ,print
+	filewarns 1? ( dup " | warnings:%d (F7)" ,print ) drop
+	,eol empty ;
 
 :checkres | --
 	error 1? ( coderror ; ) drop codeok ;
