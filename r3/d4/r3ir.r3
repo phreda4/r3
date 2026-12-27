@@ -321,6 +321,7 @@
 :f.icl 22 ;	| class of each input ( raw char )
 :f.ocl 28 ;	| class of each output
 :f.call 34 ;	| 1 = a call ( the block moves rbp around it )
+:f.dies 36 ;	| registers ( bit mask ) whose value is not used after the op
 :f.com 35 ;	| 1 = the two deepest inputs can be exchanged
 :f.in | i -- n ; field of the kind of the input i ( the value is the next )
 	1 << 3 + ;
@@ -692,6 +693,18 @@
 	cmv1 cmi f.in 1+ ob op@ lset
 	cmv0 cmi 1- f.in 1+ ob op@ lset ;
 
+#dyi		| inputs of the op ob that nobody uses later
+
+:dying? | i --
+	dup ob ink 1? ( 2drop ; ) drop
+	dup ob inv lreg@ +? ( 2drop ; ) drop
+	1 swap << dyi or 'dyi ! ;
+
+:adddie | m i -- m i ; add the register of the input i , when it dies here
+	1 over << dyi and 0? ( drop ; ) drop
+	dup ob inv lreg@ -? ( drop ; )
+	1 swap << rot or swap ;
+
 :op.back | k --
 	'ob !
 	0 ( f.no ob tf@ <?
@@ -700,7 +713,10 @@
 		1+ ) drop
 	0 ( f.no ob tf@ <? dup ob ouid rel 1+ ) drop
 	commute
-	0 ( f.ni ob tf@ <? dup in.back 1+ ) drop ;
+	0 'dyi ! 0 ( f.ni ob tf@ <? dup dying? 1+ ) drop
+	0 ( f.ni ob tf@ <? dup in.back 1+ ) drop
+	0 0 ( f.ni ob tf@ <? adddie 1+ ) drop
+	f.dies ob op@ lset ;
 
 |---------------------------------------------------------------
 | PASS 2c : spill of a value ( the tape is copied to tape2 with the store and the reloads , and back )
@@ -861,7 +877,10 @@
 	t.in calcrin
 	0 ( ni <? dup resolve2 1+ ) drop
 	0 ( no <? dup o2.one 1+ ) drop
-	frame ,rbp+ tpl frame neg ,rbp+
+	frame ,rbp+
+	f.row rf@ 59 findchar 0? ( f.dies rf@ 'opt.dies ! ) drop	| one instruction only
+	tpl 0 'opt.dies !
+	frame neg ,rbp+
 	0 ( no <? dup o2.copy 1+ ) drop ;
 
 :emit2.all | --

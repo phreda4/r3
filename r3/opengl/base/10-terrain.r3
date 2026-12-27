@@ -10,10 +10,13 @@
 ^r3/lib/sdl2gl.r3
 
 ^r3/opengl/shaderobj.r3
+^r3/opengl/glorbit.r3
+^r3/opengl/shcomun.r3
+^r3/lib/glutil.r3
 
 |-------------------------------------
 :glinit
-	"10-terrain | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
+	"10-terrain | Mouse: rotar | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
 	
 	glInfo	
 	GL_DEPTH_TEST glEnable 
@@ -36,10 +39,10 @@
 	
 #pEye 0.0 -10.0 10.0
 #pTo 0 0 0
-#pUp 0 1.0 0
+#pUp 0 0 1.0
 
 :eyecam
-	'pEye 'pTo 'pUp mlookat 'fview mcpyf ;
+	'pEye orbitz 'orbeye 'pTo 'pUp mlookat 'fview mcpyf ;
 
 :initvec
 	matini
@@ -180,9 +183,8 @@
 
 :genfloor
 	
-	"r3/opengl/shader/height.fs" 
-	"r3/opengl/shader/height.vs" 
-	loadShaders 
+	'shheight
+	loadShaderv 
 	
 	dup "aPos" glGetAttribLocation 'IDpos !
 	dup "aNormal" glGetAttribLocation 'IDnor !
@@ -318,21 +320,15 @@ here 'ftex !
 	;
 	
 |------ vista
-#xm #ym
-#rx #ry
-
-:dnlook
-	SDLx SDLy 'ym ! 'xm ! ;
 
 :movelook
-	SDLx SDLy
-	ym over 'ym ! - neg 7 << 'rx +!
-	xm over 'xm ! - 7 << neg 'ry +!  ;
+	mvorbit eyecam ;
 
 |--------------	
 :main
 	gui
-	'dnlook 'movelook onDnMove
+	0 0 sw sh guiBox
+	'dnorbit 'movelook onDnMove
 
 	$4100 glClear | color+depth
 	

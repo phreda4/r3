@@ -33,7 +33,12 @@
 #jstk * 256		|----- places to come back to: 32 offsets
 #jname * 8192	| and the file of each one (256 bytes each)
 #jn 0			| how many
+#cacheyl	| linea de scrini>, cache
+#cachepi
 #fwhole 0		| 1 = find only whole words (the find text is a word of the code)
+
+::tupath= | a b -- 1/0 ; same file: the whole path (=s stops at the first blank)
+	2dup = 0? ( nip nip ; ) drop swap = ;
 
 :ubackc | adr -- adr' ; primer byte del caracter utf8, sin pasar de fuente
 	utf8lead fuente max ;
@@ -72,101 +77,96 @@
 	0 dup 'inisel ! 'finsel ! ; 
 	
 |----- edit
-:lins | c -- ; inserta c en cursor y avanza
-	fuente> dup 1+ swap $fuente over - 1+ cmove>
-	fuente> c!
-	1 '$fuente +!
-	1 'fuente> +! ;
-
-:lover | c --
-	fuente> c!+ 'fuente> ! ;
-
-#modo 'lins
+#modo		| 0 = insertar, 1 = sobreescribir
 
 :clearundo
 	undobuffer dup 'undobuffer> ! 'undobuffer< ! ;
 
-:undoroom | n -- flag ; lugar para n registros (si no hay, vacia el historial)
-	3 <<
-	dup undobuffer> + undobuffer $8000 + <=? ( 2drop 1 ; ) drop
-	clearundo
-	$8000 <=? ( drop 1 ; ) drop 0 ;
+|---- un historial por archivo (8, se reusa el que hace mas que no se usa)
+#ubase			| 8 buffers de 128kb
+#utab * 256		| por buffer: undobuffer> undobuffer< hash-del-texto ultimo-uso
+#unames * 2048	| y el archivo (256 bytes cada uno)
+#ucur -1		| buffer en uso
+#uclock #uold
 
-|---- undo/redo: registros de 8 bytes [pos:32][char:8][tipo:8]
-|  tipo bit7 = unido al registro anterior (se deshace junto)
-|  0 INS  char insertado en pos     undo: borra          redo: inserta
-|  1 DEL  char borrado de pos       undo: inserta        redo: borra
-|  2 BACK char borrado de pos       undo: inserta        redo: borra
-|         (cursor queda tras el char al deshacer)
-|  3 OVR  char reemplazado en pos   undo/redo: intercambian el char
-#ut #uc #up #uf		| registro en preparacion
-#lt #lp			| ultimo registro: tipo y pos
-#ua #ud #uend		| direccion del registro / del texto / limite
+:uslot | i -- adr
+	5 << 'utab + ;
+
+:uname | i -- adr
+	8 << 'unames + ;
+
+|---- undo/redo: cada registro es "en pos quitar ndel bytes y poner nins"
+|  [pos:32][ndel:32][nins:32][bytes quitados][bytes puestos][cola:32]
+|  cola = tamanio del registro | tipo << 24 | $80000000 si va unido al anterior
+|  tipo 0 paso suelto  1 tecleo  2 back  3 del  (solo 1..3 se unen con su igual)
 #unj			| 1 = no unir con el registro anterior (tras undo/redo)
+#upos #udel #uins	| el registro en curso
+#uadr #ukind #utail
+#sa #sd #ss #sn		| parametros de splice
 
 :cpos | -- pos ; offset del cursor
 	fuente> fuente - ;
 
-:lastrec | -- ; lt lp del ultimo registro (lt=-1 si no hay)
-	-1 'lt !
-	undobuffer> undobuffer =? ( drop ; )
-	8 - @ dup $7f and 'lt ! 16 >> $ffffffff and 'lp ! ;
+:tailmv | -- dst src cnt ; lo que sigue a lo quitado, con su 0
+	sa sn + sa sd + $fuente over - 1+ ;
 
-:joinable? | -- flag ; se une al registro anterior (racha de palabra)
+:movetail | --
+	sn sd >? ( drop tailmv cmove> ; ) drop tailmv cmove ;
+
+:splice | adr ndel src nins -- ; en adr quita ndel bytes y pone nins desde src
+	'sn ! 'ss ! 'sd ! 'sa !
+	movetail
+	sa ss sn cmove
+	sn sd - '$fuente +!
+	sa cachepi <? ( 0 'cachepi ! ) drop ;
+
+:urhead | rec --
+	d@+ 'upos ! d@+ 'udel ! d@ 'uins ! ;
+
+:recsize | rec -- size
+	dup 4 + d@ swap 8 + d@ + 16 + ;
+
+:undoroom | size -- ; descarta los registros mas viejos hasta que entre (size <= $20000)
+	undobuffer ( undobuffer> over - pick2 + $20000 >? drop dup recsize + ) drop
+	nip undobuffer =? ( drop ; )
+	undobuffer over undobuffer> over - cmove
+	undobuffer - neg 'undobuffer> +! ;
+
+:jtype | rec -- flag ; sigue al texto del anterior y no es un espacio
+	dup d@ swap 8 + d@ + upos <>? ( drop 0 ; ) drop
+	uadr c@ $ff and 32 >? ( drop $80000000 ; ) drop 0 ;
+
+:jkind | rec -- flag
+	ukind
+	1 =? ( drop jtype ; )
+	2 =? ( drop d@ upos udel + =? ( drop $80000000 ; ) drop 0 ; )
+	drop d@ upos =? ( drop $80000000 ; ) drop 0 ;
+
+:joinflag | -- 0/$80000000
 	unj 1? ( drop 0 ; ) drop
-	lt ut <>? ( drop 0 ; ) drop
-	ut 1 =? ( drop lp up =? ( drop 1 ; ) drop 0 ; )		| DEL: misma pos
-	2 =? ( drop lp 1- up =? ( drop 1 ; ) drop 0 ; )		| BACK: pos anterior
-	0? ( drop lp 1+ up =? ( drop uc 32 >? ( drop 1 ; ) ) drop 0 ; )	| INS: contigua, sin espacio
-	drop 0 ;
+	ukind 0? ( ; ) drop
+	undobuffer> undobuffer =? ( drop 0 ; ) drop
+	undobuffer> 4 - d@
+	dup 24 >> $7f and ukind <>? ( 2drop 0 ; ) drop
+	$ffffff and undobuffer> swap - jkind ;
 
-:joinflag | -- 0/$80 ; uf: 0 auto, 1 unir, -1 paso nuevo
-	uf -? ( drop 0 ; ) 0? ( drop joinable? ) 1? ( drop $80 ; ) drop 0 ;
+:urec | -- ; graba el registro en curso (antes de aplicarlo) e invalida redo
+	udel uins + 16 +
+	$20000 >? ( drop clearundo ; )
+	dup undoroom
+	ukind 24 << or joinflag or 'utail !
+	upos undobuffer> d!+ udel swap d!+ uins swap d!+
+	dup upos fuente + udel cmove udel +
+	dup uadr uins cmove uins +
+	utail swap d!+
+	dup 'undobuffer> ! 'undobuffer< ! ;
 
-:urec | force char type pos -- ; graba un registro e invalida redo
-	'up ! 'ut ! $ff and 'uc ! 'uf !
-	1 undoroom 0? ( drop ; ) drop
-	lastrec
-	joinflag ut or uc 8 << or up 16 << or
-	undobuffer> !+ 'undobuffer> !
+:edit | pos ndel adr nins tipo -- ; toda modificacion del texto pasa por aqui
+	'ukind ! 'uins ! 'uadr ! 'udel ! 'upos !
+	udel uins or 0? ( drop ; ) drop
+	urec
 	0 'unj !
-	undobuffer> 'undobuffer< ! ;
-
-:recsel | -- ; graba el borrado de la seleccion como un solo paso
-	finsel inisel - undoroom 0? ( drop ; ) drop
-	-1 inisel
-	( finsel <?
-		dup c@ rot swap 1 inisel fuente - urec
-		1+ 1 swap )
-	2drop ;
-
-:recins | pos n -- ; graba n bytes insertados desde pos como un solo paso
-	dup undoroom 0? ( 3drop ; ) drop
-	over + 'uend !
-	-1 swap
-	( uend <?
-		dup fuente + c@ rot swap 0 pick3 urec
-		1+ 1 swap )
-	2drop ;
-
-:delraw | adr -- ; borra el char bajo adr, no mueve cursor
-	dup 1+ $fuente over - 1+ cmove
-	-1 '$fuente +! ;
-
-:redoback	| repite un back
-	fuente> fuente <=? ( drop ; )
-	drop -1 'fuente> +!
-	fuente> delraw ;
-
-:back1 | force -- ; borra el byte anterior al cursor
-	fuente> fuente <=? ( 2drop ; )
-	1- dup c@ swap fuente - 2 swap urec
-	redoback ;
-
-:del1 | force -- ; borra el byte bajo el cursor
-	fuente> $fuente >=? ( 2drop ; )
-	dup c@ swap fuente - 1 swap urec
-	fuente> delraw ;
+	upos fuente + udel uadr uins splice ;
 
 :<<13 | a -- a
 	( fuente >=?
@@ -188,9 +188,6 @@
 :emitcur
 	13 =? ( drop 1 'ycursor +! 0 'xcursor ! ; )
 	cwidth 'xcursor +! ;
-
-#cacheyl
-#cachepi
 
 :getcacheini |  -- pantanini>
 	scrini> cachepi =? ( cacheyl 'ylinea ! ; ) drop
@@ -243,6 +240,19 @@
 
 ::tuiposq! | pos --
 	scrini> scrend> in? ( 'fuente> ! cursorpos ; ) tuipos! ;
+
+:center | --	; the line of the cursor goes to the middle of the panel
+	fuente> fh 2/ lineasup 'scrini> !
+	$fuente 1+ 'scrend> !		| fixcur keeps this view until it is drawn
+	cursorpos ;
+
+::tuiposm! | pos -- ; cursor there, not near the top or bottom edge of the panel
+	'fuente> !
+	cursorpos
+	ycursor ylinea -			| row in the panel
+	fh 2 >> <? ( drop center ; )
+	fh fh 2 >> - >=? ( drop center ; )
+	drop ;
 		
 |-----------
 :linecol | adr -- col 
@@ -300,6 +310,32 @@
 :fin13 | -- ; queda solo cr al fin de linea
 	fuente only13 1- '$fuente ! ;
 
+:uleave | -- ; guarda el estado del historial, el texto todavia es el del archivo
+	ucur -? ( drop ; )
+	uslot undobuffer> swap !+ undobuffer< swap !+ fuente simplehash swap ! ;
+
+:ufind | -- i ; el buffer de filename, si no el mas viejo
+	0 ( 8 <? dup uname 'filename tupath= 1? ( drop ; ) drop 1+ ) drop
+	0 'uold !
+	1 ( 8 <? dup uslot 24 + @ uold uslot 24 + @ <? ( over 'uold ! ) drop 1+ ) drop
+	uold ;
+
+:ukeep | i -- flag ; el buffer tiene el historial de este mismo texto
+	dup uname 'filename tupath= 0? ( nip ; ) drop
+	uslot 16 + @ fuente simplehash =? ( drop 1 ; ) drop 0 ;
+
+:urestore | i --
+	dup ukeep 1? ( drop uslot @+ 'undobuffer> ! @ 'undobuffer< ! ; ) drop
+	'filename swap uname strcpy
+	clearundo ;
+
+:uenter | -- ; recupera el historial del archivo si el texto no cambio
+	ufind dup 'ucur !
+	dup 17 << ubase + 'undobuffer !
+	dup urestore
+	uslot 24 + 1 'uclock +! uclock swap !
+	1 'unj ! ;
+
 :rewind | -- ; vista y cursor al inicio
 	0 'cachepi !	| otro texto: recalcular la linea de arriba
 	0 'xlinea !
@@ -307,9 +343,10 @@
 	clearundo ;
 
 :loadtxt | -- ; cargar texto
+	uleave
 	fuente 'filename 
 	load 0 swap c!
-	fin13 rewind
+	fin13 rewind uenter
 	fuente simplehash 'hashfile !
 	;
 
@@ -503,12 +540,20 @@
 	finsel inisel - neg 'fuente> +! ;
 
 :remsel
-	inisel 0? ( drop ; )
-	recsel
-	finsel $fuente over - 1+ cmove
-	finsel inisel - neg '$fuente +!
-	cursordel sele
-	0 'cachepi ! ;
+	inisel 0? ( drop ; ) drop
+	inisel fuente - finsel inisel - 0 0 0 edit
+	cursordel sele ;
+
+:selrange | -- pos ndel ; lo que reemplaza el texto nuevo: la seleccion si el cursor la toca
+	inisel 0? ( drop cpos 0 ; ) drop
+	fuente> inisel <? ( drop remsel cpos 0 ; )
+	finsel >? ( drop remsel cpos 0 ; ) drop
+	inisel fuente - finsel inisel - ;
+
+:replsel | adr nins tipo -- ; escribe sobre la seleccion como un solo paso
+	>r >r >r selrange r> r> r> edit
+	upos uins + fuente + 'fuente> !
+	sele ;
 
 :txtcopy
 	inisel 0? ( drop ; )
@@ -523,55 +568,29 @@
 	txtcopy remsel ;
 
 :txtpaste
-	remsel
 	here pasteclipboard
 	here only13 drop here pastefix
-	here count 0? ( 2drop ; ) 
-	fuente> dup pick2 + swap | from count to+ 
-	$fuente over - 1+ cmove>	| clip cnt
-	fuente> -rot | f clip cnt
-	dup '$fuente +!
-	cmove
-	fuente> fuente - here count nip recins
-	here count nip 'fuente> +!
-	;
-		
+	here here count nip 0 replsel ;
+
 |-------------
-
-:uget | adr -- ; decodifica el registro en ut uc up
-	dup 'ua ! @
-	dup $7f and 'ut !
-	dup 8 >> $ff and 'uc !
-	16 >> $ffffffff and 'up ! ;
-
-:undo1 | adr -- ; deshace un registro
-	uget up fuente + 'ud !
-	ut
-	0? ( drop ud delraw ud 'fuente> ! ; )				| INS: borra
-	1 =? ( drop ud 'fuente> ! uc lins ud 'fuente> ! ; )		| DEL: reinserta, cursor en pos
-	2 =? ( drop ud 'fuente> ! uc lins ; )				| BACK: reinserta, cursor tras el char
-	drop uc ud swapchar ua 1+ c! ud 'fuente> ! ;			| OVR: restaura, guarda el otro
-
-:redo1 | adr -- ; rehace un registro
-	uget up fuente + 'ud !
-	ut
-	0? ( drop ud 'fuente> ! uc lins ; )				| INS: inserta
-	1 =? ( drop ud delraw ud 'fuente> ! ; )			| DEL: borra
-	2 =? ( drop ud delraw ud 'fuente> ! ; )			| BACK: borra
-	drop uc ud swapchar ua 1+ c! ud 1+ 'fuente> ! ;		| OVR: reescribe, avanza
 
 :undostep | -- flag ; deshace un registro; flag<>0 si seguia unido al anterior
 	undobuffer> undobuffer =? ( drop 0 ; ) drop
-	undobuffer> 8 - dup 'undobuffer> !
-	dup undo1
-	@ $80 and ;
+	undobuffer> 4 - d@ dup 'utail !
+	$ffffff and neg 'undobuffer> +!
+	undobuffer> urhead
+	upos fuente + uins undobuffer> 12 + udel splice
+	upos fuente + utail 24 >> $7f and 2 =? ( swap udel + swap ) drop 'fuente> !
+	utail $80000000 and ;
 
 :redostep | -- flag ; rehace un registro; flag<>0 si el siguiente esta unido
 	undobuffer> undobuffer< =? ( drop 0 ; ) drop
-	undobuffer> dup redo1
-	8 + dup 'undobuffer> !
-	undobuffer< =? ( drop 0 ; )
-	@ $80 and ;
+	undobuffer> urhead
+	upos fuente + udel undobuffer> 12 + udel + uins splice
+	upos uins + fuente + 'fuente> !
+	udel uins + 16 + 'undobuffer> +!
+	undobuffer> undobuffer< =? ( drop 0 ; )
+	dup recsize + 4 - d@ $80000000 and ;
 
 :controlz | undo (un paso = registros unidos)
 	sele 1 'unj !
@@ -583,13 +602,14 @@
 
 :backu | borra el caracter utf8 anterior
 	fuente> fuente <=? ( drop ; )
-	dup 1- ubackc -
-	( 1? 1- 0 back1 ) drop ;
+	dup 1- ubackc				| cur ini
+	dup fuente - rot rot -			| pos n
+	0 0 2 edit
+	upos fuente + 'fuente> ! ;
 
 :delu | borra el caracter utf8 bajo el cursor
 	fuente> $fuente >=? ( drop ; )
-	utf8next fuente> -
-	( 1? 1- 0 del1 ) drop ;
+	utf8next fuente> - cpos swap 0 0 3 edit ;
 
 :kdel
 	inisel 0? ( drop delu ; )
@@ -600,8 +620,8 @@
 	drop remsel ;
 	
 :chmode
-	modo 'lins =? ( drop 'lover 'modo ! .ovec ; )
-	drop 'lins 'modo ! .insc ;
+	modo 1 xor dup 'modo !
+	drop .ovec ;	| el cursor es siempre bloque; el modo se ve en la barra
 
 |---- places to come back to: go to definition and find save the place, tuejback goes back
 :lstart | adr -- adr' ; start of the line
@@ -615,7 +635,7 @@
 
 :jsame? | pos -- pos 0/1 ; the last saved place is in the line of pos
 	jn 0? ( ; ) drop
-	jn 1- jnam 'filename =s 0? ( ; ) drop
+	jn 1- jnam 'filename tupath= 0? ( ; ) drop
 	jn 1- 3 << 'jstk + @ fuente + lstart over fuente + lstart = ;
 
 :jpushpos | pos -- ; saves a place (not twice in the same line; with 32, the oldest goes away)
@@ -631,7 +651,7 @@
 	jn ;
 
 :jfile | i -- i ; if the place i is in another file: saves this one and loads it
-	dup jnam 'filename =s 1? ( drop ; ) drop
+	dup jnam 'filename tupath= 1? ( drop ; ) drop
 	savetxt dup jnam 'filename strcpy loadtxt ;
 
 ::tuefile | -- str ; the file in the editor
@@ -756,7 +776,7 @@
 #ia 0 #in 0 #jo 0 #jm 0
 
 :jshift1 | i --
-	dup jnam 'filename =s 0? ( 2drop ; ) drop
+	dup jnam 'filename tupath= 0? ( 2drop ; ) drop
 	3 << 'jstk + dup @ jo >=? ( jm + dup pick2 ! ) 2drop ;
 
 :jshift | off n -- ; the saved places at or after off go n bytes forward
@@ -766,10 +786,7 @@
 ::tueinsat | 'str adr --
 	'ia ! dup count nip 'in !
 	in 0? ( 2drop ; ) drop
-	ia in + ia $fuente ia - 1+ cmove>
-	ia swap in cmove
-	in '$fuente +!
-	ia fuente - in recins
+	ia fuente - 0 rot in 0 edit
 	ia fuente - in jshift
 	fuente> ia >=? ( in 'fuente> +! ) drop
 	scrini> ia >=? ( in 'scrini> +! ) drop
@@ -787,9 +804,7 @@
 	[PGDN] =? ( kpgdn sele )
 	;
 	
-:ovwchar | c -- ; graba el char viejo (OVERWRITE) y sobreescribe
-	0 fuente> c@ 3 cpos urec
-	lover ;
+#uch			| el byte que se escribe
 
 :canover | c -- c f ; sobreescribir solo ascii sobre ascii
 	$80 >=? ( 0 ; )
@@ -798,17 +813,16 @@
 	c@ $ff and $80 >=? ( drop 0 ; )
 	13 =? ( drop 0 ; ) drop -1 ;
 
-:insins | c -- ; inserta SIEMPRE (modo lins) y graba INS
-	0 swap 0 cpos urec
-	uc lins ;
+:insins | -- ; inserta uch
+	'uch 1 1 replsel ;
 
-:insertchar | c -- ; inserta o sobreescribe c, grabando undo/redo
+:insertchar | c -- ; inserta o sobreescribe c
+	'uch c!
+	modo 0? ( drop insins ; ) drop
 	remsel
-	modo 'lover =? (
-		drop				| c
-		canover 1? ( drop ovwchar ; )	| ascii sobre ascii -> overwrite
-		drop insins ; )			| resto -> insert real
-	drop insins ;
+	'uch c@ $ff and canover 0? ( 2drop insins ; ) 2drop
+	cpos 1 'uch 1 0 edit
+	1 'fuente> +! ;
 
 :typeutf | key n -- ; inserta un caracter utf8 completo
 	( 1? 1- swap dup $ff and insertchar 8 >> swap ) 2drop fixpos ;
@@ -863,7 +877,8 @@
 	fx xcursor + xlinea - nlw +
 	fy ycursor ylinea - 0 max fh 1- min +	| fila dentro del widget
 	.at .savec
-	modo 'lins =? ( drop .insc ; ) drop .ovec 
+	|.ovec = bloque en los dos modos
+	.ovec 
 	;
 	
 ::tuEditCode 
@@ -884,14 +899,18 @@
 	modocolor
 	fixpos
 	scrini> drawlines 'scrend> !
-	tuEditShowCursor ;
+	tuEditShowCursor
+	.blockc ;	| read only: steady block, it may be redrawn all the time
 
 ::tuReadCodeMono
 	modomono
 	scrini> drawlines 'scrend> ! ;
 	
-::tuecursor.
-	xcursor 1+ ycursor 1+ "%d:%d" sprint ;	| line:column (the first % takes the last value)
+:modename | -- str
+	modo 1? ( drop "OVR" ; ) drop "INS" ;
+
+::tuecursor. | -- str ; line:column and mode (the first % takes the last value)
+	modename xcursor 1+ ycursor 1+ "%d:%d %s" sprint ;
 	
 ::TuLoadMem | "" --
 	fuente strcpy
@@ -934,9 +953,9 @@
 	dup 'fuente> !
 	dup '$fuente !
 	$3ffff +			| 256kb texto
-	dup 'undobuffer !
+	dup 'ubase ! dup 'undobuffer !
 	clearundo
-	$8000 +				| 32kb undo/redo (4096 registros)
+	$100000 +			| 8 historiales de 128kb
 	'here ! | -- FREE
 	mark 
 ;

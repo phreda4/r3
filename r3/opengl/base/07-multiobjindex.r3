@@ -10,6 +10,8 @@
 ^r3/lib/sdl2gl.r3
 
 ^r3/opengl/ogl2util.r3
+^r3/opengl/glorbit.r3
+^r3/lib/glutil.r3
 
 |--------------------- shader
 #programID 
@@ -21,9 +23,8 @@
 #textureID
 
 :Shader1 | 'vars "vert" "frag" -- nro
-	"r3/opengl/shader/StandardShading.frag" 
-	"r3/opengl/shader/StandardShading.vert" 
-	loadShaders | "fragment" "vertex" -- idprogram
+	'shstandard
+	loadShaderv | "fragment" "vertex" -- idprogram
 	dup "MVP" glGetUniformLocation 'MatrixID !
 	dup "V" glGetUniformLocation 'ViewMatrixID !
 	dup "M" glGetUniformLocation 'ModelMatrixID !		
@@ -142,7 +143,7 @@
 
 |-------------------------------------
 :glinit
-	"07-multiobjindex | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
+	"07-multiobjindex | Mouse: rotar | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
 
 	glInfo	
 	GL_DEPTH_TEST glEnable 
@@ -162,16 +163,7 @@
     SDL_Quit ;
 	
 |------ vista
-#xm #ym
-#rx #ry
 
-:dnlook
-	SDLx SDLy 'ym ! 'xm ! ;
-
-:movelook
-	SDLx SDLy
-	ym over 'ym ! - neg 7 << 'rx +!
-	xm over 'xm ! - 7 << neg 'ry +!  ;
 
 
 #mateye * 128
@@ -182,8 +174,11 @@
 #pUp 0 1.0 0
 
 :eyecam
-	 'pEye 'pTo 'pUp mlookat  | eye to up -- 
+	 'pEye orbit 'orbeye 'pTo 'pUp mlookat  | eye to up -- 
 	'mateye mcpy ;
+
+:movelook
+	mvorbit eyecam ;
 
 :initvec
 	matini
@@ -275,7 +270,8 @@
 |--------------	
 :main
 	gui
-	'dnlook 'movelook onDnMove
+	0 0 sw sh guiBox
+	'dnorbit 'movelook onDnMove
 
 	$4100 glClear | color+depth
 	'arrayobj p.draw

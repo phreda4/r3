@@ -30,6 +30,9 @@
 ##nout 0			| instructions written
 
 #rbd 0				| pending displacement: real rbp + rbd = logical rbp
+##opt.dies 0			| registers that die in the op that is written now
+#h0k 0				| 1 = a load waits in hold0 , under the held line
+#hold0 * 256
 #pda 0				| the same for A ( r14 ) : add r14,K not written yet
 #pdb 0				| and for B ( r15 )
 #ibuf * 256			| rewritten instruction
@@ -184,7 +187,15 @@
 #fops "add" "sub" "and" "or" "xor" "neg" ( 0 )
 
 
+#jh 0				| 1 = a jcc waits in pend0 : the pending call may end as a jmp
+#pend0 * 256
+
+:jcout | -- ; the waiting jcc is written
+	jh 1? ( 'pend0 emit1 0 'jh ! ) drop ;
+
 :pflush0 | -- ; the held line and the pending lines go to the output as they are
+	jcout
+	h0k 1? ( 'hold0 emit1 0 'h0k ! ) drop
 	hk 1? ( 'hold emit1 0 'hk ! ) drop
 	pk 0? ( drop ; )
 	'pend emit1
@@ -195,6 +206,9 @@
 	0 'trk ! pflush0 ;
 
 :emitjmp | -- ; the pending call becomes jmp
+	jh 1? ( drop						| hold both : cclose may join them
+		"jmp " 'pend2 strcpy 'pend 5 + 'pend2 strcat
+		'pend0 'pend strcpy 3 'pk ! 0 'jh ! ; ) drop
 	o.tab "jmp " ,s 'pend 5 + ,s o.nl
 	1 'nout +! 0 'pk ! ;
 
@@ -230,15 +244,17 @@
 	rbd -? ( drop 1 ; ) drop 0 ;
 
 :i.ret | t --
-	tailfix? 1? ( 2drop flushadd emitjmp 1 'dead ! ; ) drop
+	tailfix? 1? ( 2drop rbd 1? ( jcout ) drop flushadd emitjmp 1 'dead ! ; ) drop
 	pk 1 =? ( rbd 0? ( 3drop emitjmp 1 'dead ! ; ) drop ) drop
 	pk 4 =? ( rbd 0? ( 3drop emitjmp 1 'dead ! ; ) drop ) drop
 	pflush flushadd emit1 1 'dead ! ;
 
 :i.call | t --
+	pk 2 =? ( rbd 0? ( 2drop 'pend 'pend0 strcpy 'pend strcpy 1 'pk ! 0 'pkf ! 0 'trk ! 1 'jh ! ; ) drop ) drop
 	pflush flushadd 'pend strcpy 1 'pk ! 0 'pkf ! ;
 
 :i.callf | t -- ; "callf wN" : the same call , the callee does not read the stack
+	pk 2 =? ( rbd 0? ( 2drop 'pend 'pend0 strcpy "call w" 'pend strcpy 7 + 'pend strcat 1 'pk ! 1 'pkf ! 0 'trk ! 1 'jh ! ; ) drop ) drop
 	pflush flushadd "call w" 'pend strcpy 7 + 'pend strcat 1 'pk ! 1 'pkf ! ;
 
 :i.callx | t --
@@ -274,7 +290,8 @@
 	shp 1+ str>nro swap c@ 0? ( drop shl.add? 1? ( 2drop ; ) drop pflush 'pend strcpy 6 'pk ! ; )
 	2drop pflush emit1 ;
 
-:i.jmp | t --
+:i.jmp | t -- ; a tail call : jcc A , jmp wX , A: is also inverted
+	"jmp w" =pre 1? ( drop i.jmpl ; ) drop
 	pflush flushadd emit1 1 'dead ! ;
 
 :seq | a b -- f ; the two strings are equal
@@ -391,12 +408,77 @@
 	'sa 'hb seq 1? ( drop ; ) drop
 	ib "mov " ,s 'sa ,s "," ,s 'hb ,s ie hold.new ;
 
+|---------------------------------------------------------------
+| a load whose register is used once becomes a memory operand
+|   mov r,qword[X] ; op d,r                  ->  op d,qword[X]
+|   mov r,qword[X] ; op r,v ; mov qword[X],r ->  op qword[X],v
+| r must die there ( opt.dies , set by r3ir )
+|---------------------------------------------------------------
+#mops "add" "sub" "and" "or" "xor" ( 0 )
+
+:dies? | str -- f ; the value of the register str is not used after this op
+	0 'regs ( dup c@ 1? drop
+		pick2 over seq 1? ( 2drop nip 1 swap << opt.dies and ; ) drop
+		>>0 swap 1+ swap ) 4drop 0 ;
+
+:loadheld? | -- f ; the held line is mov reg,qword[..]
+	hk 0? ( ; ) drop
+	'hop "mov" seq 0? ( ; ) drop
+	'ha reg? 0? ( ; ) drop
+	'hb "qword[" =pre nip ;
+
+:loadfold? | -- f
+	loadheld? 0? ( ; ) drop
+	'sb 'ha seq 0? ( ; ) drop
+	'sa reg? 0? ( ; ) drop
+	'sa 'ha seq 1? ( drop 0 ; ) drop
+	'sop 'mops inlist? 'sop "imul" seq or 'sop "cmp" seq or 0? ( ; ) drop
+	'sb dies? ;
+
+:loadfold | --
+	ib 'sop ,s " " ,s 'sa ,s "," ,s 'hb ,s ie
+	0 'hk ! hold.new ;
+
+| the second case : first keep the load under the operation
+:rmw? | -- f ; held = mov r,qword[X] , new = op r,v
+	loadheld? 0? ( ; ) drop
+	h0k 1? ( drop 0 ; ) drop
+	'sop 'mops inlist? 0? ( ; ) drop
+	'sa 'ha seq 0? ( ; ) drop
+	'sb reg? 'sb dec? or 0? ( ; ) drop
+	'sb 'ha seq 1? ( drop 0 ; ) drop
+	'hb 'ha findstr 0? ( drop 1 ; ) drop 0 ;
+
+:rmw.keep | --
+	'hold 'hold0 strcpy 1 'h0k !
+	cur 'hold strcpy 1 'hk !
+	'hold 'hop 'ha 'hb split
+	tr.upd ;
+
+#r0 * 64 #x0 * 256 #y0 * 64
+:rmw.store? | -- f ; held = op r,v over a load , new = mov qword[X],r and r dies
+	h0k 0? ( ; ) drop
+	hk 0? ( ; ) drop
+	'sop "mov" seq 0? ( ; ) drop
+	'hold0 'y0 'r0 'x0 split
+	'sa 'x0 seq 0? ( ; ) drop
+	'sb 'r0 seq 0? ( ; ) drop
+	'ha 'r0 seq 0? ( ; ) drop
+	'sb dies? ;
+
+:rmw.store | --
+	ib 'hop ,s " " ,s 'x0 ,s "," ,s 'hb ,s ie
+	0 'hk ! 0 'h0k ! hold.new ;
+
 :hold.in | t -- ; a plain instruction
 	dup 'cur ! 'sop 'sa 'sb split
 	movmov? 1? ( drop ; ) drop
 	testelim? 1? ( drop ; ) drop
 	leafuse? 1? ( drop leagen tr.upd ; ) drop
 	reload? 1? ( drop reload ; ) drop
+	rmw.store? 1? ( drop rmw.store ; ) drop
+	loadfold? 1? ( drop loadfold ; ) drop
+	rmw? 1? ( drop rmw.keep ; ) drop
 	pflush0 cur 'hold strcpy 1 'hk !
 	'hold 'hop 'ha 'hb split
 	tr.upd ;
@@ -471,7 +553,15 @@
 	"acall" =pre 1? ( drop pflush0 flushA flushB ; ) drop
 	"cinvoke" =pre 1? ( drop pflush0 flushA flushB ; ) drop ;
 
+:zreg? | str -- f ; "r..,0" with a 64 bit register
+	dup c@ $72 <>? ( 2drop 0 ; ) drop
+	44 findchar 0? ( ; )
+	dup 1- c@ $64 =? ( 2drop 0 ; ) $62 =? ( 2drop 0 ; ) $77 =? ( 2drop 0 ; ) drop
+	1+ "0" seq ;
+
 :ins1 | "instr" -- ; the normal path
+	"sub " =pre 1? ( drop dup 4 + zreg? 1? ( 2drop ; ) ) drop		| add and sub of 0
+	"add " =pre 1? ( drop dup 4 + zreg? 1? ( 2drop ; ) ) drop
 	"add rbp," =pre 1? ( drop 8 + parsemul 'rbd +! ; ) drop
 	"sub rbp," =pre 1? ( drop 8 + parsemul neg 'rbd +! ; ) drop
 	"add r14," =pre 1? ( drop dup 8 + dec? 1? ( drop 8 + str>nro nip 'pda acc ; ) ) drop
@@ -565,7 +655,7 @@
 	emitl ;
 
 ::opt.clear | -- ; the state of the optimizer ( the counters stay )
-	0 'rsa ! 0 'rsk ! 0 'rbd ! 0 'pda ! 0 'pdb ! 0 'pk ! 0 'dead ! 0 'plb ! 0 'hk ! 0 'trk ! ;
+	0 'jh ! 0 'h0k ! 0 'opt.dies ! 0 'rsa ! 0 'rsk ! 0 'rbd ! 0 'pda ! 0 'pdb ! 0 'pk ! 0 'dead ! 0 'plb ! 0 'hk ! 0 'trk ! ;
 
 ::opt.reset | --
 	0 'nins ! 0 'nout ! opt.clear ;

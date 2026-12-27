@@ -14,7 +14,6 @@
 
 #shaderd
 :initshaders
-	|"r3/opengl/shader/anim_model.sha" loadShader 'shaderd !
 	|0 shaderd "texture_diffuse1" shader!i
 	;
 	
@@ -143,6 +142,7 @@
 |--------------	
 :main
 	gui
+	0 0 sw sh guiBox
 	'dnlook 'movelook onDnMove
 
 	$4100 glClear | color+depth

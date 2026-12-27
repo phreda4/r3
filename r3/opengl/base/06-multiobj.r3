@@ -10,6 +10,8 @@
 ^r3/lib/sdl2gl.r3
 
 ^r3/opengl/ogl2util.r3
+^r3/opengl/glorbit.r3
+^r3/lib/glutil.r3
 
 |--------------------- shader
 #programID 
@@ -21,9 +23,8 @@
 #textureID
 
 :Shader1 | 'vars "vert" "frag" -- nro
-	"r3/opengl/shader/StandardShading.frag" 
-	"r3/opengl/shader/StandardShading.vert" 
-	loadShaders | "fragment" "vertex" -- idprogram
+	'shstandard
+	loadShaderv | "fragment" "vertex" -- idprogram
 	dup "MVP" glGetUniformLocation 'MatrixID !
 	dup "V" glGetUniformLocation 'ViewMatrixID !
 	dup "M" glGetUniformLocation 'ModelMatrixID !		
@@ -137,7 +138,7 @@
 	21 2 SDL_GL_SetAttribute |SDL_GL_CONTEXT_PROFILE_MASK,  SDL_GL_CONTEXT_PROFILE_COMPATIBILITY
 |	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 	
-	"06-multiobj | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
+	"06-multiobj | Mouse: rotar | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
 	glInfo	
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	
@@ -156,16 +157,7 @@
     SDL_Quit ;
 	
 |------ vista
-#xm #ym
-#rx #ry
 
-:dnlook
-	SDLx SDLy 'ym ! 'xm ! ;
-
-:movelook
-	SDLx SDLy
-	ym over 'ym ! - neg 7 << 'rx +!
-	xm over 'xm ! - 7 << neg 'ry +!  ;
 
 #pEye 2.2 0.0 0.0
 #pTo 0 0 0
@@ -214,7 +206,7 @@
 	'fmodelmat mcpyf | model matrix	>>
 	
 	|------- mov camara
-	mpush 'pEye 'pTo 'pUp mlookat m* | eye to up -- 
+	mpush 'orbeye 'pTo 'pUp mlookat m* | eye to up -- 
 
 	|------- perspective
 	'matcam mm* 	| cam matrix
@@ -263,9 +255,11 @@
 |--------------	
 :main
 	gui
-	'dnlook 'movelook onDnMove
+	0 0 sw sh guiBox
+	'dnorbit 'mvorbit onDnMove
 
 	$4100 glClear | color+depth
+	'pEye orbit
 	'arrayobj p.draw
 
 	SDL_windows SDL_GL_SwapWindow

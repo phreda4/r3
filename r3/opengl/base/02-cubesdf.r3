@@ -13,32 +13,26 @@
 #version 440 core
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
-layout(location=2) in vec3 aTan;
 uniform mat4 uMVP;
 uniform mat4 uModel;
 uniform vec3 uCamPos;
-out vec3 vWPos;
-out vec3 vWNrm;
-out vec3 vWTan;
-out vec3 vWBit;
-out vec3 vRayDir;
+out vec3 vPos;      // punto de la cara, en el espacio del cubo
+out vec3 vNrm;      // normal de la cara, en el espacio del cubo
+out vec3 vRayDir;   // rayo desde la camara, en el espacio del cubo
 void main(){
-    vec3 wp = vec3(uModel * vec4(aPos,1.0));
-    mat3 M3 = mat3(uModel);
-    vWPos   = wp;
-    vWNrm   = normalize(M3 * aNrm);
-    vWTan   = normalize(M3 * aTan);
-    vWBit   = cross(vWNrm, vWTan);
-    vRayDir = wp - uCamPos;
+    // uModel es solo rotacion: su inversa es la traspuesta
+    vec3 cam = transpose(mat3(uModel)) * uCamPos;
+    vPos    = aPos;
+    vNrm    = aNrm;
+    vRayDir = aPos - cam;
     gl_Position = uMVP * vec4(aPos,1.0);
 }
 @fragment---------------
 #version 440 core
-in vec3 vWPos;
-in vec3 vWNrm;
-in vec3 vWTan;
-in vec3 vWBit;
+in vec3 vPos;
+in vec3 vNrm;
 in vec3 vRayDir;
+uniform mat4  uModel;
 uniform vec3  uCamPos;
 uniform float uTime;
 out vec4 fc;
@@ -59,14 +53,9 @@ vec3 sdf_normal(vec3 p){
 }
 
 void main(){
-    vec3 N = normalize(vWNrm);
-    vec3 T = normalize(vWTan);
-    vec3 B = normalize(vWBit);
-
-    vec3 ro = vec3(dot(vWPos,T), dot(vWPos,B), 1.0);
-//	    vec3 ro = vec3(dot(uCamPos, T), dot(uCamPos, B), dot(uCamPos, N));
-    vec3 rw = normalize(vRayDir);
-    vec3 rd = vec3(dot(rw,T), dot(rw,B), dot(rw,N));
+    vec3 N  = normalize(vNrm);
+    vec3 ro = vPos;                 // el rayo entra por la cara
+    vec3 rd = normalize(vRayDir);
 
     float t   = 0.0;
     bool  hit = false;
@@ -74,8 +63,8 @@ void main(){
         vec3  p = ro + rd*t;
         float d = sdf(p);
         if(d < 0.001){ hit=true; break; }
-        if(p.z < 0.0 || t > 2.5) break;
         t += max(d, 0.005);
+        if(any(greaterThan(abs(ro + rd*t), vec3(1.001)))) break;  // salio del cubo
     }
 
     if(!hit){
@@ -83,9 +72,9 @@ void main(){
         return;
     }
 
+    mat3 M3    = mat3(uModel);
     vec3 p_hit = ro + rd*t;
-    vec3 sn_ts = sdf_normal(p_hit);
-    vec3 sn_w  = normalize(sn_ts.x*T + sn_ts.y*B + sn_ts.z*N);
+    vec3 sn_w  = normalize(M3 * sdf_normal(p_hit));
 
     vec3 face_col;
     vec3 an = abs(N);
@@ -95,10 +84,10 @@ void main(){
 
     vec3  L    = normalize(vec3(0.6, 1.0, 0.5));
     float diff = max(dot(sn_w, L), 0.0);
-    vec3  V    = normalize(uCamPos - vWPos);
+    vec3  V    = normalize(uCamPos - M3*p_hit);
     vec3  H    = normalize(L + V);
     float spec = pow(max(dot(sn_w,H),0.0), 32.0) * 0.4;
-    float ao   = clamp(1.0 - t*0.5, 0.2, 1.0);
+    float ao   = clamp(1.0 - t*0.25, 0.2, 1.0);
     vec3  lit  = face_col*(0.15 + diff*0.85)*ao + vec3(spec);
     fc = vec4(pow(max(lit,vec3(0.0)), vec3(1.0/2.2)), 1.0);
 }
@@ -250,7 +239,7 @@ void main(){
 	vp_asp | aspect
 	mproj
 	'fmvp mcpyf	 | >>MVP
-	time 0.1 *. f2fp 'ftime !
+	time 0.1 *. f2fp 'ftime d!
 	;
 
 :draw

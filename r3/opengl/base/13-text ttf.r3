@@ -4,6 +4,7 @@
 ^r3/lib/sdl2gfx.r3
 ^r3/lib/sdl2ttf.r3
 ^r3/opengl/shaderobj.r3
+^r3/lib/glutil.r3
 
 |-------------------------------------
 :glinit
@@ -21,10 +22,39 @@
 	
 #fontshader
 	
+#shfont1 "
+@fragment---------------
+#version 330 core
+in vec2 uv;
+uniform sampler2D u_FontTexture;
+uniform vec4 fgColor;
+out vec4 FragColor;
+
+void main()
+{
+//	float alpha = texture(u_FontTexture, uv).a;
+//	vec4 Fc = vec4(1,1,0.2,1);FragColor = vec4(Fc.rgb, alpha);
+	//FragColor = vec4(fgColor.rgb, alpha);
+	//FragColor = vec4(1,1,1,1);
+	FragColor = texture(u_FontTexture, uv);
+}
+@vertex-----------------
+#version 330 core
+layout (location = 0) in vec2 aPos;
+layout (location = 1) in vec2 uvIn;
+out vec2 uv;
+
+void main()
+{
+	gl_Position = vec4(aPos.x, aPos.y, 0.0, 1.0);
+	uv = uvIn;
+}
+@-----------------------
+"
+
 :initshaders
-	"r3/opengl/shader/font1.fs"
-	"r3/opengl/shader/font1.vs" 
-	loadShaders 'fontshader !
+	'shfont1
+	loadShaderv 'fontshader !
 	;	
 	
 #font

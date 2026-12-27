@@ -426,6 +426,8 @@
 		( wrd2token 1? ) drop 
 		
 		error 1? ( 2drop ; ) drop
+		| a block can't stay open at the end of its file
+		level 1? ( drop sst@ 3 << tok + @ 40 >>> src + "missing )" error! drop ; ) drop
 		
 		inc> 16 - <? ( dic> 'dic< ! ) | main source code mark
 		8 + ) drop 

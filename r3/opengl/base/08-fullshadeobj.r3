@@ -11,6 +11,7 @@
 ^r3/rimm/rimmgl.r3
 ^r3/rimm/rimmwid.r3
 ^r3/opengl/shaderobj.r3
+^r3/opengl/glorbit.r3
 
 #flpos [ 1.2 20.0 2.0 ] | light position
 #flamb [ 1.0 1.0 1.0 ] | ambi
@@ -26,7 +27,7 @@
 #pUp 0 1.0 0
 
 :eyecam
-	'pEye 'pTo 'pUp mlookat 'fview mcpyf ;
+	'pEye orbit 'orbeye 'pTo 'pUp mlookat 'fview mcpyf ;
 
 :initvec
 	matini
@@ -106,24 +107,15 @@
 	+obj ;
 
 |------ vista
-#xm #ym
-#rx #ry
 
-:dnlook
-	SDLx SDLy 'ym ! 'xm ! ;
-
-:movelook
-	SDLx SDLy
-	ym over 'ym ! - neg 7 << 'rx +!
-	xm over 'xm ! - 7 << neg 'ry +!  ;
 
 |--------------	
 :main
 	uiStart immFull
 	immMouse
 	1 =? ( sdlw 0.2 * 'pEye 16 + +! eyecam ) | over
-	2 =? ( dnlook )
-	3 =? ( movelook ) | active
+	2 =? ( dnorbit )
+	3 =? ( mvorbit eyecam ) | active
 	drop
 
 	SDLGLcls
@@ -176,7 +168,7 @@
 	
 |----------- BOOT
 :
-	"08-fullshadeobj | Rueda: zoom | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
+	"08-fullshadeobj | Mouse: rotar y zoom | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
 	glInfo	
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	

@@ -219,6 +219,7 @@ void main() {
 
 :main
 	gui
+	0 0 sw sh guiBox
 	'dnlook 'movelook onDnMove	
 	SDLGLcls
 	renderviews

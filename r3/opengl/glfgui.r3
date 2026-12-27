@@ -5,6 +5,7 @@
 ^r3/lib/3dgl.r3
 ^r3/lib/sdl2gl.r3
 ^r3/lib/glutil.r3
+^r3/opengl/shcomun.r3
 
 |-------------------------------------
 #fontshader	
@@ -27,8 +28,8 @@
 	sw 16 << 0 0 sh 16 << 1.0 0 mortho
 	'fwintext mcpyf
 	
-	"r3/opengl/shader/font2.sha" loadShader 'fontshader !
-	"r3/opengl/shader/basscr.sha" loadShader 'scrshader !
+	'shfont2 loadShaderv 'fontshader !
+	'shbasscr loadShaderv 'scrshader !
 	
 |	"media/img/font16x24.png" glImgFnt 'fontTexture !
 	"media/img/VGA8x16.png" glImgFnt 'fontTexture !

@@ -11,10 +11,11 @@
 ^r3/lib/sdl2gfx.r3
 
 ^r3/opengl/shaderobjins.r3
+^r3/opengl/glorbit.r3
 
 |-------------------------------------
 :glinit
-	"09-instances | Flechas, A/D: camara | Esc: salir" 800 600 SDLinitGL
+	"09-instances | Mouse: rotar | Flechas, A/D: camara | Esc: salir" 800 600 SDLinitGL
 	
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	
@@ -45,7 +46,7 @@
 #pUp 0 1.0 0
 
 :eyecam
-	'pEye 'pTo 'pUp mlookat 'fview mcpyf ;
+	'pEye orbit 'orbeye 'pTo 'pUp mlookat 'fview mcpyf ;
 
 :initvec
 	matini
@@ -118,8 +119,6 @@
 |--------------	
 #obj-rock
 #obj-lool
-#xm #ym
-#rx #ry
 
 :renderobj
 	|--- fill matrixs
@@ -140,18 +139,14 @@
 
 |------ vista
 
-:dnlook
-	SDLx SDLy 'ym ! 'xm ! ;
-
 :movelook
-	SDLx SDLy
-	ym over 'ym ! - neg 7 << 'rx +!
-	xm over 'xm ! - 7 << neg 'ry +!  ;
+	mvorbit eyecam ;
 
 |--------------	
 :main
 	gui
-	'dnlook 'movelook onDnMove
+	0 0 sw sh guiBox
+	'dnorbit 'movelook onDnMove
 
 	$4100 glClear | color+depth
 	renderobj

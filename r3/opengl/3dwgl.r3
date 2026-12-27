@@ -6,6 +6,8 @@
 ^r3/util/arr16.r3
 ^r3/lib/sdl2gl.r3
 ^r3/opengl/shaderobj.r3
+^r3/opengl/shcomun.r3
+^r3/lib/glutil.r3
 
 #listobj 0 0
 #listfx 0 0
@@ -98,9 +100,8 @@
 	
 :genfloor
 	10 'dif mem2float | 3+3+3+1
-	"r3/opengl/shader/height.fs" 
-	"r3/opengl/shader/height.vs" 
-	loadShaders 
+	'shheight
+	loadShaderv 
 	
 	dup "aPos" glGetAttribLocation 'IDpos !
 	dup "aNormal" glGetAttribLocation 'IDnor !

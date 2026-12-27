@@ -10,6 +10,7 @@
 ^r3/lib/sdl2gl.r3
 
 ^r3/lib/glutil.r3
+^r3/opengl/shcomun.r3
 
 |-------------------------------------
 #fontshader	
@@ -55,7 +56,7 @@
 
 :initshaders
 	800.0 0 0 600.0 1.0 -1.0 mortho 'fwintext mcpyf
-	"r3/opengl/shader/msdf.sha" loadShader 'fontshader !
+	'shmsdf loadShaderv 'fontshader !
 	"media/msdf/Roboto-bold" glLoadMsdf
 	;
 

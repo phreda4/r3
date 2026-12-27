@@ -1,162 +1,101 @@
 | OpenGl full shader mtl
 | PHREDA 2023
 
-^r3/lib/mem.r3
-^r3/lib/sdl2.r3
-^r3/lib/sdl2gl.r3
-^r3/lib/sdl2image.r3
-
-
-#frag
-#vert
-
-#t		| aux var
-
-:shCheckErr | ss --
-	dup GL_COMPILE_STATUS 't glGetShaderiv
-	t 1? ( 2drop ; ) drop
-	512 0 here glGetShaderInfoLog
-	here .println ;
-	
-:prCheckErr | ss --
-	dup GL_LINK_STATUS 't glGetProgramiv
-	t 1? ( 2drop ; ) drop
-	512 't here glGetProgramInfoLog
-	here .println ;
-
-| load shader/vertex shader and return id
-| free memory used - return 0 if fail
-::loadShaders | "fragment" "vertex" -- idprogram
-	here 16 + 	| room for 'vert and 'frag
-	dup 'vert !
-	swap LOAD vert =? ( 2drop 0 ; ) 
-	0 swap c!+ 
-	dup 'frag !
-	swap LOAD frag =? ( drop 0 ; )  
-	0 swap c!
-	frag vert here !+ !
-	
-	GL_VERTEX_SHADER glCreateShader dup 
-	dup 1 here 0 glShaderSource
-	dup glCompileShader 
-	dup GL_COMPILE_STATUS 't glGetShaderiv 
-	t 0? ( drop shCheckErr 0 ; ) drop
-	'vert !
-	
-	GL_FRAGMENT_SHADER glCreateShader dup
-	dup 1 here 8 + 0 glShaderSource
-	dup glCompileShader
-	dup GL_COMPILE_STATUS 't glGetShaderiv 
-	t 0? ( drop shCheckErr 0 ; ) drop
-	'frag ! 
-	
-	glCreateProgram |'programID !
-	dup vert glAttachShader
-	dup frag glAttachShader
-	dup glLinkProgram 
-	dup glValidateProgram
-	dup GL_LINK_STATUS 't glGetProgramiv 
-	t 0? ( drop prCheckErr 0 ; ) drop
-	
-	vert glDeleteShader
-	frag glDeleteShader
-	;
-	
-|--------------------------------
-|--- sdl2 surface
-|struct SDL_Surface
-|	flags           dd ? 0 dd ? 4
-|	?format        	dq ? 8 8
-|	w               dd ? 16 4
-|	h               dd ? 20 4
-|	pitch           dd ? 24 4 dd ? 28 4
-|	pixels          dq ? 32 8
-#surface
-:Surface->w surface 16 + d@ ;
-:Surface->h surface 20 + d@ ;
-:Surface->pixels surface 32 + @ ;
-:Surface->format->bpp surface 8 + @ 16 + c@ ;
-:GLBPP 
-	Surface->format->bpp 
-	32 =? ( drop GL_RGBA ; ) 
-	24 =? ( drop GL_RGB ; )
-	drop GL_RED ;
-	
-::glImgTex | "" -- texid
-	1 't glGenTextures
-    GL_TEXTURE_2D t glBindTexture
-	IMG_Load 'Surface !
-	GL_TEXTURE_2D 0 GLBPP Surface->w Surface->h 0 pick3 GL_UNSIGNED_BYTE Surface->pixels glTexImage2D
-	GL_TEXTURE_2D GL_TEXTURE_MIN_FILTER GL_LINEAR glTexParameteri
-	GL_TEXTURE_2D GL_TEXTURE_MAG_FILTER GL_LINEAR glTexParameteri
-|	Surface->w isPowerOf2
-|	Surface->h isPowerOf2 or 
-|	0? ( drop  
-|		gl.generateMipmap(gl.TEXTURE_2D);
-|		; ) drop 
-|	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-|	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-|	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-	t ;	
-	
-	
-#cc * 80
-#cc> 'cc
-
-::glColorTex | col -- texid
-	cc> d!+ 'cc> ! | store color (here)
-	1 't glGenTextures
-    GL_TEXTURE_2D t glBindTexture
-	GL_TEXTURE_2D 0 GL_RGBA 1 1 0 pick3 GL_UNSIGNED_BYTE cc> 4 - glTexImage2D
-	t ;
-	
-|--------------------- shaders
-#IDpos
-#IDnor
-#IDtex
+^r3/opengl/objcommon.r3
 
 #IDins | mat inst
-
-#IDlpos | vec3 Light.position;
-#IDlamb | vec3 Light.ambient;
-#IDldif | vec3 Light.diffuse;
-#IDlspe | vec3 Light.specular;
-
-#IDmamb | vec3 Material.ambient;
-#IDmdif | vec3 Material.diffuse;
-#IDmspe | vec3 Material.specular;    
-#IDmdifM | sampler2D Material.diffuseMap;
-#IDmspeM | sampler2D Material.specularMap;    	
-#IDmshi | float Material.shininess;
-
 #IDprojection	|uniform mat4 u_projection;
 #IDview			|uniform mat4 u_view;
-|#IDmodel		|uniform mat4 u_world;
-
-#shaderid
 #shaderidi
 
+#shmat1ins "
+@fragment---------------
+#version 330 core
+out vec4 FragColor;
+
+struct Material {
+    vec3 ambient;
+    vec3 diffuse;
+    vec3 specular;    
+    sampler2D diffuseMap;
+    sampler2D specularMap;    	
+    float shininess;
+}; 
+
+struct Light {
+    vec3 position;
+    vec3 ambient;
+    vec3 diffuse;
+    vec3 specular;
+};
+
+in vec3 FragPos;  
+in vec3 Normal;  
+in vec2 TexCoords;
+  
+uniform vec3 viewPos;
+uniform Material material;
+uniform Light light;
+
+void main()
+{
+    // ambient
+    vec3 ambient = light.ambient * material.ambient* texture(material.diffuseMap, TexCoords).rgb;
+//    vec3 ambient = light.ambient * material.ambient;
+//    vec3 ambient = light.ambient * texture(material.diffuseMap, TexCoords).rgb;
+	
+    // diffuse 
+    vec3 norm = normalize(Normal);
+    vec3 lightDir = normalize(light.position - FragPos);
+    float diff = max(dot(norm, lightDir), 0.0);
+    vec3 diffuse = light.diffuse * diff * material.diffuse * texture(material.diffuseMap, TexCoords).rgb;
+//    vec3 diffuse = light.diffuse * diff * material.diffuse ;	
+//    vec3 diffuse = light.diffuse * diff * texture(material.diffuseMap, TexCoords).rgb;
+    
+    // specular
+    vec3 viewDir = normalize(viewPos - FragPos);
+    vec3 reflectDir = reflect(-lightDir, norm);  
+    float spec = pow(max(dot(viewDir, reflectDir), 0.0), material.shininess);
+    vec3 specular = light.specular * spec * material.specular * texture(material.specularMap, TexCoords).rgb;  
+//    vec3 specular = light.specular * spec * material.specular ;  	
+        
+    vec3 result = ambient + diffuse + specular;
+    FragColor = vec4(result, 1.0);
+} 
+@vertex-----------------
+#version 330 core
+layout (location = 0) in vec3 aPos;
+layout (location = 1) in vec3 aNormal;
+layout (location = 2) in vec2 aTexCoords;
+layout (location = 3) in mat4 aInstanceMatrix;
+
+out vec3 FragPos;
+out vec3 Normal;
+out vec2 TexCoords;
+
+//uniform mat4 model;
+uniform mat4 view;
+uniform mat4 projection;
+
+void main()
+{
+    FragPos = vec3(aInstanceMatrix * vec4(aPos, 1.0));
+    Normal = mat3(transpose(inverse(aInstanceMatrix))) * aNormal;  
+    TexCoords = aTexCoords;
+    
+    gl_Position = projection * view * vec4(FragPos, 1.0);
+}
+@-----------------------
+"
+
 ::loadshaderi | --
-	"r3/opengl/shader/mat1ins.fs" 
-	"r3/opengl/shader/mat1ins.vs" 	
-	loadShaders | "fragment" "vertex" -- idprogram
+	'shmat1ins
+	loadShaderv | "fragment" "vertex" -- idprogram
 	0? ( drop .input ; )
-	dup "aPos" glGetAttribLocation 'IDpos !
-	dup "aNormal" glGetAttribLocation 'IDnor !
-	dup "aTexCoords" glGetAttribLocation 'IDtex !
+	objuniforms
 	dup "aInstanceMatrix" glGetAttribLocation 'IDins ! |<<
 	
-	dup "light.position" glGetUniformLocation 'IDlpos !
-	dup "light.ambient" glGetUniformLocation 'IDlamb !
-	dup "light.diffuse" glGetUniformLocation 'IDldif !
-	dup "light.specular" glGetUniformLocation 'IDlspe !
 
-	dup "material.ambient" glGetUniformLocation 'IDmamb !
-	dup "material.diffuse" glGetUniformLocation 'IDmdif !
-	dup "material.specular" glGetUniformLocation 'IDmspe !
-	dup "material.diffuseMap" glGetUniformLocation 'IDmdifM !
-	dup "material.specularMap" glGetUniformLocation 'IDmspeM !
-	dup "material.shininess" glGetUniformLocation 'IDmshi !
 
 	dup "projection" glGetUniformLocation 'IDprojection !
 	dup "view" glGetUniformLocation 'IDview !
@@ -176,118 +115,16 @@
 	drop
 	;
 	
-::shaderlight | adr --
-	IDlpos 1 pick2 glUniform3fv 12 +
-	IDlamb 1 pick2 glUniform3fv 12 +
-	IDldif 1 pick2 glUniform3fv 12 +
-	IDlspe 1 pick2 glUniform3fv |12 +
-	drop ;
-		
-|---in mem!		
-|	dup ]Kd@ ,vf3	| diffuse color +4
-|	dup ]Ka@ ,vf3	| ambient color +16
-|	dup ]Ke@ ,vf3	| emissive +28
-|	dup ]Ks@ ,vf3	| specular	+40
-|	dup ]Ns@ ,vf	| shininess +52
-|	dup ]d@ ,vf		| opacity	+56
-|	dup ]Mkd@ ,		| diffuse Map { 255 255 255 255} +60
-|	dup ]MNs@ , 	| especular Map { 255 255 255 255} +64
-|	dup ]Mbp@ ,		| normal Map { 127 127 255 0 } +68
-::shadermat | adr --
-	IDmdif 1 pick2 glUniform3fv 12 + | vec3 Material.diffuse;
-	IDmamb 1 pick2 glUniform3fv 12 + | vec3 Material.ambient;
-	12 + | emissive
-	IDmspe 1 pick2 glUniform3fv 12 + | vec3 Material.specular;    
-	IDmshi 1 pick2 glUniform1fv 4 + | float Material.shininess;
-	4 + | opacity
-
-	IDmdifM 0 glUniform1i
-	GL_TEXTURE0 glActiveTexture | sampler2D Material.diffuseMap;
-	GL_TEXTURE_2D over d@ glBindTexture 4 +
-
-	IDmspeM 1 glUniform1i
-	GL_TEXTURE0 1 + glActiveTexture | sampler2D Material.specularMap;
-	GL_TEXTURE_2D over d@ glBindTexture |4 +
-
-|	GL_TEXTURE0 2 + glActiveTexture | sampler2D Material.normalMap;
-|	GL_TEXTURE_2D over d@ glBindTexture 4 +
-	
-	drop
-	;
-	
 ::shaderinstance | 'adr --
 	;
 
 |-------------------------------------
-:remname/ | adr --  ; get path only
-	( dup c@ $2f <>? drop 1 - ) drop 0 swap c! ;
-	
-#fnamefull * 1024
-#fpath * 1024
-#cmat
-
-|	ncolor $ff and 8 << $02 or ,q			| tipo 2 - indices
-|	0 ,			| filenames +8 | not used<<
-|	0 ,			| VA		+12
-|	0 , 		| vertex>	+16
-|	0 , 		| normal>	+20
-|	0 , 		| uv>		+24
-|	0 ,			| index> 	+28
-|	auxvert> auxvert - ,		| cntvert +32
-|	indexa> indexa - ,			| cntindex +36
-
-:cntvert b> 32 + d@ ;
-:cntind b> 36 + d@ ;
-
-:loadtex | adr -- adr val
-	dup d@ 0? ( drop $ffffffff glColorTex ; ) | need texcolor!
-	b> + 'fpath "%s/%s" sprint glImgTex 	| load tex
-	;
-	
-:loadmat | adr -- adr' 
-	dup 60 + loadtex swap d!
-	dup 64 + loadtex swap d!
-	dup 68 + loadtex swap d!
-	72 + ;
-
 ##instanceCount
-	
+
 ::loadobjmi | file cnt -- mem
 	'instanceCount !
-	dup 'fnamefull strcpy
-	dup 'fpath strcpyl remname/
-	here dup >b
-	swap load here =? ( drop 0 ; ) 'here !
-	b> @+ 
-	dup 8 >> $ff and 'cmat ! | cant materials
-	drop | cnt | tipo
-	4 + | not used..--> instance mem
-	1 over glGenVertexArrays	| VA
-	dup d@ glBindVertexArray 
-	4 + | vertex>
-	dup d@ b> + | adr vertex	
-	1 pick2 glGenBuffers
-	GL_ARRAY_BUFFER pick2 d@ glBindBuffer
-	GL_ARRAY_BUFFER cntvert 12 * rot GL_STATIC_DRAW glBufferData
-	4 +	| normal>
-	dup d@ b> +	| adr normal
-	1 pick2 glGenBuffers
-	GL_ARRAY_BUFFER pick2 d@ glBindBuffer
-	GL_ARRAY_BUFFER cntvert 12 * rot GL_STATIC_DRAW glBufferData
-	4 +	| uv>
-	dup d@ b> +	| adr uv
-	1 pick2 glGenBuffers
-	GL_ARRAY_BUFFER pick2 d@ glBindBuffer
-	GL_ARRAY_BUFFER cntvert 3 << rot GL_STATIC_DRAW glBufferData	
-	4 +	| index>
-	dup d@ b> +	| adr index
-	1 pick2 glGenBuffers
-	GL_ELEMENT_ARRAY_BUFFER pick2 d@ glBindBuffer
-	GL_ELEMENT_ARRAY_BUFFER cntind 1 << rot GL_STATIC_DRAW glBufferData	
-	12 + | first material
-	cmat ( 1? 1 - swap
-		loadmat
-		swap ) 2drop
+	loadobjm 0? ( ; )
+	dup >b
 	here dup b> - b> 8 + d! | store the offset
 	1 over glGenBuffers |(1, &modelmartrixbuffer);
 	GL_ARRAY_BUFFER over d@ glBindBuffer | model_matrix_buffer
@@ -338,36 +175,4 @@
 
 
 ::drawobjmi | adr --
-	@+ 8 >> $ff and 'cmat ! | cant materials
-	>a 
-	4 a+ | no used
-	da@+ glBindVertexArray | VA
-	IDpos glEnableVertexAttribArray	
-	GL_ARRAY_BUFFER da@+ glBindBuffer | vertex>
-	IDpos 3 GL_FLOAT GL_FALSE 0 0 glVertexAttribPointer
-	
-	IDnor glEnableVertexAttribArray	
-	GL_ARRAY_BUFFER da@+ glBindBuffer | normal>
-	IDnor 3 GL_FLOAT GL_FALSE 0 0 glVertexAttribPointer
-	
-	IDtex glEnableVertexAttribArray
-	GL_ARRAY_BUFFER da@+ glBindBuffer | uv>
-	IDtex 2 GL_FLOAT GL_FALSE 0 0 glVertexAttribPointer
-	
-	GL_ELEMENT_ARRAY_BUFFER da@+ glBindBuffer | index>
-	8 a+	| cntvert total
-	0 cmat ( 1? 1 - swap
-		da@+ | start cnt
-		a> shadermat 
-|		GL_TRIANGLES over GL_UNSIGNED_SHORT pick4 1 << glDrawElements
-
-		GL_TRIANGLES over GL_UNSIGNED_SHORT pick4 1 << instanceCount glDrawElementsInstanced
-		
-		+ 68 a+ swap ) 2drop
-	IDtex glDisableVertexAttribArray
-	IDnor glDisableVertexAttribArray
-	IDpos glDisableVertexAttribArray
-	;
-
-
-
+	0? ( drop ; ) instanceCount objdraw ;

@@ -10,6 +10,8 @@
 ^r3/lib/sdl2gl.r3
 
 ^r3/opengl/shaderobj.r3
+^r3/opengl/glorbit.r3
+^r3/lib/glutil.r3
 
 |-------------------------------------
 #fprojection * 64
@@ -173,16 +175,165 @@
 #woodTexture 
 #marbleTexture 
 
+#shshadow "
+@fragment---------------
+#version 330 core
+out vec4 FragColor;
+
+in VS_OUT {
+    vec3 FragPos;
+    vec3 Normal;
+    vec2 TexCoords;
+    vec4 FragPosLightSpace;
+} fs_in;
+
+uniform sampler2D diffuseTexture;
+uniform sampler2D shadowMap;
+
+uniform vec3 lightPos;
+uniform vec3 viewPos;
+
+float ShadowCalculation(vec4 fragPosLightSpace)
+{
+    // perform perspective divide
+    vec3 projCoords = fragPosLightSpace.xyz / fragPosLightSpace.w;
+    // transform to [0,1] range
+    projCoords = projCoords * 0.5 + 0.5;
+    // get closest depth value from light's perspective (using [0,1] range fragPosLight as coords)
+    float closestDepth = texture(shadowMap, projCoords.xy).r; 
+    // get depth of current fragment from light's perspective
+    float currentDepth = projCoords.z;
+    // check whether current frag pos is in shadow
+	float bias = 0.006; //max(0.05 * (1.0 - dot(Normal, lightDir)), 0.005);  
+	
+    float shadow = currentDepth - bias > closestDepth  ? 1.0 : 0.0;
+
+    return shadow;
+}
+
+void main()
+{           
+    vec3 color = texture(diffuseTexture, fs_in.TexCoords).rgb;
+    vec3 normal = normalize(fs_in.Normal);
+    vec3 lightColor = vec3(1.0);
+    // ambient
+    vec3 ambient = 0.3 * lightColor;
+    // diffuse
+    vec3 lightDir = normalize(lightPos - fs_in.FragPos);
+    float diff = max(dot(lightDir, normal), 0.0);
+    vec3 diffuse = diff * lightColor;
+    // specular
+    vec3 viewDir = normalize(viewPos - fs_in.FragPos);
+    vec3 reflectDir = reflect(-lightDir, normal);
+    float spec = 0.0;
+    vec3 halfwayDir = normalize(lightDir + viewDir);  
+    spec = pow(max(dot(normal, halfwayDir), 0.0), 64.0);
+    vec3 specular = spec * lightColor;    
+    // calculate shadow
+    float shadow = ShadowCalculation(fs_in.FragPosLightSpace);                      
+    vec3 lighting = (ambient + (1.0 - shadow) * (diffuse + specular)) * color;    
+    
+    FragColor = vec4(lighting, 1.0);
+}
+@vertex-----------------
+#version 330 core
+layout (location = 0) in vec3 aPos;
+layout (location = 1) in vec3 aNormal;
+layout (location = 2) in vec2 aTexCoords;
+
+out vec2 TexCoords;
+
+out VS_OUT {
+    vec3 FragPos;
+    vec3 Normal;
+    vec2 TexCoords;
+    vec4 FragPosLightSpace;
+} vs_out;
+
+uniform mat4 projection;
+uniform mat4 view;
+uniform mat4 model;
+uniform mat4 lightSpaceMatrix;
+
+void main()
+{
+    vs_out.FragPos = vec3(model * vec4(aPos, 1.0));
+    vs_out.Normal = transpose(inverse(mat3(model))) * aNormal;
+    vs_out.TexCoords = aTexCoords;
+    vs_out.FragPosLightSpace = lightSpaceMatrix * vec4(vs_out.FragPos, 1.0);
+    gl_Position = projection * view * model * vec4(aPos, 1.0);
+}
+@-----------------------
+"
+
+#shdepth "
+@fragment---------------
+#version 330 core
+
+void main()
+{             
+    //gl_FragDepth = gl_FragCoord.z;
+}
+@vertex-----------------
+#version 330 core
+layout (location = 0) in vec3 aPos;
+
+uniform mat4 lightSpaceMatrix;
+uniform mat4 model;
+
+void main()
+{
+    gl_Position = lightSpaceMatrix * model * vec4(aPos, 1.0);
+}
+@-----------------------
+"
+
+#shdebug "
+@fragment---------------
+#version 330 core
+out vec4 FragColor;
+
+in vec2 TexCoords;
+
+uniform sampler2D depthMap;
+uniform float near_plane;
+uniform float far_plane;
+
+// required when using a perspective projection matrix
+float LinearizeDepth(float depth)
+{
+    float z = depth * 2.0 - 1.0; // Back to NDC 
+    return (2.0 * near_plane * far_plane) / (far_plane + near_plane - z * (far_plane - near_plane));	
+}
+
+void main()
+{             
+    float depthValue = texture(depthMap, TexCoords).r;
+    // FragColor = vec4(vec3(LinearizeDepth(depthValue) / far_plane), 1.0); // perspective
+    FragColor = vec4(vec3(depthValue), 1.0); // orthographic
+}
+@vertex-----------------
+#version 330 core
+layout (location = 0) in vec3 aPos;
+layout (location = 1) in vec2 aTexCoords;
+
+out vec2 TexCoords;
+
+void main()
+{
+    TexCoords = aTexCoords;
+    gl_Position = vec4(aPos, 1.0);
+}
+@-----------------------
+"
+
 :initshaders
-	"r3/opengl/shader/shadow_mapping.fs"
-	"r3/opengl/shader/shadow_mapping.vs" 
-	loadShaders 'shader !
-	"r3/opengl/shader/shadow_mapping_depth.fs"
-	"r3/opengl/shader/shadow_mapping_depth.vs" 
-	loadShaders 'simpleDepthShader !
-	"r3/opengl/shader/debug_quad_depth.fs"	
-	"r3/opengl/shader/debug_quad.vs"
-	loadShaders 'debugDepthQuad !
+	'shshadow
+	loadShaderv 'shader !
+	'shdepth
+	loadShaderv 'simpleDepthShader !
+	'shdebug
+	loadShaderv 'debugDepthQuad !
 
 	shader glUseProgram	
 	0 shader "diffuseTexture" shader!i
@@ -225,9 +376,9 @@
 	
 
 :eyecam
-	'pEye 'pTo 'pUp mlookat 
+	'pEye orbit 'orbeye 'pTo 'pUp mlookat 
 	'fview mcpyf 
-	3 'fpEye 'pEye mem2float | cnt to from --
+	3 'fpEye 'orbeye mem2float | cnt to from --
 	;
 
 :initvec
@@ -333,21 +484,15 @@
 	;
 	
 |------ vista
-#xm #ym
-#rx #ry
-
-:dnlook
-	SDLx SDLy 'ym ! 'xm ! ;
 
 :movelook
-	SDLx SDLy
-	ym over 'ym ! - neg 7 << 'rx +!
-	xm over 'xm ! - 7 << neg 'ry +!  ;
+	mvorbit eyecam ;
 
 |--------------	
 :main
 	gui
-	'dnlook 'movelook onDnMove
+	0 0 sw sh guiBox
+	'dnorbit 'movelook onDnMove
 
 	rendershadow
 	$4100 glClear | color+depth
@@ -369,7 +514,7 @@
 	
 |----------- BOOT
 :
-	"11-shadows | Flechas, A/D: camara | Esc: salir" 800 600 SDLinitGL
+	"11-shadows | Mouse: rotar | Flechas, A/D: camara | Esc: salir" 800 600 SDLinitGL
 
 	
 	GL_DEPTH_TEST glEnable 

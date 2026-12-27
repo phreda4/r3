@@ -88,9 +88,8 @@
 	GL_CULL_FACE glEnable
 	
 |---------------------------		
-	"r3/opengl/shader/StandardShading.frag" 
-	"r3/opengl/shader/StandardShading.vert" 
-	loadShaders | "fragment" "vertex" -- idprogram
+	'shstandard
+	loadShaderv | "fragment" "vertex" -- idprogram
 	'programID !
 
 	programID "MVP" glGetUniformLocation 'MatrixID !

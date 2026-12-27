@@ -11,6 +11,7 @@
 #msg * 1024		| message: it has its own line, only when there is something to say
 #errsig		| hash of the message of the last error: it stays, the others go with the next key
 #msgsig		| hash of the message on screen
+#possig		| hash of the position and mode on screen
 #refit		| redraws left to bring the cursor back into view (the editor changed its height)
 
 #vwords 0 0
@@ -32,7 +33,7 @@
 	1 flxN bg3 fTx fhome
 	swap ex fBk .write bg3 fTx .sp
 	tuefile .write .sp
-	" | " .write tuecursor. .write ;
+	" | " .write tuecursor. dup simplehash 'possig ! .write ;
 
 :makelistwords
 	here dup 'lwords !
@@ -133,10 +134,15 @@
 :path>str | 'name -- str
 	"." =pre 1? ( drop 2 + 'r3path "%s/%l" sprint ; ) drop "%l" sprint ;
 
-:incname | 'name 'dst -- ; the path of an include ("./" is relative to the program), up to the first blank
+:trimend | adr -- ; removes the trailing blanks
+	dup count nip
+	( 1? 2dup + 1- dup c@ $ff and 32 >? ( 4drop ; ) drop 0 swap c! 1- ) 2drop ;
+
+:incname | 'name 'dst -- ; the path of an include ("./" is relative to the program)
 	>r
-	path>str r@ strcpy
-	r> ( c@+ $ff and 32 >? drop ) drop 1- 0 swap c! ;
+	path>str r@ strcpy		| as r3token: the name may have blanks, it ends at a control char
+	r@ ( c@+ $ff and 31 >? drop ) drop 1- 0 swap c!
+	r> trimend ;
 
 :finderr | -- ; lerror is in the main source or in an include loaded after it
 	0 'eofs ! tuefile 'ename !
@@ -147,6 +153,7 @@
 		drop nip ) drop
 	eofs - 'errpos !
 	1 src eofs + ( lerror <? c@+ 13 =? ( rot 1+ -rot ) drop ) drop 'errline !
+	eofs 0? ( drop ename 'errname strcpy ; ) drop	| the program itself: its path as it is
 	ename 'errname incname ;
 
 :openfile | 'path -- ; saves the place and the editor, loads another file
@@ -155,8 +162,10 @@
 
 |---- change error mode: to the file and place of the error
 :moderror
-	'errname tuefile =s 0? ( 'errname openfile ) drop
-	fuente errpos + $fuente min tuiecursor! ;
+	'errname tuefile tupath= 0? (
+		'errname filexist 0? ( 2drop ; ) drop	| never leave the editor with a file that is not there
+		'errname openfile ) drop
+	fuente errpos + $fuente min tuiposm! ;
 
 |---- the line of the message, above the bar of keys
 :msgline | --
@@ -200,7 +209,7 @@
 	checkcode error 1? ( drop moderror 1 ; ) drop 0 ;
 
 :checkmain | -- ; compiles the program, from disk if the editor has another file
-	tuefile 'mainfile =s 1? ( drop checkcode ; ) drop
+	tuefile 'mainfile tupath= 1? ( drop checkcode ; ) drop
 	TuSaveCode
 	0 'msg !
 	empty cbase 'here !
@@ -1197,7 +1206,8 @@
 	$12 =? ( runcode )	| ctrl+r run	
 	[esc] =? ( tuiexit ) 
 	drop
-	'msg simplehash msgsig <>? ( 2 'refit ! tuR! ) drop ;
+	'msg simplehash msgsig <>? ( 2 'refit ! tuR! ) drop
+	tuecursor. simplehash possig <>? ( tuR! ) drop ;	| the bar was drawn before the key
 
 |-----------------------------------
 : 
