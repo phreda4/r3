@@ -10,7 +10,7 @@
 ^r3/util/loadobj.r3
 ^r3/opengl/ogl2util.r3
 
-#xcam 0 #ycam 0 #zcam -4.0
+#xcam 0 #ycam 0 #zcam -2.5
 
 #vertex_buffer_data 
 #normal_buffer_data
@@ -79,7 +79,7 @@
 	21 2 SDL_GL_SetAttribute |SDL_GL_CONTEXT_PROFILE_MASK,  SDL_GL_CONTEXT_PROFILE_COMPATIBILITY
 |SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 	
-	"test opengl" 800 600 SDLinitGL
+	"04-shading | Mouse: rotar | Arriba/Abajo: zoom | Esc: salir" 800 600 SDLinitGL
 
 	glInfo	
 

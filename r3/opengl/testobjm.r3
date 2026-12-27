@@ -29,7 +29,7 @@
 #fview * 64
 #fmodel * 64
 	
-#pEye 0.0 4.0 2.0
+#pEye 0.0 1.5 0.75
 #pTo 0 0 0
 #pUp 0 0 1.0
 
@@ -149,7 +149,7 @@
 
 |-------------------------------------
 :
-	"3d world" 1024 600 SDLinitGL
+	"testobjm | Mouse: rotar | Esc: salir" 1024 600 SDLinitGL
 	.cls
 	glInfo	
 	glimmgui

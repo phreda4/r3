@@ -377,7 +377,7 @@ void main() {
 	
 |-----------------
 :glinit
-	"voxel gl" 1024 600 SDLinitSGL
+	"4-sdlgl | Mouse: rotar | Arriba/Abajo: zoom | F1/F2: colores | Esc: salir" 1024 600 SDLinitSGL
 	glInfo
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	

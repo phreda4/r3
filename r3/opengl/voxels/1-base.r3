@@ -170,7 +170,7 @@ void main() {
 	;
 |-----------------
 :glinit
-	"voxel gl" 1024 600 SDLinitGL
+	"1-base | Esc: salir" 1024 600 SDLinitGL
 	glInfo
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	

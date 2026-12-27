@@ -13,7 +13,7 @@
 
 |-------------------------------------
 :glinit
-	"test opengl" 800 600 SDLinitGL
+	"10-terrain | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
 	
 	glInfo	
 	GL_DEPTH_TEST glEnable 

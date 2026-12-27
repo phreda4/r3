@@ -184,7 +184,7 @@ void main() {
 
 : |<<<<<<<< BOOT
 
-	"test opengl" 800 600 SDLinitGL
+	"gltextcon2 | Esc: salir" 800 600 SDLinitGL
 
 |	GL_DEPTH_TEST glEnable 			| FIX: removido — innecesario en 2D
 |	GL_CULL_FACE glEnable

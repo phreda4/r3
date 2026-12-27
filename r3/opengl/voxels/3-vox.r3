@@ -190,7 +190,7 @@ void main() {
 	;
 
 :progshader
-	|genrandcolor
+	genrandcolor
 	|fillpaleta
 	8 3 * 'cubeVertices memfloat
 
@@ -267,7 +267,7 @@ void main() {
 	
 |-----------------
 :glinit
-	"voxel gl" 1024 600 SDLinitGL
+	"3-vox | Mouse: rotar | Arriba/Abajo: zoom | F1: colores | Esc: salir" 1024 600 SDLinitGL
 	glInfo
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	

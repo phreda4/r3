@@ -158,7 +158,7 @@ GL_ELEMENT_ARRAY_BUFFER 36 4 * 'idx GL_STATIC_DRAW glBufferData
 	
 |----------- BOOT
 :
-	"test opengl" 800 600 GLini
+	"01-cube | Mouse: rotar y zoom | Espacio: girar si/no | Esc: salir" 800 600 GLini
 	GLInfo
 	GL_DEPTH_TEST glEnable 
 	GL_LESS glDepthFunc 

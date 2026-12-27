@@ -120,9 +120,9 @@
 	dup ( trimcar 1?					| src src' char
 		( $5e =? drop 					| $5e ^  Include
 			ininc? 0? ( drop
-				load.inc 0? ( 2drop drop ; )	| no existe
+				load.inc 0? ( 2drop src - over inc> !+ !+ 'inc> ! ; )	| no existe: registra el archivo que lo pide
 				includes
-				error 1? ( 2drop drop ; ) drop
+				error 1? ( 2drop ; ) drop
 				dup ) drop
 			>>cr trimcar )
 		includepal ) 2drop
@@ -802,6 +802,7 @@
 	'inc 'inc> ! 
 	
 	'filename src includes drop | load includes
+	error 1? ( drop ; ) drop
 	pass1			| calc sizes
 	makemem			| reserve mem
 	pass2			| tokenize code
@@ -827,6 +828,7 @@
 	'inc 'inc> ! 
 	
 	'filename src includes drop | load includes
+	error 1? ( drop ; ) drop
 	pass1			| calc sizes
 	makemem			| reserve mem
 	pass2			| tokenize code

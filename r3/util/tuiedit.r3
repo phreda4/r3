@@ -30,7 +30,8 @@
 
 #findpad * 64	|----- find text
 
-#jstk * 256		|----- places to come back to: 32 offsets in fuente
+#jstk * 256		|----- places to come back to: 32 offsets
+#jname * 8192	| and the file of each one (256 bytes each)
 #jn 0			| how many
 #fwhole 0		| 1 = find only whole words (the find text is a word of the code)
 
@@ -300,9 +301,9 @@
 	fuente only13 1- '$fuente ! ;
 
 :rewind | -- ; vista y cursor al inicio
+	0 'cachepi !	| otro texto: recalcular la linea de arriba
 	0 'xlinea !
 	fuente dup 'scrini> ! 'fuente> !
-	0 'jn !
 	clearundo ;
 
 :loadtxt | -- ; cargar texto
@@ -609,13 +610,18 @@
 ::tuelstart | adr -- adr' ; start of the line of adr
 	lstart ;
 
+:jnam | i -- adr ; the file of the place i
+	8 << 'jname + ;
+
 :jsame? | pos -- pos 0/1 ; the last saved place is in the line of pos
 	jn 0? ( ; ) drop
+	jn 1- jnam 'filename =s 0? ( ; ) drop
 	jn 1- 3 << 'jstk + @ fuente + lstart over fuente + lstart = ;
 
 :jpushpos | pos -- ; saves a place (not twice in the same line; with 32, the oldest goes away)
 	jsame? 1? ( 2drop ; ) drop
-	jn 32 >=? ( 'jstk dup 8 + 248 cmove -1 'jn +! ) drop
+	jn 32 >=? ( 'jstk dup 8 + 248 cmove 'jname dup 256 + 7936 cmove -1 'jn +! ) drop
+	'filename jn jnam strcpy
 	jn 3 << 'jstk + ! 1 'jn +! ;
 
 ::tuejpush | -- ; saves the place of the cursor
@@ -624,9 +630,16 @@
 ::tuejdepth | -- n ; how many places are saved (32 at most)
 	jn ;
 
+:jfile | i -- i ; if the place i is in another file: saves this one and loads it
+	dup jnam 'filename =s 1? ( drop ; ) drop
+	savetxt dup jnam 'filename strcpy loadtxt ;
+
+::tuefile | -- str ; the file in the editor
+	'filename ;
+
 ::tuejback | -- ; back to the last saved place
 	jn 0? ( drop ; )
-	1- dup 'jn ! 3 << 'jstk + @ fuente + $fuente min tuiposq! ;
+	1- dup 'jn ! jfile 3 << 'jstk + @ fuente + $fuente min tuiposq! ;
 
 |-------------
 :pfx? | c -- 0/1 ; the ' : # that go before a word
@@ -671,6 +684,7 @@
 	cpos findnext cpos <>? ( dup jpushpos ) drop ;	
 
 |---- go to definition (same file): the last definition before the cursor of the word under it
+##tuemiss	| 1 = the last ctrl+g did not find the definition in this file
 #gword * 256
 #gw 0 #gcs 0 #gbest 0 #gfirst 0
 
@@ -712,6 +726,7 @@
 	fuente ( trim $fuente <? gstep ) drop ;
 
 ::tuegodef | -- ; goes to the definition of the word under the cursor, saving the place to come back
+	0 'tuemiss !
 	wstart 'gcs !
 	gcs >>sp gcs -
 	0? ( drop ; ) 250 >? ( drop ; )
@@ -720,7 +735,7 @@
 	'gword gskip 'gw !
 	gw c@ $ff and 0? ( drop ; ) drop
 	gscan
-	gbest 0? ( drop gfirst ) 0? ( drop ; )
+	gbest 0? ( drop gfirst ) 0? ( drop 1 'tuemiss ! ; )
 	dup gcs =? ( 2drop ; ) drop
 	tuejpush tuipos! ;
 
@@ -741,6 +756,7 @@
 #ia 0 #in 0 #jo 0 #jm 0
 
 :jshift1 | i --
+	dup jnam 'filename =s 0? ( 2drop ; ) drop
 	3 << 'jstk + dup @ jo >=? ( jm + dup pick2 ! ) 2drop ;
 
 :jshift | off n -- ; the saved places at or after off go n bytes forward
@@ -875,7 +891,7 @@
 	scrini> drawlines 'scrend> ! ;
 	
 ::tuecursor.
-	ycursor 1+ xcursor 1+ "%d:%d" sprint ;
+	xcursor 1+ ycursor 1+ "%d:%d" sprint ;	| line:column (the first % takes the last value)
 	
 ::TuLoadMem | "" --
 	fuente strcpy

@@ -284,7 +284,7 @@ void main(){
 
 | Boot
 :
-    "cube sdf raymarching" 900 600 GLini
+    "02-cubesdf | Mouse: rotar y zoom | Espacio: girar si/no | Esc: salir" 900 600 GLini
     GLInfo
 	
     build_cube

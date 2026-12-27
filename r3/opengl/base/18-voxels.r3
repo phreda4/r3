@@ -20,7 +20,7 @@
 	
 |-------------------------------------
 :glinit
-	"test opengl" 800 600 SDLinitGL
+	"18-voxels | Mouse: rotar | Arriba/Abajo: zoom | Esc: salir" 800 600 SDLinitGL
 	
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	

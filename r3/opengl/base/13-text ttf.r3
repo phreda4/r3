@@ -7,7 +7,7 @@
 
 |-------------------------------------
 :glinit
-	"test opengl" 800 600 SDLinitGL
+	"13-text ttf | Esc: salir" 800 600 SDLinitGL
 	
 |	GL_DEPTH_TEST glEnable 
 |	GL_CULL_FACE glEnable	
@@ -110,7 +110,9 @@
 	glinit
 	initshaders
 
-	"media/ttf/roboto-bold.ttf" 24 TTF_OpenFont 'font !
+	"media/ttf/Roboto-bold.ttf" 24 TTF_OpenFont 
+	0? ( drop "No se encontro la fuente TTF" .println .flush SDL_Quit ; )
+	'font !
 |	font 1 TTF_SetFontSDF
 	$ffff0000 'ink !
 	

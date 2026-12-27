@@ -649,7 +649,7 @@
 |------------------------------
 :
 	|.................
-	"iqm loader" 800 600 SDLinitGL
+	"16-iqmloader | Esc: salir" 800 600 SDLinitGL
 	"media/dae/iqm/mrfixit.iqm" iqmload	
 |	"media/dae/iqm/Sparrow.iqm" iqmload	
 	|"media/dae/cube.iqm" iqmload	

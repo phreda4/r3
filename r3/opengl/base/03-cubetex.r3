@@ -188,7 +188,7 @@ void main(){
 
 | Boot
 :
-    "cube texture" 900 600 GLini
+    "03-cubetex | Mouse: rotar y zoom | Espacio: girar si/no | Esc: salir" 900 600 GLini
     GLInfo
 	
     build_cube

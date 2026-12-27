@@ -157,7 +157,7 @@ void main() {
 
 : |<<<<<<<< BOOT
 
-	"test opengl" 800 600 SDLinitGL
+	"gltextcon | Esc: salir" 800 600 SDLinitGL
 	
 	GL_DEPTH_TEST glEnable 
 |	GL_CULL_FACE glEnable	

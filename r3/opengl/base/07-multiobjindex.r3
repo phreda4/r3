@@ -142,7 +142,7 @@
 
 |-------------------------------------
 :glinit
-	"test opengl" 800 600 SDLinitGL
+	"07-multiobjindex | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
 
 	glInfo	
 	GL_DEPTH_TEST glEnable 
@@ -315,6 +315,7 @@
 	initvec
 	
 	1000 'arrayobj p.ini 
+	50 ( 1? 1- objrand +objr ) drop
 |	.cls	
 	.cr .cr .cr .cr glinfo
 	"<esc> - Exit" .println

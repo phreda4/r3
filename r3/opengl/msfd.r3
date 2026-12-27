@@ -54,7 +54,7 @@
 ::MSDF.start
 	1024.0 0 0 720.0 1.0 -1.0 mortho 'fwintext mcpyf
 	"r3/opengl/shader/msdf.sha" loadShader 'fontshader !
-	"media/msdf/roboto-bold" glLoadMsdf
+	"media/msdf/Roboto-bold" glLoadMsdf
 	;
 
 |---------------------------------------

@@ -646,7 +646,7 @@
 	|debug
 	
 	|.................
-	"test opengl" 800 600 SDLinitGL
+	"15-daeloader | Mouse: rotar | Esc: salir" 800 600 SDLinitGL
 
 	
 	glimmgui

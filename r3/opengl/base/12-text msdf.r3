@@ -56,7 +56,7 @@
 :initshaders
 	800.0 0 0 600.0 1.0 -1.0 mortho 'fwintext mcpyf
 	"r3/opengl/shader/msdf.sha" loadShader 'fontshader !
-	"media/msdf/roboto-bold" glLoadMsdf
+	"media/msdf/Roboto-bold" glLoadMsdf
 	;
 
 |---------------------------------------
@@ -167,7 +167,7 @@
 	
 |----------- BOOT
 :
-	"test opengl" 800 600 SDLinitGL
+	"12-text msdf | Arriba/Abajo: tamano | Esc: salir" 800 600 SDLinitGL
 |	0 0 800 600 glViewport
 |	GL_DEPTH_TEST glEnable 
 |	GL_CULL_FACE glEnable	

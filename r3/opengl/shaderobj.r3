@@ -202,7 +202,7 @@
 	dup 'fnamefull strcpy
 	dup 'fpath strcpyl remname/
 	here dup >b
-	swap load here =? ( drop 0 ; ) 'here !
+	swap load here =? ( drop 'fnamefull "No se pudo cargar: %s" .println .flush 0 ; ) 'here !
 	b> @+ 
 	dup 8 >> $ff and 'cmat ! | cant materials
 	drop | cnt | tipo
@@ -248,6 +248,7 @@
 |	indexa> indexa - ,			| cntindex +36
 
 ::drawobjm | adr --
+	0? ( drop ; )
 	@+ 8 >> $ff and 'cmat ! | cant materials
 	>a 
 	4 a+ | no used

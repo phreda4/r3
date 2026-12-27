@@ -137,7 +137,7 @@
 	21 2 SDL_GL_SetAttribute |SDL_GL_CONTEXT_PROFILE_MASK,  SDL_GL_CONTEXT_PROFILE_COMPATIBILITY
 |	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 	
-	"test opengl" 800 600 SDLinitGL
+	"06-multiobj | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
 	glInfo	
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	
@@ -167,7 +167,7 @@
 	ym over 'ym ! - neg 7 << 'rx +!
 	xm over 'xm ! - 7 << neg 'ry +!  ;
 
-#pEye 4.0 0.0 0.0
+#pEye 2.2 0.0 0.0
 #pTo 0 0 0
 #pUp 0 1.0 0
 
@@ -214,7 +214,7 @@
 	'fmodelmat mcpyf | model matrix	>>
 	
 	|------- mov camara
-	mpush 'pTo 'pEye 'pUp mlookat m* | eye to up -- 
+	mpush 'pEye 'pTo 'pUp mlookat m* | eye to up -- 
 
 	|------- perspective
 	'matcam mm* 	| cam matrix
@@ -299,6 +299,7 @@
 	initvec
 	
 	1000 'arrayobj p.ini 
+	30 ( 1? 1- objrand +objr ) drop
 |	.cls	
 	glinfo
 	"<esc> - Exit" .println

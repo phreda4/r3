@@ -147,7 +147,7 @@
 	21 2 SDL_GL_SetAttribute |SDL_GL_CONTEXT_PROFILE_MASK,  SDL_GL_CONTEXT_PROFILE_COMPATIBILITY
 |	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 	
-	"test opengl" 800 600 SDLinitGL
+	"05-multi | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
 	glInfo	
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	
@@ -177,7 +177,7 @@
 	ym over 'ym ! - neg 7 << 'rx +!
 	xm over 'xm ! - 7 << neg 'ry +!  ;
 
-#pEye 4.0 0.0 0.0
+#pEye 9.0 0.0 0.0
 #pTo 0 0 0
 #pUp 0 1.0 0
 
@@ -201,8 +201,8 @@
 #fhit
 
 :hit | mask pos -- pos
-	-20.0 <? ( over 'fhit +! )
-	20.0 >? ( over 'fhit +! )
+	-5.0 <? ( over 'fhit +! )
+	5.0 >? ( over 'fhit +! )
 	nip ;
 	
 :rhit	
@@ -222,7 +222,7 @@
 	'fmodelmat mcpyf | model matrix	>>
 	
 	|------- mov camara
-	|mpush 'pEye 'pTo 'pUp mlookat m* | eye to up -- : **** BAD MATRIX
+	mpush 'pEye 'pTo 'pUp mlookat m* | eye to up -- 
 
 	|------- perspective
 	'matcam mm* 	| cam matrix
@@ -248,7 +248,7 @@
 	a!+ a!+ a!+ ;
 
 :velrot 0.01 randmax 0.005 - ;
-:velpos 0.5 randmax 0.25 - ;
+:velpos 0.05 randmax 0.025 - ;
 	
 :+objr	
 	velpos velpos velpos |vz |vy |vx
@@ -262,9 +262,9 @@
 :+objr2
 	0 0 0 
 	0 0 0
-	20.0 randmax 10.0 -	| pos z
-	20.0 randmax 10.0 - | pos y
-	20.0 randmax 10.0 - | pos x	
+	10.0 randmax 5.0 - | pos z
+	10.0 randmax 5.0 - | pos y
+	10.0 randmax 5.0 - | pos x
 	1.0 randmax 
 	1.0 randmax 
 	1.0 randmax  
@@ -306,6 +306,7 @@
 	initvec
 	
 	1000 'arrayobj p.ini 
+	50 ( 1? 1- +objr ) drop
 	.cls	
 	glinfo
 	"<esc> - Exit" .println

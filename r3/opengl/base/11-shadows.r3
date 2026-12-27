@@ -369,7 +369,7 @@
 	
 |----------- BOOT
 :
-	"test opengl" 800 600 SDLinitGL
+	"11-shadows | Flechas, A/D: camara | Esc: salir" 800 600 SDLinitGL
 
 	
 	GL_DEPTH_TEST glEnable 

@@ -321,6 +321,7 @@
 :f.icl 22 ;	| class of each input ( raw char )
 :f.ocl 28 ;	| class of each output
 :f.call 34 ;	| 1 = a call ( the block moves rbp around it )
+:f.com 35 ;	| 1 = the two deepest inputs can be exchanged
 :f.in | i -- n ; field of the kind of the input i ( the value is the next )
 	1 << 3 + ;
 
@@ -378,7 +379,7 @@
 	nt op@ 'rec ! 1 'nt +!
 	ldrow f.row rf! 4 rf! 3 rf!
 	1 f.ni rf! 1 f.no rf!
-	0 f.mask rf! $5a f.icl rf! $6e f.ocl rf! 0 f.call rf!
+	0 f.mask rf! $5a f.icl rf! $6e f.ocl rf! 0 f.call rf! 0 f.com rf!
 	nid dup f.oid rf! 1 'nid +! ;
 
 | the input of class c with the cell k v needs a register ?
@@ -415,7 +416,7 @@
 	t.canon
 	nt op@ 'rec ! 1 'nt +!
 	clobmask 'mm !
-	rp f.row rf!  ni f.ni rf!  0 f.call rf!
+	rp f.row rf!  ni f.ni rf!  0 f.call rf!  rcomm f.com rf!
 	0 ( ni <?
 		dup ikv@ pick2 f.in 1+ rf! over f.in rf!
 		1+ ) drop
@@ -662,6 +663,35 @@
 	oid lreg@ +? ( 2drop ; ) drop
 	oid ob rot asguse ;
 
+#cmr 0 #cmi 0 #cmv0 0 #cmv1 0
+
+:comreg | -- r ; the register that the input cmi wants ( -1 = none )
+	cmi ob incl $df and
+	$52 =? ( drop ob rregout ; )		| R : the register of the output
+	$41 =? ( drop 0 ; )					| A : rax
+	drop -1 ;
+
+:comscore | id -- n ; 0 = it can't take cmr , 1 = it can , 3 = and it is born there
+	dup lreg@ +? ( 2drop 0 ; ) drop		| it lives after this op
+	dup ob calcF
+	cmr bit af and 1? ( 2drop 0 ; ) drop
+	adef defreg cmr =? ( drop 3 ; ) drop 1 ;
+
+| a op b = b op a : now the registers are known , choose which input shares the one of the result.
+| the inputs are numbered from the top : a is the deepest , cmi = ni-1 , and b is cmi-1
+:commute | --
+	f.com ob tf@ 0? ( drop ; ) drop
+	f.ni ob tf@ 2 <? ( drop ; ) 1- 'cmi !
+	cmi ob ink 1? ( drop ; ) drop
+	cmi 1- ob ink 1? ( drop ; ) drop
+	comreg -? ( drop ; ) 'cmr !
+	cmi ob inv 'cmv0 ! cmi 1- ob inv 'cmv1 !
+	cmv0 cmv1 =? ( drop ; ) drop
+	cmv1 comscore cmv0 comscore			| n1 n0
+	<=? ( drop ; ) drop
+	cmv1 cmi f.in 1+ ob op@ lset
+	cmv0 cmi 1- f.in 1+ ob op@ lset ;
+
 :op.back | k --
 	'ob !
 	0 ( f.no ob tf@ <?
@@ -669,6 +699,7 @@
 		oid lreg@ -? ( oid ob asgdead ) drop
 		1+ ) drop
 	0 ( f.no ob tf@ <? dup ob ouid rel 1+ ) drop
+	commute
 	0 ( f.ni ob tf@ <? dup in.back 1+ ) drop ;
 
 |---------------------------------------------------------------
@@ -687,7 +718,7 @@
 :n.op | slot "row" -- ; a new op at the end of tape2 , the input 0 is the slot
 	nt2 op2@ 'rec ! 1 'nt2 +!
 	f.row rf! slotoff 4 rf! 2 3 rf!
-	0 f.mask rf! $4b f.icl rf! 0 f.call rf! ;
+	0 f.mask rf! $4b f.icl rf! 0 f.call rf! 0 f.com rf! ;
 
 :n.ld | slot id -- ; reload : id = qword[rbp+slot]
 	swap "K||n|mov @0,qword[rbp+$0]" n.op

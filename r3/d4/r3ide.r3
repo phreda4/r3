@@ -8,15 +8,21 @@
 ^r3/d4/r3token.r3
 ^r3/d4/helptxt.r3
 
-#msg * 1024		| last line msg
+#msg * 1024		| message: it has its own line, only when there is something to say
+#errsig		| hash of the message of the last error: it stays, the others go with the next key
+#msgsig		| hash of the message on screen
+#refit		| redraws left to bring the cursor back into view (the editor changed its height)
 
 #vwords 0 0
 
 #lwords
 
-|---- change error mode
-:moderror
-	lerror tuiecursor! ;
+#mainfile * 256	| the program: it is what runs; tuefile is the file in the editor
+#cbase		| free memory, to compile the program from disk
+
+#errname * 256	| file, offset and line of the last error
+#errpos #errline
+#ename #eofs
 
 |---- colors: the palette of the tui (util/tui.r3); the code ones are the colors of the editor (tcol)
 :fBk 0 cfg ;					| dark text, for the badges of the mode
@@ -25,7 +31,7 @@
 :topbar | 'bg "badge" -- ; first row: mode badge, file name and cursor
 	1 flxN bg3 fTx fhome
 	swap ex fBk .write bg3 fTx .sp
-	'filename .write .sp
+	tuefile .write .sp
 	" | " .write tuecursor. .write ;
 
 :makelistwords
@@ -124,17 +130,46 @@
 	;
 		
 |---- CHECKCODE
-:cntlines | -- nrolin
-	1 fuente 
-	( lerror <?
-		c@+ 13 =? ( rot 1+ -rot ) drop
-		) drop ;
-		
+:path>str | 'name -- str
+	"." =pre 1? ( drop 2 + 'r3path "%s/%l" sprint ; ) drop "%l" sprint ;
+
+:incname | 'name 'dst -- ; the path of an include ("./" is relative to the program), up to the first blank
+	>r
+	path>str r@ strcpy
+	r> ( c@+ $ff and 32 >? drop ) drop 1- 0 swap c! ;
+
+:finderr | -- ; lerror is in the main source or in an include loaded after it
+	0 'eofs ! tuefile 'ename !
+	lerror src -
+	'inc ( inc> <?			| off adr
+		@+ swap @+ $ffffffff and	| off name adr' ofs
+		pick3 <=? ( eofs >=? ( dup 'eofs ! pick2 'ename ! ) )
+		drop nip ) drop
+	eofs - 'errpos !
+	1 src eofs + ( lerror <? c@+ 13 =? ( rot 1+ -rot ) drop ) drop 'errline !
+	ename 'errname incname ;
+
+:openfile | 'path -- ; saves the place and the editor, loads another file
+	tuejpush
+	TuSaveCode TuLoadCode ;
+
+|---- change error mode: to the file and place of the error
+:moderror
+	'errname tuefile =s 0? ( 'errname openfile ) drop
+	fuente errpos + $fuente min tuiecursor! ;
+
+|---- the line of the message, above the bar of keys
+:msgline | --
+	'msg c@ $ff and 0? ( drop ; ) drop
+	1 flxS .reset fhome 'msg .write .eline ;
+
 :coderror | error --
+	finderr
 	.cl bgRd fBk lerror " %w | " .print
-	.write cntlines " in line %d" .print 
+	.write errline 'errname " in %s line %d" .print 
 	.eline
-	'msg strcpybuf ;
+	'msg strcpybuf
+	'msg simplehash 'errsig ! ;
 	
 |---- warnings of this file ( r3token ) : F7 goes to the next one
 #wcur	| next one to show
@@ -152,16 +187,28 @@
 	.eline
 	'msg strcpybuf ;
 
+:checkres | --
+	error 1? ( coderror ; ) drop codeok ;
+
 :checkcode
 	TuSaveCode
 	0 'msg !
-	fuente 'filename r3loadmem
-	error 1? ( coderror ; ) drop 
-	codeok 
-	;
+	fuente tuefile r3loadmem
+	checkres ;
 
 :codeerr? | -- 0/1 ; compile the code; 1 = error (the cursor goes to it)
 	checkcode error 1? ( drop moderror 1 ; ) drop 0 ;
+
+:checkmain | -- ; compiles the program, from disk if the editor has another file
+	tuefile 'mainfile =s 1? ( drop checkcode ; ) drop
+	TuSaveCode
+	0 'msg !
+	empty cbase 'here !
+	'mainfile r3load
+	checkres ;
+
+:mainerr? | -- 0/1
+	checkmain error 1? ( drop moderror 1 ; ) drop 0 ;
 
 :gowarn | F7: compile and go to the next word with a warning
 	codeerr? 1? ( drop ; ) drop
@@ -524,9 +571,9 @@
 	fPr " ESC" .write fTx " Exit" .write 
 	fPr " ENTER" .write fTx " Word" .write 
 	fPr " BACK" .write fTx " Dicc" .write 
-	fTx " | " .write 'helpword .write " | " .write
-	'msg .write
+	fTx " | " .write 'helpword .write
 	.eline
+	msgline
 	
 	modefx 3 << 'modelfx + @ ex
 	
@@ -561,15 +608,15 @@
 	
 |-------------------------------	
 :runcode
-	codeerr? 1? ( drop ; ) drop
+	mainerr? 1? ( drop ; ) drop
 	.masb .reset .cls .flush
-	'filename r3run
+	'mainfile r3run
 	.reterm .alsb .flush
 	tuR!
 	;
 
 :debugcode
-	codeerr? 1? ( drop ; ) drop
+	mainerr? 1? ( drop ; ) drop
 	"r3/d4/r3debug.r3" r3run
 	.reterm .alsb .flush 
 	tuR! ;
@@ -599,8 +646,6 @@
 #hwpa * 256		| the path of a file (a word of the table of includes)
 #hwun 0 #hwup 0		| the definition used: number and file
 #incbuf * 128
-#prevfile * 256		| the file before opening the source of a library (ctrl+B comes back)
-#prevpos 0
 
 :incl? | 'path -- 0/1 ; the code includes the file (the table of includes of the last compile)
 	'inc ( inc> <? @+ pick2 =s 1? ( 3drop 1 ; ) drop 8 + ) 2drop 0 ;
@@ -969,7 +1014,7 @@
 	'incbuf dup count nip + 13 swap c!+ 0 swap c!
 	'incbuf ;
 
-|---- the source of a library: ctrl+O opens it, ctrl+B comes back
+|---- the source of a library: ctrl+O opens it, ctrl+T comes back
 :dch? | c -- 0/1 ; the : # of a definition
 	$3a =? ( drop 1 ; ) $23 =? ( drop 1 ; ) drop 0 ;
 
@@ -984,23 +1029,13 @@
 
 :hwopen | 'path 'name -- ; the file in the editor, at the definition of the name
 	'hwnm 60 hw.cpy
-	TuSaveCode
-	'prevfile c@ $ff and 0? ( 'filename 'prevfile strcpy fuente> fuente - 'prevpos ! ) drop
-	dup 'filename strcpy TuLoadCode
+	openfile
 	'hwnm finddef 1? ( dup tuiecursor! ) drop
-	"source opened: ctrl+B goes back to the file" 'msg strcpy ;
-
-:fileback | -- ; ctrl+B
-	'prevfile c@ $ff and 0? ( drop "there is no file to go back to" 'msg strcpy ; ) drop
-	TuSaveCode
-	'prevfile dup 'filename strcpy TuLoadCode
-	0 'prevfile c!
-	fuente prevpos + $fuente min tuiecursor!
-	"back" 'msg strcpy ;
+	"source opened: ctrl+T goes back" 'msg strcpy ;
 
 :hwgodef | nro -- ; to the definition: in this file the place is saved (ctrl+T), in other the file is opened
 	dup dicadr inmain? 1? ( drop dicadr tuejpush tuiecursor! ; ) drop
-	dup dicfile "%w" sprint 'hwpa strcpy
+	dup dicfile 'hwpa incname
 	dicadr "%w" sprint 'hwpa swap hwopen ;
 
 :hwaccept | -- ; ENTER: a word of the code goes to its definition, one of a library that is not included adds the include
@@ -1044,8 +1079,8 @@
 	hwenter
 	fTx " | " .write fPr "find:" .write fYe 'hwq .write fTx "_ | " .write
 	'infohelp .write
-	'msg .write
 	.eline
+	msgline
 	rows 10 - flxN
 	tuReadCode
 	flxRest
@@ -1069,7 +1104,7 @@
 
 :helpcode
 	cpyhelpword
-	fuente 'filename r3loadmem
+	fuente tuefile r3loadmem
 	0 'hwq !
 	hwrefresh
 	'helpc onTui ;
@@ -1082,6 +1117,12 @@
 	'hweff c@ $ff and 0? ( drop ; ) drop
 	fTx " | " .write fYe hwword .write fMu "  " .write 'hweff .write fTx ;
 
+:godefinc | -- ; ctrl+G: the definition is not in this file, looks in the includes
+	codeerr? 1? ( drop ; ) drop
+	cpyhelpword
+	hwword dicfind -? ( drop "DEFINITION NOT FOUND" 'msg strcpy ; )
+	hwgodef ;
+
 :helpdlg
 	"r3IDE Help" 62 22 tuDlg
 	fcr
@@ -1093,8 +1134,7 @@
 	"ctrl+F Find   ctrl+N Next   ctrl+P Prev" .cw
 	"ctrl+W Find the word under the cursor" .cw
 	"ctrl+G Go to definition   ctrl+T Back" .cw
-	"ctrl+B Back to the file before ctrl+O" .cw
-	"(the places are in a stack: back:n in the bar)" .cw
+	"(the places are in a stack, also between files: back:n)" .cw
 	fcr
 	"ctrl+X Cut   ctrl+C Copy   ctrl+V Paste" .cw
 	"ctrl+Z Undo   ctrl+Y Redo" .cw
@@ -1120,7 +1160,6 @@
 	
 	'bgGr " EDIT " topbar
 	hint
-	" | " .write 'msg .write
 	.eline
 	
 	1 flxS 
@@ -1133,13 +1172,16 @@
 	fPr " ^G" .write fTx "oto" .write 
 	fPr " ^T" .write fTx "back" .write 
 	fPr " ^H" .write fTx "elp" .write 
-	'prevfile c@ $ff and 1? ( fPr " ^B" .write fTx "file" .write ) drop
 	.eline
+	msgline
 	flxRest
+	refit 1? ( fuente> tuiecursor! -1 'refit +! ) drop
 	tuEditCode
 	stackind
+	'msg simplehash 'msgsig !
 	
-	uiKey
+	uiKey 0? ( drop ; )
+	'msg simplehash errsig <>? ( 0 'msg c! ) drop
 	[f2] =? ( helpcode )
 	[f3] =? ( fxcode )
 	[f4] =? ( runcode )
@@ -1148,20 +1190,23 @@
 	
 	| ctrl
 	$4 =? ( debugcode ) 		| ctrl+d debug
-	$2 =? ( fileback )		| ctrl+b back to the file
+	$7 =? ( tuemiss 1? ( godefinc ) drop tuR! )	| ctrl+g in another file
+	$14 =? ( tuR! )			| ctrl+t may change the file: draw the bar again
 	$8 =? ( 'helpdlg onTui )	| ctrl+H Help	
 	$11 =? ( tuiexit )				| ctrl+q quit
 	$12 =? ( runcode )	| ctrl+r run	
 	[esc] =? ( tuiexit ) 
-	drop ;
+	drop
+	'msg simplehash msgsig <>? ( 2 'refit ! tuR! ) drop ;
 
 |-----------------------------------
 : 
 	.alsb
-	'filename "mem/menu.mem" load drop
+	'mainfile "mem/menu.mem" load drop
 	hw.load drop
 	
-	'filename TuLoadCode
+	'mainfile TuLoadCode
+	here 'cbase !
 	mark
 	5 tuEditLN!
 	32

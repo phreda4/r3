@@ -460,7 +460,7 @@
 |-------------------------------------
 :glinit
 	.cls
-	"3d world" 1024 600 SDLinitGL
+	"3dwgl | Flechas: mover | W/S: altura | Espacio: saltar | A: suelo | F1/F2: objetos | Esc: salir" 1024 600 SDLinitGL
 	glInfo	
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	

@@ -117,7 +117,7 @@
 	
 |----------- BOOT
 :
-	"test opengl" 800 600 SDLinitGL
+	"12-text bitmap | Esc: salir" 800 600 SDLinitGL
 	
 	GL_DEPTH_TEST glEnable 
 |	GL_CULL_FACE glEnable	

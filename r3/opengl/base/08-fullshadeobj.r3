@@ -21,7 +21,7 @@
 #fview * 64
 #fmodel * 64
 	
-#pEye 0.0 0.0 50.0
+#pEye 0.0 0.0 3.0
 #pTo 0 0 0
 #pUp 0 1.0 0
 
@@ -43,8 +43,8 @@
 #fhit
 
 :hit | mask pos -- pos
-	-80.0 <? ( over 'fhit +! )
-	90.0 >? ( over 'fhit +! )
+	-1.0 <? ( over 'fhit +! )
+	1.0 >? ( over 'fhit +! )
 	nip ;
 	
 :rhit	
@@ -87,7 +87,7 @@
 	cntobj randmax 3 << 'o1 + @ ;
 	
 :velrot 0.01 randmax 0.005 - ;
-:velpos 0.5 randmax 0.25 - ;
+:velpos 0.02 randmax 0.01 - ;
 	
 :+objr	
 	velpos velpos velpos |vz |vy |vx
@@ -121,7 +121,7 @@
 :main
 	uiStart immFull
 	immMouse
-	1 =? ( sdlw 2.0 * 'pEye 16 + +! eyecam ) | over
+	1 =? ( sdlw 0.2 * 'pEye 16 + +! eyecam ) | over
 	2 =? ( dnlook )
 	3 =? ( movelook ) | active
 	drop
@@ -136,19 +136,19 @@
 	<f2> =? ( 50 ( 1? 1- objrand +objr2 ) drop ) 
 	<f3> =? ( 'arrayobj dup @ swap p.del )
 	
-	<up> =? ( 0.5 'pEye +! eyecam )
-	<dn> =? ( -0.5 'pEye +! eyecam )
-	<le> =? ( 0.5 'pEye 8 + +! eyecam )
-	<ri> =? ( -0.5 'pEye 8 + +! eyecam )
-	<a> =? ( 0.5 'pEye 16 + +! eyecam )
-	<d> =? ( -0.5 'pEye 16 + +! eyecam )
+	<up> =? ( 0.1 'pEye +! eyecam )
+	<dn> =? ( -0.1 'pEye +! eyecam )
+	<le> =? ( 0.1 'pEye 8 + +! eyecam )
+	<ri> =? ( -0.1 'pEye 8 + +! eyecam )
+	<a> =? ( 0.1 'pEye 16 + +! eyecam )
+	<d> =? ( -0.1 'pEye 16 + +! eyecam )
 
 	<spc> =? ( objrand 0 0 0 0 0 0.0 0.0 0 +obj )
 	drop ;	
 
 
 #objs 	
-"media/obj/mario/mario.objm"
+"media/obj/Mario/mario.objm"
 |"media/obj/rock.objm"
 |"media/obj/food/Lollipop.objm"
  ( 0 )
@@ -176,13 +176,13 @@
 	
 |----------- BOOT
 :
-	"test opengl" 800 600 SDLinitGL
+	"08-fullshadeobj | Rueda: zoom | Flechas, A/D: camara | F1: 50 moviles | F2: 50 fijos | F3: borrar 1 | Espacio: 1 mas | Esc: salir" 800 600 SDLinitGL
 	glInfo	
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	
 	GL_LESS glDepthFunc 
  	ini
-	objrand +objr
+	20 ( 1? 1- objrand +objr2 ) drop
 	'main SDLshow
     SDL_Quit 
 	;	

@@ -14,7 +14,7 @@
 
 |-------------------------------------
 :glinit
-	"test opengl" 800 600 SDLinitGL
+	"09-instances | Flechas, A/D: camara | Esc: salir" 800 600 SDLinitGL
 	
 	GL_DEPTH_TEST glEnable 
 	GL_CULL_FACE glEnable	

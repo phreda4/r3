@@ -62,7 +62,7 @@
 	
 |----------- BOOT
 :
-	"test glscr" 800 600 SDLinitGL
+	"17-immgui-test | Esc: salir" 800 600 SDLinitGL
 	
 |	GL_DEPTH_TEST glEnable 
 |	GL_CULL_FACE glEnable	

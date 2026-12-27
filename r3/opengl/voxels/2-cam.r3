@@ -10,7 +10,7 @@
 #fprojection * 64
 #fview * 64
 	
-#eyed 8.0
+#eyed 4.0
 	
 #pEye 0.0 0.0 12.0
 #pTo 0 0 0
@@ -223,7 +223,7 @@ void main() {
 	;
 |-----------------
 :glinit
-	"voxel gl" 1024 600 SDLinitGL
+	"2-cam | Mouse: rotar | Arriba/Abajo: zoom | Esc: salir" 1024 600 SDLinitGL
 	glInfo
 	GL_DEPTH_TEST glEnable 
 	|GL_CULL_FACE glEnable	
