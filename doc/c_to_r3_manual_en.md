@@ -1025,6 +1025,23 @@ handler(5);
 
 ---
 
+## Dynamic Memory: from malloc to HERE
+
+r3forth has no `malloc`/`free`. Free memory is a stack: `here` is its top, `mark` saves it and `empty` goes back.
+
+| C | R3forth |
+|---|---|
+| `static char buf[65535];` | `#buf * $ffff` (address: `'buf`) |
+| `char *buf = malloc(n);` | `here 'buf !  n 'here +!` (address: `buf`) |
+| `free` of the last blocks | `mark` before reserving, `empty` to release |
+| `realloc` of the last block | move `here` again: the block does not move |
+| `calloc` | reserve, then `buf 0 n cfill` |
+| `n++` appending to an array | `v ptr> !+ 'ptr> !`, or `v ,q` when it is the top block |
+
+There is no `free` for a block in the middle. Order the reservations by lifetime: the permanent ones first, the temporary ones on top. Details and rules in *Dynamic Memory* in `r3forth-manual.md`.
+
+---
+
 ## Definition Order
 
 Words must be defined before use — no forward references.

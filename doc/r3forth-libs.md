@@ -367,6 +367,8 @@ String manipulation words. Strings are zero-terminated (C style).
 
 Heap memory management and formatted print words. Provides `here` as a bump-pointer allocator with mark/empty for temporary use.
 
+`here` is a value; change it with `'here !` or `'here +!`. Library start words reserve from `here`, so it is normally above `mem` when the program starts. `empty` without a mark goes back to `mem` and releases those reservations too. `align8`, `align16`, `align32` round an address up. See *Dynamic Memory* in `r3forth-manual.md`.
+
 **Dependencies:** `^r3/lib/str.r3`, `^r3/lib/core.r3`
 
 ```

@@ -412,18 +412,124 @@ Mixed types in one definition:
 
 | Word | Stack Effect | Description |
 |------|--------------|-------------|
-| `MEM` | `-- a` | Address of start of free memory |
-| `HERE` | `-- a` | Next free address (variable) |
-| `MARK` | `--` | save here on the memory stack (64 levels at most); undo it with empty |
-| `EMPTY` | `--` | restore here to the last mark and drop it (to the start of free memory if none) |
+| `MEM` | `-- a` | Address of the start of free memory (fixed) |
+| `HERE` | `-- a` | **Value** of the next free address. `'here` is the variable: `'here !`, `'here +!` |
+| `MARK` | `--` | Push `here` on the memory stack (64 levels, not checked) |
+| `EMPTY` | `--` | Pop the last mark back into `here` |
 
-```forth
-MARK
-HERE 'buf !
-1024 'HERE +!          | allocate 1KB
-... use buf ...
-EMPTY                  | release — no garbage collector needed
+### Two ways to reserve a buffer
+
+**Static**, with `*`. The size is a literal and the space is part of the program: a compiled executable grows by that amount.
+
+```r3
+#buffer * $ffff         | 65535 bytes
+#ptr> 'buffer           | write pointer
 ```
+
+**Dynamic**, from free memory. The variable is one cell and the size can be computed at run time. It adds nothing to the executable.
+
+```r3
+#buffer                 | one cell: will hold the address
+#ptr>
+
+:ini | size --
+    here dup 'buffer !  | the block starts here
+    dup 'ptr> !
+    + 'here ! ;         | move here past it: nobody else will use it
+
+: $ffff ini ... ;
+```
+
+Note the difference when using the address:
+
+| | static `#buffer * n` | dynamic `#buffer` |
+|---|---|---|
+| start of the block | `'buffer` | `buffer` |
+| set the pointer | `'buffer 'ptr> !` | `buffer 'ptr> !` |
+
+`2 ptr> !` stores a value but does **not** move the pointer. To append use `2 ptr> !+ 'ptr> !` (64 bit; `d!+` 32, `w!+` 16, `c!+` 8).
+
+Reserve **once**, at the start of the program or in the start word of a library. Calling the reservation again takes a new block each time.
+
+### Libraries
+
+The `:` start word of each included file runs before the one of the main program, in include order. A library reserves its blocks there:
+
+```r3
+##tab
+##tab>
+
+::tabadd | n --
+    tab> !+ 'tab> ! ;
+
+:
+    here align8             | here is not aligned by itself
+    dup 'tab ! dup 'tab> !
+    800 + 'here ! ;         | 100 cells
+```
+
+So when your program starts, `here` is usually **not** equal to `mem` (`console.r3` alone reserves about 16 KB for its output buffer). Always reserve from `here`, never from `mem`.
+
+### MARK and EMPTY: a stack of reservations
+
+`MARK` is not needed to reserve, only to be able to release. `EMPTY` moves `here` back, so everything reserved after the mark is released at once.
+
+```r3
+mark                    | level 1: permanent data of this screen
+    here 'map !  4096 'here +!
+    mark                | level 2: temporary
+        here 'work !  1024 'here +!
+        ...
+    empty               | work is free, map stays
+    ...
+empty                   | map is free
+```
+
+Only the block on the top can keep growing. To change the size of a lower one, release down to its mark and build the following ones again.
+
+Rules:
+
+- Balance every `mark` with one `empty`, on every exit path.
+- `empty` with no mark sets `here` to `mem`: it also releases what the libraries reserved (console output buffer included).
+- A released pointer still points to the old bytes, and they stay valid only until the next write at `here` (`,` words, `sprint`, `load`, the next reservation).
+- Free memory is zero only the first time it is used. Clear a reused block: `buffer 0 size cfill`.
+- `mark`, `.print`, `sprint` use the memory stack internally (one level).
+
+### Growing on the top
+
+While nothing else is reserved, the block on the top has no fixed size: write with the `,` words and measure at the end.
+
+```r3
+here 'list !
+10 , 20 , 30 ,              | 32 bit values, here advances
+here list - 2 >> 'count !   | 3
+```
+
+A temporary block does not even need to move `here`, if nothing called meanwhile writes there. `mark ... empty` around it is the safe form:
+
+```r3
+:fill-and-use
+    mark
+    here dup 'tmp !         | start of the block
+    "data.txt" load 'here ! | load returns the end: keep it
+    ...
+    empty ;
+```
+
+### Count first, then reserve the exact size
+
+Two passes: the first only counts, the second writes. The tokenizer (`r3/d4/r3token.r3`) does this: `pass1` counts definitions, tokens and string bytes of all the included files, `makemem` (`r3/d4/r3map.r3`) places the dictionary, tokens, strings and variable memory one after another with those sizes, and after `pass2` `here` is set to the end of what was really used.
+
+```r3
+count-items 'n !
+here align8 'items !
+items n 3 << + 'here !      | exactly n cells
+fill-items
+```
+
+### How much memory there is
+
+`|MEM n` in the source sets the memory to `n` MB, both interpreted and compiled. The default is 10 MB. Going past the end crashes the program; there is no check.
 
 ### Memory Layout
 
@@ -441,7 +547,7 @@ EMPTY                  | release — no garbage collector needed
 │  # definitions, data strings,       │
 │  fixed-size buffers (* syntax)      │
 └─────────────────────────────────────┘
-              ↑ HERE starts here
+              ↑ MEM: HERE starts here, and library start words move it up
 ┌─────────────────────────────────────┐
 │  FREE MEMORY (Dynamic)              │
 │  Managed by MEM / HERE / MARK /     │
@@ -542,10 +648,12 @@ time msec rerand    | Initialize
 ### Memory Buffer
 ```forth
 mark
-HERE 1000 + 'HERE !  | Allocate 1KB
-... use memory ...
-empty                 | Release
+here 'buf !           | the block starts here
+1000 'here +!         | reserve 1000 bytes
+... use buf ...
+empty                 | release
 ```
+See [Dynamic Memory](#dynamic-memory).
 
 ### Formatted Output
 ```forth

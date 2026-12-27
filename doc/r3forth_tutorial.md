@@ -1064,6 +1064,23 @@ EMPTY                       | release buffer1
 
 The advantage of this scheme: **no garbage collector is needed**.
 
+### Static or dynamic buffer
+
+```forth
+#fixed * 1024       | static: part of the program, the address is 'fixed
+#block              | dynamic: one cell, the address is its value
+#ptr>               | write pointer
+
+:
+    here 'block !  1024 'here +!    | reserve once, at start
+    'fixed 'ptr> !                  | static:  quote
+    block 'ptr> !                   | dynamic: no quote
+    2 ptr> !+ 'ptr> !               | store and advance
+    ;
+```
+
+`empty` without a previous `mark` sets `here` back to `mem`, which also releases what the libraries reserved when they started. The full rules (libraries, growing blocks, counting before reserving, `|MEM`) are in *Dynamic Memory* in `r3forth-manual.md`.
+
 ### Complete Memory Map
 
 ```
