@@ -10,7 +10,7 @@
 ^r3/d4/r3genprof.r3
 ^r3/d4/inc-trace.r3
 
-#fname #comp #keep #nmain
+##comp #keep #nmain
 #dst * 1024
 #cmd * 2048
 #trm
@@ -22,20 +22,14 @@
 |MAC| #binname "mem/trbin"
 |MAC| #binrun "./mem/trbin"
 
-:usage
-	"use: r3trace file.r3 [-c] [-keep]" .printlf
-	2 .bye ;
-
 :option | str --
 	dup "-c" = 1? ( 2drop 1 'comp ! ; ) drop
 	dup "-keep" = 1? ( 2drop 1 'keep ! ; ) drop
-	dup c@ $2d =? ( 2drop usage ; ) drop
-	fname 1? ( 2drop usage ; ) drop
-	'fname ! ;
+	cli.onefile ;
 
 :dstname | -- ; in the same folder, for the ^./ includes
-	fname 'dst strcpy
-	fname ".r3" =pos 0? ( 2drop usage ; ) 2drop
+	cli.fname 'dst strcpy
+	cli.fname ".r3" =pos 0? ( 2drop cli.usage ; ) 2drop
 	"-trace.r3" 'dst count + 3 - strcpy ;
 
 |---- run
@@ -53,7 +47,7 @@
 |---- report
 :wordline | row --
 	nmain + nro>dic
-	dup @ 40 >>> src + fname r3loc
+	dup @ 40 >>> src + cli.fname r3loc
 	r3wordname loccol locline 'locname "  %s:%d:%d: %w" .printlf ;
 
 :report | -- code
@@ -68,12 +62,13 @@
 	1 ;
 
 :main | -- code
+	"use: r3trace file.r3 [-c] [-keep]" 'cli.help !
 	'option cli.args
-	fname 0? ( drop usage ; ) cli.file
+	cli.needfile
 	dstname
 	"^r3/d4/inc-trace.r3" 'profinc !
-	fname 'dst r3prof
-	fname cli.load 0? ( drop 1 ; ) drop
+	cli.fname 'dst r3prof
+	cli.fname cli.load 0? ( drop 1 ; ) drop
 	dic< dic - 4 >> 'nmain !
 	'trshare inisharev trshare 'trm !
 	trm 0 8208 cfill

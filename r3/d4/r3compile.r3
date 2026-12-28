@@ -15,18 +15,14 @@
 |RPI| #nul " > /dev/null"
 |HAI| #nul " > /dev/null"
 
-#fname #oname #verbose #hostos
+##oname #verbose #hostos
 #oldmenu * 1024 #lenmenu
 #oldopt * 64 #lenopt
 #sumbuf * 512
 
-:usage
-	"use: r3compile file.r3 [-o out] [-os win|lin|mac|rpi|hai] [-inline n] [-budget n] [-unroll] [-term] [-align] [-v]" .printlf
-	2 .bye ;
-
 |---- arguments
 :setos | str --
-	cli.target -? ( drop usage ; ) 'bo.target ! ;
+	bo.osnum -? ( drop cli.usage ; ) 'bo.target ! ;
 
 :num | -- n
 	cli.next str>nro nip ;
@@ -40,15 +36,13 @@
 	dup "-term" = 1? ( 2drop 1 'bo.term ! ; ) drop
 	dup "-align" = 1? ( 2drop 1 'bo.align ! ; ) drop
 	dup "-v" = 1? ( 2drop 1 'verbose ! ; ) drop
-	dup c@ $2d =? ( 2drop usage ; ) drop
-	fname 1? ( 2drop usage ; ) drop
-	'fname ! ;
+	cli.onefile ;
 
 :options
 	'option cli.args
-	fname 0? ( drop usage ; ) cli.file
+	cli.needfile
 	oname 0? ( drop bo.target bk.out 'oname ! ; )
-	".r3" =pos 1? ( 2drop usage ; ) 2drop ;	| never overwrite a source
+	".r3" =pos 1? ( 2drop cli.usage ; ) 2drop ;	| never overwrite a source
 
 |---- state of r3build
 :keep
@@ -104,7 +98,7 @@
 	1 ;
 
 :make | -- code
-	fname count 1+ "mem/menu.mem" save
+	cli.fname count 1+ "mem/menu.mem" save
 	bo.save
 	dplain 0? ( drop 1 ; ) drop
 	dgen 0? ( drop 1 ; ) drop
@@ -114,10 +108,11 @@
 	0 ;
 
 :main | -- code
+	"use: r3compile file.r3 [-o out] [-os win|lin|mac|rpi|hai] [-inline n] [-budget n] [-unroll] [-term] [-align] [-v]" 'cli.help !
 	osgen dup 'hostos ! 'bo.target !
 	options
 	bo.target 'osgen !
-	fname cli.load 0? ( drop 1 ; ) drop	| errors with file and line
+	cli.fname cli.load 0? ( drop 1 ; ) drop	| errors with file and line
 	keep make restore ;
 
 : main .bye ;

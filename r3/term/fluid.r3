@@ -10,7 +10,7 @@
 #pend
 #esc 0
 
-#mk * 2000		| mascara de marching squares 80x24
+#mk * 2000		| mascara de marching squares 81x24 (col 80 oculta)
 #den * 8000		| densidad entera por celda
 #chs "#/\_\||,//|.-`' "
 #band ( 5 4 3 1 0 )
@@ -197,22 +197,22 @@
 |---------------- dibujo
 :plot | adr -- adr
 	dup @ int.
-	0 <? ( drop ; ) 78 >? ( drop ; )
+	0 <? ( drop ; ) 79 >? ( drop ; )
 	over 8 + @ 17 >>
 	0 <? ( 2drop ; ) 22 >? ( 2drop ; )
-	80 * +							| adr idx
+	81 * +							| adr idx
 	dup 'mk +
 	dup c@ 8 or over c! 1+
-	dup c@ 4 or over c! 79 +
+	dup c@ 4 or over c! 80 +
 	dup c@ 2 or over c! 1+
 	dup c@ 1 or swap c!
 	2 << 'den + >a					| adr
 	dup 48 + @ int.
 	a> d@ over + da!+				| +0
 	a> d@ over + da!+				| +1
-	312 a+
-	a> d@ over + da!+				| +80
-	a> d@ + da! ;					| +81
+	316 a+
+	a> d@ over + da!+				| +81
+	a> d@ + da! ;					| +82
 
 :kband | v -- 0..5
 	56 << 56 >> abs 16 - 0 max 4 min 'band + c@ ;
@@ -231,14 +231,14 @@
 	15 over 'mk + c@ - 'chs + c@ .emit ;
 
 :render
-	'mk 0 1920 cfill
-	'den 0 1920 dfill
+	'mk 0 1944 cfill
+	'den 0 1944 dfill
 	'part ( pend <? plot 64 + ) drop
 	.home
 	0 ( 23 <?
 		-1 'lc ! .White
 		0 ( 80 <?
-			over 80 * over + drawcell drop
+			over 81 * over + drawcell drop
 			1+ ) drop
 		.Reset .cr
 		1+ ) drop

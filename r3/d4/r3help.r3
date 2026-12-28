@@ -11,10 +11,6 @@
 #nargs #code #cnt
 #key
 
-:usage
-	"use: r3help word ... | -lib name | -s text" .printlf
-	2 .bye ;
-
 :include | n -- ; the include that the word of the line n needs
 	dup hw.libidx -? ( 2drop ; ) drop
 	hw.where "    ^%s" .printlf ;
@@ -83,16 +79,17 @@
 	dup "-lib" = 1? ( 2drop 1 'mode ! cli.next 'key ! ; ) drop
 	dup "-s" = 1? ( 2drop 2 'mode ! cli.next 'key ! ; ) drop
 	1 'nargs +!
-	mode 1? ( 2drop usage ; ) drop
+	mode 1? ( 2drop cli.usage ; ) drop
 	doword ;
 
 :run | --
-	mode 0? ( drop nargs 0? ( usage ) drop ; ) drop
-	key c@ 0? ( drop usage ; ) drop
+	mode 0? ( drop nargs 0? ( cli.usage ) drop ; ) drop
+	key c@ 0? ( drop cli.usage ; ) drop
 	mode 1 =? ( drop dolib ; ) drop
 	dosearch ;
 
 :main | -- code
+	"use: r3help word ... | -lib name | -s text" 'cli.help !
 	hw.load 0? ( drop "mhelp.txt is not ready: run r3/d4/metabuild.r3 and metahelp.r3" .printlf 2 ; ) drop
 	'option cli.args
 	run

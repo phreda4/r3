@@ -145,22 +145,19 @@
 	".r3" =pos 1? ( drop dup cli.file test ; ) drop
 	dup cli.file folder ;
 
-:usage
-	"use: r3test dir|file.r3 ... [-c] [-update]" .printlf
-	2 .bye ;
-
 :option | str --
 	dup "-c" = 1? ( 2drop 1 'comp ! ; ) drop
 	dup "-update" = 1? ( 2drop 1 'update ! ; ) drop
-	dup c@ $2d =? ( 2drop usage ; ) drop
-	npaths 64 >=? ( 2drop usage ; )
+	dup c@ $2d =? ( 2drop cli.usage ; ) drop
+	npaths 64 >=? ( 2drop cli.usage ; )
 	3 << 'paths + !
 	1 'npaths +! ;
 
 :main | -- code
+	"use: r3test dir|file.r3 ... [-c] [-update]" 'cli.help !
 	here dup 'exp ! MAXOUT + 1+ dup 'got ! MAXOUT + 1+ 'here !
 	'option cli.args
-	npaths 0? ( drop usage ; ) drop
+	npaths 0? ( drop cli.usage ; ) drop
 	0 ( npaths <? dup 3 << 'paths + @ path 1+ ) drop
 	npass nfail or 0? ( drop "no tests" .printlf 2 ; ) drop
 	nfail npass "pass:%d fail:%d" .printlf
