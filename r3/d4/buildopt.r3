@@ -9,6 +9,7 @@
 | bo.osname is the only table of target names: r3build, r3plain and the generators use it
 
 ^r3/lib/core.r3
+^r3/lib/str.r3
 
 |---- options (keep together: saved as 6 qwords)
 ##bo.target 0		| 0 WIN, 1 LIN, 2 MAC, 3 RPI, 4 HAI (osgen)
@@ -25,6 +26,11 @@
 
 ::bo.osname | n -- str ; name of the target n (out of range: the last one)
 	0 max 4 min 2 << 'bo.osn + ;
+
+::bo.osnum | str -- n/-1 ; target of the name (the case does not matter)
+	0 ( 5 <?
+		dup bo.osname pick2 = 1? ( drop nip ; ) drop
+		1+ ) 2drop -1 ;
 
 ::bo.save | --
 	'bo.target 56 "mem/build.mem" save ;

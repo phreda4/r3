@@ -5,7 +5,7 @@
 ^r3/util/tuiedit.r3
 |^r3/lib/trace.r3
 
-^r3/d4/r3token.r3
+^r3/d4/r3loc.r3
 ^r3/d4/helptxt.r3
 
 #msg * 1024		| message: it has its own line, only when there is something to say
@@ -21,9 +21,6 @@
 #mainfile * 1024	| the program: it is what runs. main.r3 writes 1024 bytes in mem/menu.mem
 #cbase		| free memory, to compile the program from disk
 
-#errname * 256	| file, offset and line of the last error
-#errpos #errline
-#ename #eofs
 
 |---- colors: the palette of the tui (util/tui.r3); the code ones are the colors of the editor (tcol)
 :fBk 0 cfg ;					| dark text, for the badges of the mode
@@ -131,30 +128,8 @@
 	;
 		
 |---- CHECKCODE
-:path>str | 'name -- str
-	"." =pre 1? ( drop 2 + 'r3path "%s/%l" sprint ; ) drop "%l" sprint ;
-
-:trimend | adr -- ; removes the trailing blanks
-	dup count nip
-	( 1? 2dup + 1- dup c@ $ff and 32 >? ( 4drop ; ) drop 0 swap c! 1- ) 2drop ;
-
-:incname | 'name 'dst -- ; the path of an include ("./" is relative to the program)
-	>r
-	path>str r@ strcpy		| as r3token: the name may have blanks, it ends at a control char
-	r@ ( c@+ $ff and 31 >? drop ) drop 1- 0 swap c!
-	r> trimend ;
-
-:finderr | -- ; lerror is in the main source or in an include loaded after it
-	0 'eofs ! tuefile 'ename !
-	lerror src -
-	'inc ( inc> <?			| off adr
-		@+ swap @+ $ffffffff and	| off name adr' ofs
-		pick3 <=? ( eofs >=? ( dup 'eofs ! pick2 'ename ! ) )
-		drop nip ) drop
-	eofs - 'errpos !
-	1 src eofs + ( lerror <? c@+ 13 =? ( rot 1+ -rot ) drop ) drop 'errline !
-	eofs 0? ( drop ename 'errname strcpy ; ) drop	| the program itself: its path as it is
-	ename 'errname incname ;
+:finderr | -- ; file and place of the error
+	lerror tuefile r3loc ;
 
 :openfile | 'path -- ; saves the place and the editor, loads another file
 	tuejpush
@@ -162,10 +137,10 @@
 
 |---- change error mode: to the file and place of the error
 :moderror
-	'errname tuefile tupath= 0? (
-		'errname filexist 0? ( 2drop ; ) drop	| never leave the editor with a file that is not there
-		'errname openfile ) drop
-	fuente errpos + $fuente min tuiposm! ;
+	'locname tuefile tupath= 0? (
+		'locname filexist 0? ( 2drop ; ) drop	| never leave the editor with a file that is not there
+		'locname openfile ) drop
+	fuente locpos + $fuente min tuiposm! ;
 
 |---- the line of the message, above the bar of keys
 :msgline | --
@@ -179,7 +154,7 @@
 	mark 'msg 'here !
 	lerror " %w | " ,print
 	,s
-	errline 'errname " in %s line %d" ,print
+	locline 'locname " in %s line %d" ,print
 	,eol empty
 	'msg simplehash 'errsig ! ;
 
@@ -228,7 +203,7 @@
 	cntwarn over - wcur + 3 << 'warns + @		| n entry
 	dup $ff and r3warnmsg swap 8 >>				| n msg dic
 	dup @ 40 >>> fuente + tuiecursor!
-	@ dic>name rot wcur 1+				| msg name n i
+	r3wordname rot wcur 1+				| msg name n i
 	"warning %d/%d %w : %s" sprint 'msg strcpy
 	1 'wcur +! ;
 

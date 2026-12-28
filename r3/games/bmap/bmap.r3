@@ -42,7 +42,7 @@
 	;
 	
 :+sprite | N x y --
-|	mapth neg <? ( 3drop ; ) | ******* crash
+	mapth neg <? ( 3drop ; )
 	0 <? ( 3drop ; )
 	sh mapth + >? ( 3drop ; ) 32 << 
 	swap -32 <? ( 3drop ; ) sw 32 + >? ( 3drop ; )

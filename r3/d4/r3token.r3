@@ -520,7 +520,7 @@
 	0 'flag !
 	'sst 'sst> !		| stack
 	0 'pano ! 0 'cano ! 0 'cntfin !
-	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! 0 'doubt ! 0 'prevtok ! 0 'pend ! 'bdepth 'bdepth> ! -1 'regA ! -1 'regB ! ;
+	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! 0 'doubt ! -1 'prevtok ! 0 'pend ! 'bdepth 'bdepth> ! -1 'regA ! -1 'regB ! ;
 
 :pushvar
 	deltaD $ff and 8 << 
@@ -653,6 +653,9 @@
 |   type 1 = the ; of the word leave different stack
 |   type 2 = a ( ) block changes the stack depth
 |   type 3 = a continuation ( >r ) changes the stack
+|   type 4 = the boot ( : ) leaves values on the stack
+|   type 5 = the boot takes values from an empty stack
+|   type 6 = a literal number is used as address by @ or ! (and variants)
 ##cntwarn
 ##warns * 2048
 
@@ -664,9 +667,24 @@
 	1 'cntwarn +! ;
 
 ::r3warnmsg | type -- str
+	6 =? ( drop "a literal number is used as a memory address" ; )
+	4 =? ( drop "the boot leaves values on the stack" ; )
+	5 =? ( drop "the boot takes values from an empty stack" ; )
 	2 =? ( drop "a ( ) block changes the stack depth" ; )
 	3 =? ( drop "the continuation changes the stack" ; )
 	drop "its ; leave different stack" ;
+
+::r3boot? | dic -- 0/1 ; the word is a boot ( : alone )
+	@ 40 >>> src + c@+ $3a <>? ( 2drop 0 ; ) drop
+	c@ $ff and 33 <? ( drop 1 ; ) drop 0 ;
+
+::r3wordname | dic -- str ; name of the word for a message
+	dup r3boot? 1? ( 2drop "boot" ; ) drop @ dic>name ;
+
+:chkboot | -- ; the boot starts and ends with an empty stack
+	curdic r3boot? 0? ( drop ; ) drop
+	usoD 1? ( 5 addwarn ) drop
+	deltaD 0 >? ( 4 addwarn ) drop ;
 
 :vecinfo | tok --	; stack effect of one vector of the table
 	dup $ff and 3 <>? ( 2drop ; ) drop	| only code addresses
@@ -714,11 +732,16 @@
 	;
 	
 :regtrack | ntok --	; follow the vector address through the registers
-	92 =? ( lastdircode 'regA ! -1 'lastdircode ! drop ; )	| >A
-	93 =? ( regA 'lastdircode ! drop ; )						| A>
-	107 =? ( lastdircode 'regB ! -1 'lastdircode ! drop ; )	| >B
-	108 =? ( regB 'lastdircode ! drop ; )						| B>
+	93 =? ( lastdircode 'regA ! -1 'lastdircode ! drop ; )	| >A
+	94 =? ( regA 'lastdircode ! drop ; )						| A>
+	108 =? ( lastdircode 'regB ! -1 'lastdircode ! drop ; )	| >B
+	109 =? ( regB 'lastdircode ! drop ; )						| B>
 	drop ;
+
+:chkmem | ntok -- ntok ; 73 = @ ... 92 = D+! ; 0 1 = number
+	73 <? ( ; ) 92 >? ( ; )
+	prevtok -? ( drop ; ) 1 >? ( drop ; ) drop
+	pend 32 or 'pend ! ;
 
 ::tokeninfo | tok --
 |	debuginfo
@@ -729,6 +752,7 @@
 	c@+ 'deltaR +!
 	c@ $ff and flag or 'flag !
 |	usoD deltaD " d:%d u:%d " .println
+	chkmem
 	42 =? ( chkcont )			| >r
 	dup >r
 	25 >? ( nip regtrack r> 'prevtok ! ; )
@@ -758,8 +782,10 @@
 	chkfin
 	exunk doubt or curdic @ $20 and or 0? (
 		pend 2 and? ( 2 addwarn ) 4 and? ( 3 addwarn ) drop
+		chkboot
 		) drop
 	exunk doubt or curdic wdoubt> c!
+	pend 32 and? ( 6 addwarn ) drop
 |	usoD deltaD " d:%d u:%d " .println .cr
 	| store in dic
 	flag 8 << 'flag !
