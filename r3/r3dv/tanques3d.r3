@@ -1,7 +1,7 @@
 | tanques3d.r3 - two player tank duel rendered with r3dv
-| from de code od Oscar Tolego G. (https://nanochess.org/tanks_es.html)
-| Amber (top):        W A S D move, SPACE fires
-| Turquoise (bottom): arrows move, ENTER fires
+| from de code of Oscar Tolego G. (https://nanochess.org/tanks_es.html)
+| A (top):    W A S D move, SPACE fires
+| B (bottom): arrows move, ENTER fires
 | R restarts, ESC quits. First to 5 wins.
 ^./renderlib.r3
 ^r3/util/glgfx.r3
@@ -78,9 +78,9 @@
 	not swap 40 + dup @ rot and swap ! ;
 
 :a1+ 't1 40 + dup @ rot or swap ! ;
-:a1- 't1 40 + dup @ rot not and swap ! ;
+:a1- 't1 40 + dup @ rot nand swap ! ;
 :a2+ 't2 40 + dup @ rot or swap ! ;
-:a2- 't2 40 + dup @ rot not and swap ! ;
+:a2- 't2 40 + dup @ rot nand swap ! ;
 
 :teclas
 	SDLkey 0? ( drop ; )
