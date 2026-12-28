@@ -1,40 +1,49 @@
-| PIXED - simple pixel art editor over rimm (SDL2)
+|MEM 128
+| PIXED - sprite sheet pixel editor over rimm (SDL2)
 | ./r3lin r3/dev/pixed.r3
 |
+| the document is ONE image (up to 2048x2048); sprite width/height cut it in frames
 | mouse: left draws, right erases, wheel zooms, middle button pans
-| keys (mouse over the canvas): B pencil, E eraser, L line, R rect, O ellipse, G fill, I picker
-|   left/right arrows: previous/next frame
-| Ctrl+Z / Ctrl+Y undo-redo, Ctrl+S saves PNG, Ctrl+O loads PNG, ESC quits
+| keys: B pencil, E eraser, L line, R rect, O ellipse, G fill, I picker, left/right: frame
+| Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Z/Y undo-redo, Ctrl+C/V copy-paste frame, ESC quits
 
 ^r3/lib/sdl2gfx.r3
+^r3/lib/sdl2image.r3
 ^r3/util/txfont.r3
 ^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmwid.r3
 ^r3/rimm/rimmcolor.r3
 ^r3/rimm/rimmfile.r3
+^r3/rimm/rimmmenu.r3
+^r3/rimm/rimmdlg.r3
 
-|--- document: [w][h] dwords + ARGB pixels (0 = transparent), max 128x128
-#pdoc * 65800
-#pbase * 65800		| copy of the canvas for the shape preview
-#pundomem 0		| 16 undo slots
-#pucur 0 #pucnt 0 #prcnt 0
+|--- buffers ( reserved from here )
+#psheet		| pshw x pshh ARGB pixels, alpha 0 = transparent
+#pbase		| frame before the current edit, packed
+#pclip		| copied frame, packed
+#pfstk		| flood fill stack
+#pundo		| undo pool
 
+#pshw 128 #pshh 128		| sheet size
+#pspw 32 #psph 32		| sprite size
+#plspw 0 #plsph 0
+#pfrm 0 #pscr 0
+#pclw 0 #pclh 0
+#ptex 0
 #pfont 0
 #pfname * 1024
-#pfsn * 1040
+#pnamed 0 #pdirty 0
+#pfile 0			| pending file dialog: 1 open, 2 save
 
-|--- frames: all share the size of the document; the current one lives in pdoc
-#pfmem 0		| 32 slots of 64KB
-#pfcnt 1 #pfcur 0 #pfscr 0 #pplay 0
-
-|--- tools and state
 #ptool 0
 #ptools "Pencil (B)" "Eraser (E)" "Line (L)" "Rect (R)" "Filled rect" "Ellipse (O)" "Filled ellipse" "Fill (G)" "Picker (I)" 0
 #popts 4
 #poptl "Mirror X" "Mirror Y" "Grid" 0
+#pview 0
+#pviews "Frame" "Sheet" 0
 #pbsz 1
-#ppc 0			| pixel value used to paint (0 = erase)
-#pcol $FF0000
+#ppc 0
+#pcol $ffff0000
+#pplay 0 #pfps 8
 
 #ppal [
 $000000 $1D2B53 $7E2553 $008751 $AB5236 $5F574F $C2C3C7 $FFF1E8
@@ -45,53 +54,130 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 #pzoom 12 #ppanx 0 #ppany 0
 #pcax 0 #pcay 0 #pcaw 0 #pcah 0
 #pox 0 #poy 0
-#pinit 0
-#pcmod 0
-#ppopen 0		| a pop-up was open in this frame
-#pdrag 0
-#pnb 0 #ppb 0
+#pfitreq 1
+#pdrag 0 #ppan 0
 #plmx 0 #plmy 0
 #pmx 0 #pmy 0		| pixel under the mouse
 #plpx 0 #plpy 0		| last pixel of the stroke
 #ptx0 0 #pty0 0		| start of the stroke
 
-|--- pixel access
-:pimw 'pdoc d@ ;
-:pimh 'pdoc 4 + d@ ;
+#rsrc [ 0 0 0 0 ]
+#rdst [ 0 0 0 0 ]
 
-:ppxa | x y -- adr|0
-	pimh >=? ( 2drop 0 ; ) -? ( 2drop 0 ; )
-	swap pimw >=? ( 2drop 0 ; ) -? ( 2drop 0 ; )
-	swap pimw * + 2 << 'pdoc 8 + + ;
+|--- frames inside the sheet
+:pcols | -- n
+	pshw pspw / ;
+:pcount | -- n
+	pshh psph / pcols * ;
+:pfx0 | -- x
+	pfrm pcols mod pspw * ;
+:pfy0 | -- y
+	pfrm pcols / psph * ;
 
-:pclear | --
-	'pdoc 8 + 0 pimw pimh * dfill ;
+:padr | x y -- adr ; sheet coordinates
+	pshw * + 2 << psheet + ;
 
-|--- undo / redo (ring of 16 slots, each a full copy)
-:pslot | n -- adr
-	65800 * pundomem + ;
+:ppxa | x y -- adr|0 ; frame coordinates
+	psph >=? ( 2drop 0 ; ) -? ( 2drop 0 ; )
+	swap pspw >=? ( 2drop 0 ; ) -? ( 2drop 0 ; )
+	pfx0 + swap pfy0 + padr ;
 
-:pexch | a b --
-	>b >a 8225 ( 1? 1-
-		a@ b@ a!+ b!+ ) drop ;
+:pfrget | buf -- ; current frame to a packed buffer
+	0 ( psph <?
+		2dup pspw * 2 << +
+		pfx0 pick2 pfy0 + padr pspw dmove
+		1+ ) 2drop ;
 
-:pundopush | --
-	pucur pslot 'pdoc 8225 move
-	pucur 1+ $f and 'pucur !
-	pucnt 1+ 16 min 'pucnt !
-	0 'prcnt ! ;
+:pfrput | buf -- ; packed buffer to the current frame
+	0 ( psph <?
+		pfx0 over pfy0 + padr
+		pick2 pick2 pspw * 2 << +
+		pspw dmove
+		1+ ) 2drop ;
 
-:pundo | --
-	pucnt 0? ( drop ; ) drop
-	pucur 1- $f and 'pucur !
-	'pdoc pucur pslot pexch
-	-1 'pucnt +! 1 'prcnt +! ;
+:pfrchg | -- f ; 1 if the frame differs from pbase
+	ab[
+	pbase >b
+	0 ( psph <?
+		pfx0 over pfy0 + padr >a
+		pspw ( 1? 1- da@+ db@+ <>? ( 3drop ]ba 1 ; ) drop ) drop
+		1+ ) drop
+	]ba 0 ;
 
-:predo | --
-	prcnt 0? ( drop ; ) drop
-	'pdoc pucur pslot pexch
-	pucur 1+ $f and 'pucur !
-	1 'pucnt +! -1 'prcnt +! ;
+|--- texture of the sheet
+:ptexfr | -- ; upload the current frame
+	pfx0 'rsrc d!+ pfy0 swap d!+ pspw swap d!+ psph swap d!
+	ptex 'rsrc pfx0 pfy0 padr pshw 2 << SDL_UpdateTexture drop ;
+
+:ptexall | --
+	ptex 0 psheet pshw 2 << SDL_UpdateTexture drop ;
+
+:ptexnew | -- ; after a size change
+	ptex 1? ( dup SDL_DestroyTexture ) drop
+	SDLrenderer $16362004 1 pshw pshh SDL_CreateTexture 'ptex !
+	ptex 1 SDL_SetTextureBlendMode
+	ptexall ;
+
+|--- undo: stack of rectangles [x y w h pixels] in a pool
+#puofs * 1032		| 129 offsets, puofs[pucnt] = end of the pool
+#pucnt 0 #pupos 0
+#pux #puy #puw #puh
+
+:puof | n -- adr
+	3 << 'puofs + ;
+
+:puclear | --
+	0 'pucnt ! 0 'pupos ! 0 'puofs ! ;
+
+:pudrop1 | -- ; forget the oldest
+	1 puof @
+	pundo over pundo + pucnt puof @ pick3 - cmove
+	0 ( pucnt <?
+		dup 1+ puof @ pick2 - over puof !
+		1+ ) 2drop
+	-1 'pucnt +! ;
+
+:pupush | -- ; save pbase as the previous state of the current frame
+	pupos 'pucnt !
+	pspw psph * 2 << 16 +			| need
+	( pucnt 127 >? drop pudrop1 ) drop
+	( pucnt puof @ over + $2000000 >? drop pudrop1 ) drop
+	pucnt puof @ pundo +			| need adr
+	pfx0 over d! pfy0 over 4 + d! pspw over 8 + d! psph over 12 + d!
+	16 + pbase pspw psph * dmove	| need
+	pucnt puof @ + 1 'pucnt +! pucnt puof !
+	pucnt 'pupos ! ;
+
+:puexch | n -- ; swap the entry with the sheet
+	puof @ pundo +
+	dup d@ 'pux ! dup 4 + d@ 'puy ! dup 8 + d@ 'puw ! dup 12 + d@ 'puh !
+	ab[
+	16 + >a
+	0 ( puh <?
+		pux over puy + padr >b
+		puw ( 1? 1- da@ db@ da!+ db!+ ) drop
+		1+ ) drop
+	]ba
+	| show the frame that changed
+	puw pspw <>? ( drop ; ) drop
+	puh psph <>? ( drop ; ) drop
+	puy psph / pcols * pux pspw / + pcount 1- min 'pfrm ! ;
+
+:pundo1 | --
+	pdrag 1? ( drop ; ) drop
+	pupos 0? ( drop ; ) 1- dup 'pupos ! puexch ptexall 1 'pdirty ! ;
+
+:predo1 | --
+	pdrag 1? ( drop ; ) drop
+	pupos pucnt >=? ( drop ; ) dup puexch 1+ 'pupos ! ptexall 1 'pdirty ! ;
+
+|--- an edit of the current frame
+:pedbegin | --
+	pbase pfrget ;
+
+:pedend | -- ; only real changes go to the undo stack
+	pfrchg 0? ( drop ; ) drop
+	pupush ptexfr 1 'pdirty ! ;
 
 |--- brush, mirror
 #psx #psy
@@ -107,25 +193,22 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 		) drop
 	) drop ;
 
-:pmirx | x y --
-	popts 1 nand? ( 3drop ; ) drop
-	over pimw 1- swap - over pstamp 2drop ;
-
-:pmiry | x y --
-	popts 2 nand? ( 3drop ; ) drop
-	2dup pimh 1- swap - pstamp 2drop ;
-
-:pmirxy | x y --
-	popts 3 and 3 <>? ( 3drop ; ) drop
-	over pimw 1- swap - over pimh 1- swap - pstamp 2drop ;
+:pmirpx | x -- x' ; mirrored center of the brush
+	pspw swap - pbsz 1 and - ;
+:pmirpy | y -- y'
+	psph swap - pbsz 1 and - ;
 
 :pplot | x y --
-	2dup pstamp 2dup pmirx 2dup pmiry pmirxy ;
+	2dup pstamp
+	popts 1 and? ( pick2 pmirpx pick2 pstamp ) drop
+	popts 2 and? ( pick2 pick2 pmirpy pstamp ) drop
+	popts 3 and 3 <>? ( 3drop ; ) drop
+	pmirpy swap pmirpx swap pstamp ;
 
 |--- shapes
 #plx #ply #plx1 #ply1 #pldx #pldy #plsx #plsy #plerr
 #prx0 #pry0 #prx1 #pry1
-#pew #peh #pew2 #peh2 #pecx #pecy #pefill
+#pew #peh #pecx #pecy #pefill
 
 :psgn | a b -- s
 	<? ( drop 1 ; ) drop -1 ;
@@ -154,14 +237,13 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	'pry1 ! 'prx1 ! 'pry0 ! 'prx0 !
 	pry0 pry1 min ( pry0 pry1 max <=?
 		prx0 prx1 min ( prx0 prx1 max <=?
-			dup pick2 pplot 1+ ) drop
+			2dup swap pplot 1+ ) drop
 		1+ ) drop ;
 
 :pell? | dx dy w h -- f
-	'peh2 ! 'pew2 !
-	pew2 * dup *
-	swap peh2 * dup * +
-	pew2 peh2 * dup *
+	rot over * dup * >r		| dx w h
+	rot over * dup * r> +	| w h a
+	-rot * dup *			| a (w*h)^2
 	<=? ( drop 1 ; ) drop 0 ;
 
 :pinner? | x y -- x y f
@@ -183,13 +265,13 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	pry0 pry1 + 'pecy !
 	pry0 pry1 min ( pry0 pry1 max <=?
 		prx0 prx1 min ( prx0 prx1 max <=?
-			dup pick2 pellpix 1+ ) drop
+			2dup swap pellpix 1+ ) drop
 		1+ ) drop ;
 
-:pwith1 | 'w -- ; ejecuta w con pincel 1
+:pwith1 | 'w -- ; run w with a 1 pixel brush
 	pbsz swap 1 'pbsz ! ex 'pbsz ! ;
 
-:pshape | -- ; shape from (ptx0,pty0) to the current pixel
+:pshape | -- ; from (ptx0,pty0) to the current pixel
 	ptool
 	2 =? ( ptx0 pty0 pmx pmy pline )
 	3 =? ( ptx0 pty0 pmx pmy prect )
@@ -198,15 +280,14 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	6 =? ( 1 'pefill ! [ ptx0 pty0 pmx pmy pell ; ] pwith1 )
 	drop ;
 
-|--- fill (flood fill with its own stack)
+|--- flood fill
 #pftg #pffc #pfsp
-#pfstk * 65536
 
 :pfpush | x y --
 	2dup ppxa 0? ( 3drop ; )
 	dup d@ $ffffffff and pftg <>? ( 4drop ; ) drop
 	pffc swap d!
-	16 << or pfsp 2 << 'pfstk + d! 1 'pfsp +! ;
+	16 << or pfsp 2 << pfstk + d! 1 'pfsp +! ;
 
 :pflood | x y --
 	2dup ppxa 0? ( 3drop ; ) d@ $ffffffff and 'pftg !
@@ -215,404 +296,524 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	0 'pfsp !
 	pfpush
 	( pfsp 1? drop
-		-1 'pfsp +! pfsp 2 << 'pfstk + d@
+		-1 'pfsp +! pfsp 2 << pfstk + d@
 		dup $ffff and swap 16 >> $ffff and
 		2dup 1- pfpush 2dup 1+ pfpush
 		over 1- over pfpush over 1+ over pfpush
 		2drop ) drop ;
 
-|--- view, mouse
+|--- document
+:pzero | -- ; clear the sheet
+	psheet 0 pshw pshh * dfill ;
+
+:pfit | --
+	1 'pfitreq ! ;
+
+:pgoto | n --
+	pdrag 1? ( 2drop ; ) drop
+	pcount 1- min 0 max 'pfrm ! ;
+
+:pchecksize | -- ; keep the sprite size inside the sheet
+	pspw 1 max pshw min 'pspw !
+	psph 1 max pshh min 'psph !
+	pfrm pcount 1- min 0 max 'pfrm !
+	pspw plspw xor psph plsph xor or 0? ( drop ; ) drop
+	pspw 'plspw ! psph 'plsph !
+	pfit ;
+
+:pnewsheet | w h --
+	'pshh ! 'pshw !
+	pzero ptexnew puclear
+	0 'pfrm ! 0 'pdirty ! 0 'pnamed ! 0 'pdrag !
+	"sprite.png" 'pfname strcpy
+	pchecksize pfit ;
+
+:presize | w h -- ; change the sheet size keeping the image
+	pbase psheet pshw pshh * dmove
+	pshw pshh						| w h ow oh
+	2swap							| ow oh w h
+	over pshw <? ( puclear ) drop	| the undo rectangles may not fit
+	dup pshh <? ( puclear ) drop
+	'pshh ! 'pshw !					| ow oh
+	pzero
+	0 ( over pshh min <?			| ow oh y
+		0 over padr					| ow oh y dst
+		over pick4 * 2 << pbase +	| ow oh y dst src
+		pick4 pshw min dmove
+		1+ ) 3drop
+	ptexnew 1 'pdirty ! pchecksize ;
+
+|--- PNG
+#psurf
+
+:pclean | -- ; transparent pixels are 0
+	psheet pshw pshh * ( 1? 1-
+		over d@ $ff000000 nand? ( 0 pick3 d! ) drop
+		swap 4 + swap ) 2drop ;
+
+:ploadsurf | surf -- ; ARGB copy of the surface into the sheet
+	dup 16 + d@ 'pshw ! dup 20 + d@ 'pshh !
+	dup $16362004 0 SDL_ConvertSurfaceFormat 'psurf !
+	SDL_FreeSurface
+	0 ( pshh <?
+		0 over padr
+		over psurf 24 + d@ * psurf 32 + @ +
+		pshw dmove
+		1+ ) drop
+	psurf SDL_FreeSurface
+	pclean ;
+
+:ptoobig | surf --
+	SDL_FreeSurface
+	0 "Open" "Image larger than 2048x2048" uiMsgBox ;
+
+:pload | --
+	'pfname IMG_Load
+	0? ( drop 0 "Open" "The image could not be loaded" uiMsgBox ; )
+	dup 16 + d@ 2048 >? ( drop ptoobig ; ) drop
+	dup 20 + d@ 2048 >? ( drop ptoobig ; ) drop
+	ploadsurf
+	ptexnew puclear
+	0 'pfrm ! 0 'pdirty ! 1 'pnamed !
+	pchecksize pfit ;
+
+:psave | --
+	pshw pshh createSurf 'psurf !
+	0 ( pshh <?
+		dup psurf 24 + d@ * psurf 32 + @ +
+		0 pick2 padr
+		pshw dmove
+		1+ ) drop
+	psurf 'pfname IMG_SavePNG
+	psurf SDL_FreeSurface
+	0 'pdirty ! 1 'pnamed ! ;
+
+|--- actions
+:pguard | 'action -- ; ask before losing changes
+	pdirty 0? ( drop ex ; ) drop
+	0 "Unsaved changes" "Discard the changes of this sheet?" uiConfirm ;
+
+:paskopen | --
+	1 'pfile ! 'pfname 1000 1 uiFileAsk ;
+:psaveas | --
+	2 'pfile ! 'pfname 1000 2 uiFileAsk ;
+:psavecur | --
+	pnamed 0? ( drop psaveas ; ) drop psave ;
+:popen | --
+	'paskopen pguard ;
+
+#pnw 128 #pnh 128 #pdmode		| 0 new sheet, 1 resize
+
+:pdlgok | --
+	uiDialogClose
+	pdmode 1? ( drop pnw pnh presize ; ) drop
+	pnw pnh pnewsheet ;
+
+:pdlgsize | --
+	"Width" uiLabel 1 2048 'pnw uiDragi
+	"Height" uiLabel 1 2048 'pnh uiDragi
+	ui--
+	2 uiCols
+	'pdlgok "OK" uiBtn
+	'uiDialogClose "Cancel" uiBtn
+	1 uiCols ;
+
+:pdlgopen | "title" --
+	pshw 'pnw ! pshh 'pnh !
+	'pdlgsize swap 260 rh 10 * uiDialog ;
+:pdlgnew | --
+	0 'pdmode ! "New sheet" pdlgopen ;
+:pnew | --
+	'pdlgnew pguard ;
+:psizedlg | --
+	1 'pdmode ! "Sheet size" pdlgopen ;
+
+:paddrow | --
+	pshh psph + 2048 >? ( drop ; )
+	pshw swap presize ;
+:paddcol | --
+	pshw pspw + 2048 >? ( drop ; )
+	pshh presize ;
+
+:pcopy | --
+	pclip pfrget pspw 'pclw ! psph 'pclh ! ;
+
+:ppaste | --
+	pdrag 1? ( drop ; ) drop
+	pclw 0? ( drop ; ) drop
+	pedbegin
+	0 ( pclh psph min <?
+		pfx0 over pfy0 + padr
+		over pclw * 2 << pclip +
+		pclw pspw min dmove
+		1+ ) drop
+	pedend ;
+
+:pclearfr | --
+	pdrag 1? ( drop ; ) drop
+	pedbegin
+	0 ( psph <?
+		pfx0 over pfy0 + padr 0 pspw dfill
+		1+ ) drop
+	pedend ;
+
+:pquit | --
+	'exit pguard ;
+
+|--- menus
+:pmfile
+	'pnew "New...  Ctrl+N" uiMItem
+	'popen "Open...  Ctrl+O" uiMItem
+	'psavecur "Save  Ctrl+S" uiMItem
+	'psaveas "Save as..." uiMItem
+	uiMSep
+	'pquit "Exit  ESC" uiMItem ;
+
+:pmedit
+	'pundo1 "Undo  Ctrl+Z" uiMItem
+	'predo1 "Redo  Ctrl+Y" uiMItem
+	uiMSep
+	'pcopy "Copy frame  Ctrl+C" uiMItem
+	'ppaste "Paste frame  Ctrl+V" uiMItem
+	'pclearfr "Clear frame" uiMItem ;
+
+:pmsheet
+	'psizedlg "Size..." uiMItem
+	'paddrow "Add row of frames" uiMItem
+	'paddcol "Add column of frames" uiMItem ;
+
+:pmview
+	'pfit "Fit" uiMItem
+	[ popts 4 xor 'popts ! ; ] "Grid" uiMItem
+	'thNext "Next theme" uiMItem ;
+
+|--- canvas
 :pfdiv | n d -- q ; floor division
-	swap 4096 pick2 * + swap / 4096 - ;
+	swap 65536 pick2 * + swap / 65536 - ;
 
-:pinarea | -- f
-	SDLx pcax <? ( drop 0 ; ) pcax pcaw + >=? ( drop 0 ; ) drop
-	SDLy pcay <? ( drop 0 ; ) pcay pcah + >=? ( drop 0 ; ) drop 1 ;
+:pzone | x y w h -- state
+	uiZoneBox uiState $f and uiBackBox ;
 
-:playout
-	pcax pcaw pimw pzoom * - 2/ + ppanx + 'pox !
-	pcay pcah pimh pzoom * - 2/ + ppany + 'poy ! ;
+:playout | --
+	pcax pcaw pspw pzoom * - 2/ + ppanx + 'pox !
+	pcay pcah psph pzoom * - 2/ + ppany + 'poy ! ;
 
-:pfit
-	pcaw 16 - pimw / pcah 16 - pimh / min 1 max 64 min 'pzoom !
-	0 'ppanx ! 0 'ppany ! ;
+:pmousepix | --
+	sdlx pox - pzoom pfdiv 'pmx !
+	sdly poy - pzoom pfdiv 'pmy ! ;
 
-:pmousepix
-	SDLx pox - pzoom pfdiv 'pmx !
-	SDLy poy - pzoom pfdiv 'pmy ! ;
+:pdofit | --
+	pfitreq 0? ( drop ; ) drop
+	pcaw 16 - pspw / pcah 16 - psph / min 1 max 64 min 'pzoom !
+	0 'ppanx ! 0 'ppany ! 0 'pfitreq ! ;
 
 :psetpc | -- ; stroke color from the button and the tool
 	0 'ppc !
 	ptool 1 =? ( drop ; ) drop
 	pdrag 1 nand? ( drop ; ) drop
-	pcol $ffffff and $ff000000 or 'ppc ! ;
-
-:psetcol | rgb --
-	$ffffff and 'pcol ! ;
+	pcol 'ppc ! ;
 
 :ppick | --
-	pmx pmy ppxa 0? ( drop ; ) d@ 0? ( drop ; ) $ffffff and psetcol ;
+	pmx pmy ppxa 0? ( drop ; )
+	d@ $ffffffff and $ff000000 nand? ( drop ; ) 'pcol ! ;
 
 :pstrokemove | --
-	ptool 2 >=? ( drop 'pdoc 'pbase 8225 move pshape ; ) drop
-	plpx plpy pmx pmy pline pmx 'plpx ! pmy 'plpy ! ;
+	ptool 2 >=? ( drop pbase pfrput pshape ptexfr ; ) drop
+	plpx plpy pmx pmy pline pmx 'plpx ! pmy 'plpy !
+	ptexfr ;
 
 :pstrokestart | btn --
 	'pdrag ! psetpc
 	pmx 'ptx0 ! pmy 'pty0 ! pmx 'plpx ! pmy 'plpy !
 	ptool 8 =? ( drop ppick 0 'pdrag ! ; ) drop
-	pundopush
-	ptool 7 =? ( drop pmx pmy pflood 0 'pdrag ! ; )
-	2 >=? ( drop 'pbase 'pdoc 8225 move pshape ; )
-	drop pmx pmy pplot ;
+	pedbegin
+	ptool 7 =? ( drop pmx pmy pflood pedend 0 'pdrag ! ; )
+	2 >=? ( drop pshape ptexfr ; )
+	drop pmx pmy pplot ptexfr ;
 
-:pdostroke | --
-	pdrag 1? ( drop SDLb pdrag and 0? ( drop 0 'pdrag ! ; ) drop pstrokemove ; ) drop
-	uiPopup? 1? ( drop ; ) drop
-	pnb 5 and 0? ( drop ; )
-	pinarea 0? ( 2drop ; ) drop
-	1 and? ( drop 1 pstrokestart ; ) drop 4 pstrokestart ;
+:pdostroke | state --
+	pdrag 1? ( nip sdlb and 0? ( drop 0 'pdrag ! pedend ; ) drop pstrokemove ; ) drop
+	2 <>? ( drop ; ) drop
+	sdlb 1 and? ( drop 1 pstrokestart ; )
+	4 and? ( drop 4 pstrokestart ; ) drop ;
 
-:pdopan | --
-	uiPopup? 1? ( drop ; ) drop
-	SDLb 2 and 0? ( drop ; ) drop
-	pinarea 0? ( drop ; ) drop
-	SDLx plmx - 'ppanx +! SDLy plmy - 'ppany +! ;
+:pdopan | state --
+	2 =? ( sdlb 2 and 'ppan ! ) drop
+	sdlb 2 and ppan and 0? ( drop 0 'ppan ! ; ) drop
+	sdlx plmx - 'ppanx +! sdly plmy - 'ppany +! ;
 
-:pdozoom | --
-	uiPopup? 1? ( drop ; ) drop
-	SDLw 0? ( drop ; ) drop
-	pinarea 0? ( drop ; ) drop
-	SDLw pzoom + 1 max 64 min 'pzoom ! ;
+:pdozoom | state -- ; keep the pixel under the mouse
+	0? ( drop ; ) drop
+	sdlw 0? ( drop ; )
+	pzoom + 1 max 64 min				| z
+	sdlx dup pox - pick2 pzoom */ -		| z newox
+	pcax pcaw pspw pick4 * - 2/ + - 'ppanx !
+	sdly dup poy - pick2 pzoom */ -
+	pcay pcah psph pick4 * - 2/ + - 'ppany !
+	'pzoom ! ;
 
-|--- canvas drawing
-:pcellrect | x y -- ; image pixel on the screen
-	pzoom * poy + swap pzoom * pox + swap pzoom dup frect ;
+:pchecker | x y w h -- ; transparent background, only the visible part
+	gclipPush
+	$909090 color
+	pcay ( pcay pcah + <?
+		dup pcay - 3 >> 1 and 3 << pcax +
+		( pcax pcaw + <?
+			dup pick2 8 8 frect
+			16 + ) drop
+		8 + ) drop
+	gclipPop ;
+
+:pblit | frame x y w h -- ; draw a frame of the sheet
+	'rdst 12 + d! 'rdst 8 + d! 'rdst 4 + d! 'rdst d!
+	dup pcols mod pspw * 'rsrc d!
+	pcols / psph * 'rsrc 4 + d!
+	pspw 'rsrc 8 + d! psph 'rsrc 12 + d!
+	SDLrenderer ptex 'rsrc 'rdst SDL_RenderCopy ;
 
 :pgrid | --
 	popts 4 nand? ( drop ; ) drop
 	pzoom 6 <? ( drop ; ) drop
 	$505058 color
-	0 ( pimw <=?
-		dup pzoom * pox + poy poy pimh pzoom * + 1- lineV
+	0 ( pspw <=?
+		dup pzoom * pox + poy poy psph pzoom * + 1- lineV
 		1+ ) drop
-	0 ( pimh <=?
-		dup pzoom * poy + pox swap pox pimw pzoom * + 1- lineH
+	0 ( psph <=?
+		dup pzoom * poy + pox swap pox pspw pzoom * + 1- lineH
 		1+ ) drop ;
 
 :pcursor | --
-	pinarea 0? ( drop ; ) drop
 	$ffffff color
 	pmx pbsz 2/ - pzoom * pox + pmy pbsz 2/ - pzoom * poy + pbsz pzoom * dup rect ;
 
-:pcdraw | --
-	$26262c color pcax pcay pcaw pcah frect
-	$707070 color pox poy pimw pzoom * pimh pzoom * frect
-	$909090 color
-	0 ( pimh <?
-		0 ( pimw <?
-			over over + 1 and 1? ( over pick3 pcellrect ) drop
-			1+ ) drop
-		1+ ) drop
-	0 ( pimh <?
-		0 ( pimw <?
-			dup pick2 ppxa d@ 1? ( dup $ffffff and color over pick3 pcellrect ) drop
-			1+ ) drop
-		1+ ) drop
+:pframeview | state --
+	pdofit playout pmousepix
+	dup pdozoom dup pdopan
+	playout pmousepix
+	dup pdostroke
+	pox poy pspw pzoom * psph pzoom *
+	$707070 color 2over 2over frect
+	pchecker
+	pfrm pox poy pspw pzoom * psph pzoom * pblit
 	pgrid
-	$000000 color pox 1- poy 1- pimw pzoom * 2 + pimh pzoom * 2 + rect
-	pcursor ;
+	$000000 color pox 1- poy 1- pspw pzoom * 2 + psph pzoom * 2 + rect
+	1? ( pcursor ) drop ;
+
+#pvs #pvw #pvh #pvx #pvy
+
+:psheetview | state -- ; the whole image, a click selects a frame
+	pcaw 16 - 16 << pshw / pcah 16 - 16 << pshh / min 16.0 min 1 max 'pvs !
+	pshw pvs * 16 >> 1 max 'pvw !
+	pshh pvs * 16 >> 1 max 'pvh !
+	pcax pcaw pvw - 2/ + 'pvx !
+	pcay pcah pvh - 2/ + 'pvy !
+	$707070 color pvx pvy pvw pvh frect
+	pvx pvy pvw pvh pchecker
+	pvx 'rdst d! pvy 'rdst 4 + d! pvw 'rdst 8 + d! pvh 'rdst 12 + d!
+	SDLrenderer ptex 0 'rdst SDL_RenderCopy
+	popts 4 and? (
+		$505058 color
+		0 ( pcols <=?
+			dup pspw * pvw pshw */ pvx + pvy pvy pvh + lineV
+			1+ ) drop
+		0 ( pshh psph / <=?
+			dup psph * pvh pshh */ pvy + pvx swap pvx pvw + lineH
+			1+ ) drop
+		) drop
+	$ffffff color
+	pfx0 pvw pshw */ pvx + pfy0 pvh pshh */ pvy +
+	pspw pvw pshw */ psph pvh pshh */ rect
+	2 <>? ( drop ; ) drop
+	sdlx pvx - -? ( drop ; ) pshw pvw */ pspw / pcols >=? ( drop ; )
+	sdly pvy - -? ( 2drop ; ) pshh pvh */ psph / pshh psph / >=? ( 2drop ; )
+	pcols * + pgoto
+	0 'pview ! ;
+
+:pdraw | state --
+	pview 1? ( drop psheetview ; ) drop pframeview ;
 
 :pcanvas | --
-	uiWinBox 'pcah ! 'pcaw ! 'pcay ! 'pcax !
-	pinit 0? ( 1 'pinit ! pfit ) drop
-	playout pmousepix
-	pdopan pdozoom
-	playout pmousepix
-	pdostroke
-	pcax pcay pcaw pcah gclip
-	pcdraw
-	gclip0
-	$ffffff txrgb pcax 8 + pcay pcah + txh - 6 - txat
-	pzoom pmy pmx "%d,%d  %dx" txprint
-	pcax 150 + pcay pcah + txh - 6 - txat 'pfname "%s" txprint ;
+	'pview 'pviews uiTabs
+	uiWinBox							| x y w h
+	rot + cy - rh - 'pcah !				| x w
+	'pcaw ! 'pcax ! cy 'pcay !
+	$26262c color pcax pcay pcaw pcah frect
+	pcax pcay pcaw pcah gclipPush
+	pcax pcay pcaw pcah pzone pdraw
+	gclipPop
+	colText pcax 4 + pcay pcah + 2 + txat
+	psph pspw pshh pshw pzoom pmy pmx "%d,%d  %dx   sheet %dx%d  sprite %dx%d   " txprint
+	pdirty 1? ( "*" txwrite ) drop
+	'pfname "%s" txprint ;
 
 |--- palette
-#pps #pqx #pqy
+#pps #ppx #ppy
 
-:psetpal | n -- n ; color n of the palette
-	dup 2 << 'ppal + d@ ;
-
-:pcellat | n -- n
-	dup 7 and pps * cx + 'pqx !
-	dup 3 >> pps * cy + 'pqy ! ;
-
-:pswatch | n -- n
-	pcellat
-	psetpal dup color pqx pqy pps 1- dup frect
-	pcol $ffffff and =? ( $ffffff color pqx pqy pps 1- dup rect ) drop ;
-
-:pcellhit | n -- n ; click on the cell: left picks, right stores the current color
-	uiPopup? 1? ( drop ; ) drop
-	pnb 5 and 0? ( drop ; ) drop
-	SDLx pqx <? ( drop ; ) pqx pps + >=? ( drop ; ) drop
-	SDLy pqy <? ( drop ; ) pqy pps + >=? ( drop ; ) drop
-	pnb 1 and? ( drop psetpal psetcol ; ) drop
-	pcol $ffffff and over 2 << 'ppal + d! ;
+:ppalclick | adr --
+	sdlb 1 and? ( drop d@ $ff000000 or 'pcol ! ; ) drop
+	pcol $ffffff and swap d! ;
 
 :ppalette | --
 	cw 8 / 'pps !
+	cx 'ppx ! cy 'ppy !
 	0 ( 32 <?
-		pswatch pcellhit
-		1+ ) drop
+		dup 2 << 'ppal + d@			| n c
+		dup color
+		over 7 and pps * ppx + pick2 3 >> pps * ppy + pps 1- dup frect
+		pcol $ffffff and =? ( $ffffff color
+			over 7 and pps * ppx + pick2 3 >> pps * ppy + pps 1- dup rect )
+		drop 1+ ) drop
+	ppx ppy pps 8 * pps 4 * pzone
+	2 =? ( sdlx ppx - pps / 0 max 7 min sdly ppy - pps / 0 max 3 min 3 << + 2 << 'ppal + ppalclick )
+	drop
 	pps 4 * uiAdvH ;
 
-|--- frames
-:pfslot | n -- adr
-	16 << pfmem + ;
+|--- preview and strip
+#pbw #pbh
 
-:pfbase | f -- adr ; pixels of frame f
-	pfcur =? ( drop 'pdoc 8 + ; ) pfslot ;
+:paspect | box -- ; size of the sprite inside a square box
+	pspw psph >=? ( drop dup 'pbw ! psph pspw */ 1 max 'pbh ! ; )
+	drop dup 'pbh ! pspw psph */ 1 max 'pbw ! ;
 
-:pfstore | -- ; save the current frame in its slot
-	pfcur pfslot 'pdoc 8 + pimw pimh * dmove ;
-
-:pfload | n -- ; the frame n becomes the current pixels
-	'pdoc 8 + swap pfslot pimw pimh * dmove ;
-
-:pfgoto | n --
-	pfstore dup 'pfcur ! pfload
-	0 'pucnt ! 0 'prcnt ! ;
-
-:pfreset | -- ; one blank-slate frame list, no undo history
-	1 'pfcnt ! 0 'pfcur ! 0 'pfscr ! 0 'pucnt ! 0 'prcnt ! ;
-
-:pfins | -- ; gap after the current frame (pfstore done)
-	pfcnt ( pfcur 1+ >?
-		dup pfslot over 1- pfslot 8192 move
-		1- ) drop
-	1 'pfcnt +! ;
-
-:pfadd | --
-	pfcnt 32 >=? ( drop ; ) drop
-	pfstore pfins
-	pfcur 1+ pfslot 0 8192 fill
-	pfcur 1+ pfgoto ;
-
-:pfdup | --
-	pfcnt 32 >=? ( drop ; ) drop
-	pfstore pfins
-	pfcur 1+ pfslot pfcur pfslot 8192 move
-	pfcur 1+ pfgoto ;
-
-:pfdel | --
-	pfcnt 2 <? ( drop pundopush pclear ; ) drop
-	pfcur ( pfcnt 1- <?
-		dup pfslot over 1+ pfslot 8192 move
-		1+ ) drop
-	-1 'pfcnt +!
-	pfcur pfcnt 1- min dup 'pfcur ! pfload
-	0 'pucnt ! 0 'prcnt ! ;
-
-:pfnext | --
-	pfcur 1+ pfcnt <? ( pfgoto ; ) drop ;
-
-:pfprev | --
-	pfcur 1- -? ( drop ; ) pfgoto ;
-
-|--- draw a frame (sampled so it fits in a box of box pixels)
-#pdfx #pdfy #pdfs #pdft #pdfb #pdfa
-
-:pdrawfr | f x y box --
-	'pdfb ! 'pdfy ! 'pdfx ! pfbase 'pdfa !
-	pimw pimh max 31 + 32 / 'pdft !
-	pdfb pimw pimh max pdft / / 1 max 'pdfs !
-	$505050 color pdfx pdfy pimw pdft + 1- pdft / pdfs * pimh pdft + 1- pdft / pdfs * frect
-	0 ( pimh <?
-		0 ( pimw <?
-			over pimw * over + 2 << pdfa + d@ 1? ( dup $ffffff and color
-				over pdft / pdfs * pdfx + pick3 pdft / pdfs * pdfy + pdfs dup frect ) drop
-			pdft + ) drop
-		pdft + ) drop ;
-
-:pprevf | -- f ; frame shown in the preview
-	pplay 0? ( drop pfcur ; ) drop
-	SDL_GetTicks 125 / pfcnt mod ;
+:pprevf | -- f
+	pplay 0? ( drop pfrm ; ) drop
+	msec pfps * 1000 / pcount mod ;
 
 :ppreview | --
-	pprevf cx cw 128 - 2/ + cy 128 pdrawfr
+	cx cw 128 - 2/ + cy				| x y
+	$404040 color 2dup 128 128 frect
+	128 paspect
+	128 pbh - 2/ + swap 128 pbw - 2/ + swap
+	pprevf -rot pbw pbh pblit
 	128 uiAdvH ;
 
-|--- frame strip (thumbnails)
-#pstx #psty #pstw #psth #psvis #psn #psx #psyy #psi
+#pstx #psty #pstw #psth #pvis
 
-:pshit | -- ; click on the thumbnail psi
-	uiPopup? 1? ( drop ; ) drop
-	pnb 1 and 0? ( drop ; ) drop
-	SDLx psx <? ( drop ; ) psx 42 + >=? ( drop ; ) drop
-	SDLy psyy <? ( drop ; ) psyy 42 + >=? ( drop ; ) drop
-	psi pfgoto ;
+:pthumb | i -- i ; thumbnail of the frame pscr+i
+	dup 52 * pstx + 8 +				| i x
+	$606068 color
+	over pscr + pfrm =? ( $ffffff color ) drop
+	dup psty 4 + 42 42 rect
+	$404040 color
+	dup 1+ psty 5 + 40 40 frect
+	40 paspect
+	over pscr +						| i x f
+	over 1+ 40 pbw - 2/ +			| i x f tx
+	psty 5 + 40 pbh - 2/ +			| i x f tx ty
+	pbw pbh pblit
+	colText psty 48 + txat
+	dup pscr + 1+ "%d" txprint ;
 
 :pstrip | --
 	uiWinBox 'psth ! 'pstw ! 'psty ! 'pstx !
-	pstw 16 - 52 / 1 max 'psvis !
-	pfcur dup pfscr min swap psvis - 1+ max pfcnt psvis - min 0 max 'pfscr !
-	pfcnt pfscr - psvis min 'psn !
-	psty 4 + 'psyy !
-	0 ( psn <?
-		dup 52 * pstx + 8 + 'psx !
-		dup pfscr + 'psi !
-		$606068 color
-		psi pfcur =? ( $ffffff color ) drop
-		psx psyy 42 42 rect
-		psi psx 1+ psyy 1+ 40 pdrawfr
-		$ffffff txrgb psx psyy 44 + txat psi 1+ "%d" txprint
-		pshit
-		1+ ) drop ;
-
-|--- files: PNG with alpha (run at the end of the frame)
-#ppend 0 #pshs #pshp
-#pltex #plw #plh #plsurf
-
-:psave | --
-	pimw pimh createSurf Surf>pix
-	'pdoc 8 + pimw pimh * dmove
-	dup 'pfname IMG_SavePNG SDL_FreeSurface ;
-
-:prgba | v -- argb ; RGBA8888 to ARGB, alpha 0 = transparent (0)
-	$ffffffff and dup $ff and 0? ( 2drop 0 ; ) 24 << swap 8 >> or ;
-
-:pconv | --
-	'pdoc 8 + pimw pimh * ( 1? 1-
-		over d@ prgba pick2 d! swap 4 + swap ) 2drop ;
-
-:pload | --
-	'pfname loadimg 0? ( drop ; ) 'pltex !
-	0 'plw ! 0 'plh !
-	pltex 0 0 'plw 'plh SDL_QueryTexture
-	plw 128 min 1 max 'plw ! plh 128 min 1 max 'plh !
-	plw pimw <>? ( pfreset ) drop plh pimh <>? ( pfreset ) drop
-	pundopush
-	plw 'pdoc d! plh 'pdoc 4 + d!
-	plw plh texIni 0 0 pltex image texEnd
-	Tex2Surface dup 'plsurf ! Surf>pixpi drop
-	'pdoc 8 + swap plw plh * dmove
-	SDL_DestroyTexture plsurf SDL_FreeSurface pltex SDL_DestroyTexture
-	pconv pfit ;
-
-:psheetname | -- adr ; file name + -sheet.png
-	'pfname 'pfsn strcpy
-	'pfsn count + 4 - dup ".png" cmpstr 0? ( drop "-sheet.png" swap strcpy 'pfsn ; ) 2drop
-	"-sheet.png" 'pfsn strcat 'pfsn ;
-
-:psheet | -- ; all the frames side by side in one PNG
-	pfstore
-	pimw pfcnt * pimh createSurf dup 'pshs ! Surf>pix 'pshp ! drop
-	0 ( pfcnt <?
-		0 ( pimh <?
-			dup pimw pfcnt * * pick2 pimw * + 2 << pshp +
-			pick2 pfslot pick2 pimw * 2 << +
-			pimw dmove
-			1+ ) drop
-		1+ ) drop
-	pshs psheetname IMG_SavePNG pshs SDL_FreeSurface ;
-
-:pdopend | --
-	ppend 1 =? ( psave ) 2 =? ( pload ) 3 =? ( psheet ) drop
-	0 'ppend ! ;
-
-:pnewdoc | n --
-	dup 'pdoc d! 'pdoc 4 + d!
-	pclear pfreset pfit ;
-
-:pclearc | --
-	pundopush pclear ;
+	pstw 16 - 52 / 1 max 'pvis !
+	pfrm pscr min pfrm pvis - 1+ max pcount pvis - min 0 max 'pscr !
+	0 ( pvis pcount pscr - min <?
+		pthumb 1+ ) drop
+	pstx psty pstw psth pzone		| state
+	0? ( drop ; )
+	sdlw 1? ( pfrm over - pgoto ) drop
+	2 <>? ( drop ; ) drop
+	sdlx pstx - 8 - -? ( drop ; )
+	52 / pscr + pcount >=? ( drop ; ) pgoto ;
 
 |--- panels
 :pleft | --
-	190 uiO uiPanelBg
-	"PIXED" uiLabelC
+	uiPanelBg
+	"Tool" uiLabelC
 	'ptool 'ptools uiRadio
 	ui--
-	"Brush" 1 8 'pbsz uiSlideriL
+	"Brush" 1 16 'pbsz uiSlideriL
 	'popts 'poptl uiCheck
 	ui--
-	2 uiCols
-	'pundo "Undo" uiBtn 'predo "Redo" uiBtn
-	'pfit "Fit" uiBtn 'pclearc "Clear" uiBtn
-	1 uiCols ui--
-	"New image" uiLabel
-	4 uiCols
-	[ 16 pnewdoc ; ] "16" uiBtn [ 32 pnewdoc ; ] "32" uiBtn
-	[ 64 pnewdoc ; ] "64" uiBtn [ 128 pnewdoc ; ] "128" uiBtn
-	1 uiCols
-	uiRest ;
+	"Color" uiLabel
+	'pcol uiColorAlphaH
+	"Palette (right: store)" uiLabel
+	ppalette ;
 
 :pright | --
-	210 uiE uiPanelBg
-	"Color" uiLabel
-	'pcol uiColorH
-	ui--
-	"Palette (right: store)" uiLabel
-	ppalette
-	ui--
-	ppreview
-	pfcnt pfcur 1+ "Frame %d/%d" sprint uiLabel
-	3 uiCols
-	'pfadd "Add" uiBtn 'pfdup "Copy" uiBtn 'pfdel "Delete" uiBtn
-	1 uiCols
-	'pplay "Play" uiToggle
-	ui--
-	'pfname 1024 uiFileName
+	uiPanelBg
+	"Sprite size" uiLabelC
 	2 uiCols
-	[ 1 'ppend ! ; ] "Save" uiBtn [ 2 'ppend ! ; ] "Load" uiBtn
+	"Width" uiLabel 1 pshw 'pspw uiDragi
+	"Height" uiLabel 1 pshh 'psph uiDragi
 	1 uiCols
-	[ 3 'ppend ! ; ] "Export sheet" uiBtn
-	uiRest ;
+	pchecksize
+	pcount pfrm 1+ "Frame %d/%d" sprint uiLabelC
+	ppreview
+	'pplay "Play" uiToggle
+	"FPS" 1 30 'pfps uiSlideriL
+	ui--
+	2 uiCols
+	'pcopy "Copy" uiBtn 'ppaste "Paste" uiBtn
+	'pundo1 "Undo" uiBtn 'predo1 "Redo" uiBtn
+	1 uiCols
+	'pclearfr "Clear frame" uiBtn
+	ui--
+	'paddrow "Add row" uiBtn
+	'paddcol "Add column" uiBtn ;
 
 |--- keyboard
+#pcmod 0
+
 :pctrlkey | key --
-	<z> =? ( pundo ) <y> =? ( predo )
-	<s> =? ( 1 'ppend ! ) <o> =? ( 2 'ppend ! ) drop ;
+	<z> =? ( pundo1 ) <y> =? ( predo1 )
+	<c> =? ( pcopy ) <v> =? ( ppaste )
+	<s> =? ( psavecur ) <o> =? ( popen ) <n> =? ( pnew ) drop ;
 
 :ptoolkey | key --
 	<b> =? ( 0 'ptool ! ) <e> =? ( 1 'ptool ! ) <l> =? ( 2 'ptool ! )
 	<r> =? ( 3 'ptool ! ) <o> =? ( 5 'ptool ! ) <g> =? ( 7 'ptool ! )
-	<i> =? ( 8 'ptool ! ) <le> =? ( pfprev ) <ri> =? ( pfnext ) drop ;
+	<i> =? ( 8 'ptool ! )
+	<le> =? ( pfrm 1- pgoto ) <ri> =? ( pfrm 1+ pgoto ) drop ;
 
-:pkeys | key --
+:pkeys | popup key --
 	<ctrl> =? ( 1 'pcmod ! ) <ctr2> =? ( 1 'pcmod ! )
 	>ctrl< =? ( 0 'pcmod ! ) >ctr2< =? ( 0 'pcmod ! )
-	ppopen 1? ( 2drop ; ) drop
-	>esc< =? ( exit )
+	swap 1? ( 2drop ; ) drop
+	>esc< =? ( drop 0 'sdlkey ! pquit ; )	| the dialog must not get this ESC
 	pcmod 1? ( drop pctrlkey ; ) drop
-	pinarea 1? ( drop ptoolkey ; ) drop
-	drop ;
+	ptoolkey ;
+
+:pfiledone | --
+	uiFileDone? 0? ( drop ; ) drop
+	pfile 1 =? ( drop pload ; ) drop
+	'pfname count + 4 - ".png" cmpstr 1? ( ".png" 'pfname strcat ) drop
+	psave ;
 
 :main
 	$1c1c20 cls
 	uiStart
-	8 6 uiPad
+	4 4 uiPad
 	pfont txfont
-	SDLb ppb nand 'pnb !
-	pleft
-	pright
-	80 uiS uiPanelBg pstrip uiRest
+	pchecksize
+	rh 8 + uiN
+		uiMenuBar
+		'pmfile "File" uiMenu
+		'pmedit "Edit" uiMenu
+		'pmsheet "Sheet" uiMenu
+		'pmview "View" uiMenu
+		uiMenuEnd
+	uiRest
+	200 uiO pleft uiRest
+	220 uiE pright uiRest
+	78 uiS uiPanelBg pstrip uiRest
 	pcanvas
-	uiPopup? 'ppopen !
+	pfiledone
+	uiPopup? sdlkey pkeys
 	uiEnd
-	SDLb 'ppb ! SDLx 'plmx ! SDLy 'plmy !
-	pdopend
-	SDLredraw
-	sdlkey pkeys ;
+	sdlx 'plmx ! sdly 'plmy !
+	SDLredraw ;
 
 :
 	"PIXED" 1100 720 SDLinitR
 	"media/ttf/Roboto-Medium.ttf" 16 txload 'pfont !
-	here 'pundomem ! $102000 'here +!
-	here 'pfmem ! $200000 'here +!
-	"pixel.png" 'pfname strcpy
+	SDLblend
+	here 'psheet ! $1000000 'here +!
+	here 'pbase ! $1000000 'here +!
+	here 'pclip ! $1000000 'here +!
+	here 'pfstk ! $1000000 'here +!
+	here 'pundo ! $2000000 'here +!
 	"png" uiFileFilter
-	32 'pdoc d! 32 'pdoc 4 + d! pclear
+	128 128 pnewsheet
 	'main SDLshow
 	SDLquit ;
