@@ -77,7 +77,7 @@
 	dup jul2date 'cdanio ! 'cdmes ! 'cddia !
 	cdanio cdmes cddia hoja! ;
 
-#nadia "Dom" "Lun" "Mar" "Mie" "Jue" "Vie" "Sab"
+#nadia "Sun" "Mon" "Tue" "Wed" "Thu" "Fri" "Sat"
 
 :paneldia | --
 	7 uiCols
@@ -104,12 +104,23 @@
 	cdanio over 1+ cddia hoja!
 	0 'cdmode ! ;
 
+|--- English names ( util/datetime has the Spanish ones )
+#enmes "January" "February" "March" "April" "May" "June" "July" "August" "September" "October" "November" "December"
+#endia "Sunday" "Monday" "Tuesday" "Wednesday" "Thursday" "Friday" "Saturday"
+
+:nthname | n 'list -- str
+	swap ( 1? 1- swap >>0 swap ) drop ;
+:>enmes | n -- str
+	'enmes nthname ;
+:>endia | n -- str
+	'endia nthname ;
+
 :panelmes | --
 	3 uiCols
 	stDark
 	0 ( 12 <?
 		cdmes 1- =? ( stInfo )
-		'clickm over >mesname uiRBtn
+		'clickm over >enmes uiRBtn
 		cdmes 1- =? ( stDark )
 		1+ ) drop
 	stTheme 1 uiCols ;
@@ -147,22 +158,22 @@
 
 :header | --
 	" " uiTLabel
-	cdjn 1+ 7 mod >dianame uiTLabel ", " uiTLabel
+	cdjn 1+ 7 mod >endia uiTLabel ", " uiTLabel
 	[ 0 'cdmode ! ; ] cddia .d uiNBtn " " uiTLabel
-	[ 1 'cdmode ! ; ] cdmes 1- >mesname uiNBtn " " uiTLabel
+	[ 1 'cdmode ! ; ] cdmes 1- >enmes uiNBtn " " uiTLabel
 	[ 2 'cdmode ! ; ] cdanio .d uiNBtn
 	uiLn ;
 
 :footer | --
 	'cdw3 3 uiColsW
 	"" uiLabel
-	stInfo 'setnow "Hoy" uiRBtn
-	stSucc 'accept "Aceptar" uiRBtn
+	stInfo 'setnow "Today" uiRBtn
+	stSucc 'accept "OK" uiRBtn
 	stTheme 1 uiCols ;
 
 :timerows | --
-	"Hora" 0 23 'cdh uiSlideriL
-	"Minuto" 0 59 'cdmi uiSlideriL ;
+	"Hour" 0 23 'cdh uiSlideriL
+	"Minute" 0 59 'cdmi uiSlideriL ;
 
 :popup | --
 	uiPopClose
@@ -173,7 +184,7 @@
 	skinField sk
 	rh flpady + uiN
 	header
-	rh flpady + uiS
+	rh flpady 2* + uiS
 	footer
 	cdtm 1? ( rh flpady + 2* uiS timerows ) drop
 	uiRest
@@ -183,7 +194,7 @@
 :popw | -- w
 	340 sw 16 - min ;
 :poph | -- h ; header, names of the days, 6 weeks, footer (and two rows of time)
-	rh flpady + 9 cdtm 2* + * flpady 4 * + ;
+	rh flpady + 9 cdtm 2* + * flpady 5 * + ;
 :popx | -- x ; inside the screen
 	cx popw + sw >? ( drop sw popw - 8 - ; ) drop cx ;
 :popy | -- y ; below the field if it fits, else above (never out of the screen)
@@ -247,12 +258,12 @@
 	2 uiCols
 	rh 4 * 'ch ! 0 23 'cdh uiKnobi
 	rh 4 * 'ch ! 0 59 'cdmi uiKnobi
-	stInfo 'tsetnow "Ahora" uiRBtn
-	stSucc 'taccept "Aceptar" uiRBtn
+	stInfo 'tsetnow "Now" uiRBtn
+	stSucc 'taccept "OK" uiRBtn
 	stTheme 1 uiCols ;
 
 :tph | -- h
-	rh 5 * flpady 5 * + 8 + ;
+	rh 5 * flpady 4 * + ;
 :tpx | -- x
 	cx 220 + sw >? ( drop sw 220 - ; ) drop cx ;
 :tpy | -- y

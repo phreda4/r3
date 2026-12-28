@@ -9,10 +9,13 @@
 |                              the right half is shown over a checker, the popup has an alpha bar
 |   uiColorAlphaH | 'var --   same with the hex text over the swatch
 |   uiColorMat    | 'var --   swatch of a material color in the variable ($RRGGBBuma, as ss3d/ssmulti use it):
-|                              the popup adds three controls for the low byte: metal 0..7 (3 bits, bits 2-4),
+|                              the popup adds three knobs for the low byte: metal 0..7 (3 bits, bits 2-4),
 |                              rough 0..7 (3 bits, bits 5-7) and glow 0..3 (2 bits, bits 0-1)
 |   uiColorMatH   | 'var --   same with the hex text (rgb) over the swatch
 |   color!        | rgb --    set the color of the picker
+|
+| The popup follows the size of the font. At the bottom: the color before and now
+| (a click on the first one restores it), the hex value and OK.
 |
 ^r3/lib/color.r3
 ^r3/rimm/rimmwid.r3
@@ -61,13 +64,13 @@
 
 :huebar | -- ; 128 rows of 12 pixels, a color per row
 	0 ( 128 <? dup hue color
-		cx 140 + over cy 5 + + cx 151 + lineH
+		cx 144 + over cy 8 + + cx 155 + lineH
 		1+ ) drop ;
 
 #hcv					| hue color of the square (once per frame)
 
 :svrow | j -- j ; row j of the saturation/value square: white to hue, fading to black
-	cx 5 + over cy 5 + + cx 132 +		| j x1 y x2
+	cx 8 + over cy 8 + + cx 135 +		| j x1 y x2
 	pick3 255 * 127 /			| j x1 y x2 a
 	$ffffff 0 pick2 colmix $ffffff and	| j x1 y x2 a c1
 	hcv 0 pick3 colmix $ffffff and		| j x1 y x2 a c1 c2
@@ -89,9 +92,9 @@
 		127 cbj - 255 * 127 / 'cba !
 		cbj 6 / 'cbb !
 		cbb chk cbc cba colmix $ffffff and color
-		cx 160 + cbj cy 5 + + cx 165 + lineH
+		cx 164 + cbj cy 8 + + cx 169 + lineH
 		cbb 1+ chk cbc cba colmix $ffffff and color
-		cx 166 + cbj cy 5 + + cx 171 + lineH
+		cx 170 + cbj cy 8 + + cx 175 + lineH
 		1+ ) drop ;
 
 #csx2 #csy2 #csw2 #csh2 #cbx #cby
@@ -109,8 +112,11 @@
 		6 + ) drop ;
 
 #cpb 0 #cpn 0
-#cpw 160				| width of the popup
-#cph 180				| height of the popup
+#cpw 164				| width of the popup
+#cph 200				| height of the popup
+#cox #coy				| origin of the popup
+#cprev					| value when the popup opened
+#kv						| value of the knob being drawn
 #csx 0 #csy 0 #csw 0 #csh 0		| swatch that opened the popup
 #cskip 0				| a press on the swatch closed the popup: its release must not open it again
 #ibx #iby #ibw #ibh
@@ -138,25 +144,44 @@
 	'mn ! mn mmax mn mshift << not colorvar @ and
 	swap mn mmax and mn mshift << or colorvar ! ;
 
-:mrowy | -- y ; screen y of the row of the control mn
-	cy 178 + mn 20 * + ;
-:mdrag | -- ; the mouse sets the value of the control mn (inside its zone: cx is the bar origin, 96 pixels wide)
-	sdlx cx - mn mmax 1+ * 96 / mn mmax clamp0max mn mset ;
+:matknob | n -- ; knob of the control n
+	dup mval 'kv !
+	rh 3 * 'ch !
+	0 over mmax 'kv uiKnobi
+	kv swap mset ;
 
-:matrow | n -- ; label, bar filled up to the value, number; drag to change it
-	'mn !
-	$202020 color cx 54 + mrowy 96 14 frect
-	$3070c0 color cx 54 + mrowy mn mval 96 * mn mmax / 14 frect
-	$808080 color cx 54 + mrowy 96 14 rect
+:kcol | n -- ; cursor box of the column n, a third of the popup
+	cpw 16 - 3 / dup 'cw ! * cox 8 + + 'cx ! ;
+
+:matknobs | -- ; names and knobs under the square
+	0 ( 3 <? dup kcol
+		coy 144 + 'cy !
+		rh 'ch !
+		dup mname uiLabelC
+		1+ ) drop
+	0 ( 3 <? dup kcol
+		coy 144 + rh + 'cy !
+		dup matknob
+		1+ ) drop ;
+
+:footy | -- y ; row of the old and new color
+	coy cph + rh 2* - 12 - ;
+
+:pfooter | -- ; old and new color, hex, OK
+	cprev cmode 2 =? ( swap 8 >> swap ) drop $ffffff and color
+	cox 8 + footy rh 3 * 2/ rh frect
+	colorvar @ cmode 2 =? ( swap 8 >> swap ) drop $ffffff and color
+	cox 8 + rh 3 * 2/ + footy rh 3 * 2/ rh frect
+	colBorde
+	cox 8 + footy rh 3 * rh rect
 	colText
-	cx 5 + mrowy 1+ txat mn mname txprint
-	cx 98 + mrowy 1+ txat mn mval "%d" txprint
-	cx 54 + mrowy 96 14 uiZoneBox
-	[ mdrag ; ] uiDrag
-	uiBackBox ;
-
-:matrows | -- ; the three controls
-	0 ( 3 <? dup matrow 1+ ) drop ;
+	cox 16 + rh 3 * + footy rh txh - 2/ + txat
+	colorvar @ cmode chex txprint
+	cox 8 + footy rh 3 * 2/ rh uiZoneBox
+	[ cprev color! ; ] uiClk
+	uiBackBox
+	cox 8 + 'cx ! footy rh + 4 + 'cy ! cpw 16 - 'cw ! rh 'ch !
+	'uiExitWidget "OK" uiBtn ;
 
 :cclose | -- ; ESC or a press outside closes the popup
 	sdlkey >esc< =? ( uiExitWidget ) drop
@@ -170,54 +195,54 @@
 	cclose
 	uiZoneW
 	skinField sk
+	cx 'cox ! cy 'coy !
 	square
 	huebar
 	cmode 1 =? ( alphabar ) drop
-	cx 140 + cy 5 + 12 128 uiZoneBox
+	cx 144 + cy 8 + 12 128 uiZoneBox
 	[ sdly cy - 127 clamp0max 'c1w ! setcolor ; ] uiDrag
 	uiBackBox
-	cmode 1 =? ( cx 160 + cy 5 + 12 128 uiZoneBox
+	cmode 1 =? ( cx 164 + cy 8 + 12 128 uiZoneBox
 		[ sdly cy - 127 clamp0max 'c1a ! 127 c1a - 255 * 127 / 'ca ! setalpha ; ] uiDrag
 		uiBackBox ) drop
-	cx 5 + cy 5 + 128 128 uiZoneBox
+	cx 8 + cy 8 + 128 128 uiZoneBox
 	[ sdly cy - 127 clamp0max 'c1y !
 	  sdlx cx - 127 clamp0max 'c1x ! setcolor ; ] uiDrag
 	uiBackBox
 	$0 color
-	cx 4 + cy 4 + 130 130 rect
-	cx 139 + cy 4 + 12 130 rect
-	cmode 1 =? ( cx 159 + cy 4 + 12 130 rect ) drop
-	cx 5 + c1x + 2 - cy 5 + c1y + 2 - 5 5 rect
+	cx 7 + cy 7 + 130 130 rect
+	cx 143 + cy 7 + 12 130 rect
+	cmode 1 =? ( cx 163 + cy 7 + 12 130 rect ) drop
+	cx 8 + c1x + 2 - cy 8 + c1y + 2 - 5 5 rect
 	$ffffff color
-	cx 137 + cy c1w + 4 + 16 3 rect
-	cmode 1 =? ( cx 157 + cy c1a + 4 + 16 3 rect ) drop
-	cx 5 + c1x + 1- cy 5 + c1y + 1- 3 3 rect
-	cmode 2 =? ( matrows ) drop
-	colText
-	cx 64 + cy 150 + txat
-	colorvar @ cmode chex txprint
-	colorvar @ cmode 2 =? ( swap 8 >> swap ) drop $ffffff and color
-	cx 10 + cy 154 + 50 20
-	2over 2over frect
-	uiZoneBox
-	'uiExitWidget uiClk
-	uiBackBox ;
+	cx 141 + cy c1w + 7 + 16 3 rect
+	cmode 1 =? ( cx 161 + cy c1a + 7 + 16 3 rect ) drop
+	cx 8 + c1x + 1- cy 8 + c1y + 1- 3 3 rect
+	cmode 2 =? ( matknobs ) drop
+	pfooter ;
 
 :popx | -- x ; the popup keeps inside the screen
 	cx cpw + sw >? ( drop sw cpw - ; ) drop cx ;
 :popy | -- y ; below the swatch if it fits, else above
-	cy rh + cph + sh >? ( drop cy cph - ; ) drop cy rh + ;
+	cy rh + cph + sh >? ( drop cy cph - 0 max ; ) drop cy rh + ;
 
-:pickw | mode -- w ; the alpha bar widens the popup
-	1 =? ( drop 176 ; ) drop 160 ;
-:pickh | mode -- h ; the material controls make it taller
-	2 =? ( drop 240 ; ) drop 180 ;
+:basew | -- w ; the alpha bar widens the popup
+	cmode 1 =? ( drop 184 ; ) drop 164 ;
+
+:popsize | -- ; wide enough for the texts of the current font
+	basew
+	"$DDDDDDDD" txw nip rh 3 * + 24 + max
+	cmode 2 =? ( swap "rough" txw nip 8 + 3 * 16 + max swap ) drop
+	'cpw !
+	rh 2* 156 +						| margins, square and footer
+	cmode 2 =? ( swap rh 4 * + 8 + swap ) drop
+	'cph ! ;
 
 :iniColor | 'var -- 'var
 	cskip 1? ( drop 0 'cskip ! ; ) drop
 	cx 'csx ! cy 'csy ! cw 'csw ! chx 'csh ! sdlb 'cpb !
-	cmodew 'cmode ! cmode pickw 'cpw ! cmode pickh 'cph !
-	dup 'colorvar ! dup @ color!
+	cmodew 'cmode ! popsize
+	dup 'colorvar ! dup @ dup 'cprev ! color!
 	popx popy cpw cph 'pickdraw uiSaveLast ;
 
 :kbcolor

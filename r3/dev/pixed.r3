@@ -4,6 +4,7 @@
 |
 | the document is ONE image (up to 2048x2048); sprite width/height cut it in frames
 | mouse: left draws, right erases, wheel zooms, middle button pans
+| animation: From/To in the right panel, or shift+click a frame (strip or sheet)
 | keys: B pencil, E eraser, L line, R rect, O ellipse, G fill, I picker, left/right: frame
 | Ctrl+N new, Ctrl+O open, Ctrl+S save, Ctrl+Z/Y undo-redo, Ctrl+C/V copy-paste frame, ESC quits
 
@@ -26,6 +27,7 @@
 #pshw 128 #pshh 128		| sheet size
 #pspw 32 #psph 32		| sprite size
 #plspw 0 #plsph 0
+#pgroup 0 #pga 1 #pgb 1	| animate only frames pga..pgb ( 1 based )
 #pfrm 0 #pscr 0
 #pclw 0 #pclh 0
 #ptex 0
@@ -319,12 +321,12 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	pfrm pcount 1- min 0 max 'pfrm !
 	pspw plspw xor psph plsph xor or 0? ( drop ; ) drop
 	pspw 'plspw ! psph 'plsph !
-	pfit ;
+	0 'pgroup ! pfit ;
 
 :pnewsheet | w h --
 	'pshh ! 'pshw !
 	pzero ptexnew puclear
-	0 'pfrm ! 0 'pdirty ! 0 'pnamed ! 0 'pdrag !
+	0 'pfrm ! 0 'pdirty ! 0 'pnamed ! 0 'pdrag ! 0 'pgroup !
 	"sprite.png" 'pfname strcpy
 	pchecksize pfit ;
 
@@ -342,6 +344,152 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 		pick4 pshw min dmove
 		1+ ) 3drop
 	ptexnew 1 'pdirty ! pchecksize ;
+
+|--- the whole sheet fitted in a box, cut in cells of pgw x pgh
+#pax #pay #paw #pah
+#pvs #pvw #pvh #pvx #pvy
+#pgw 32 #pgh 32
+
+:psheetdraw | x y w h --
+	'pah ! 'paw ! 'pay ! 'pax !
+	paw 16 << pshw / pah 16 << pshh / min 16.0 min 1 max 'pvs !
+	pshw pvs * 16 >> 1 max 'pvw !
+	pshh pvs * 16 >> 1 max 'pvh !
+	pax paw pvw - 2/ + 'pvx !
+	pay pah pvh - 2/ + 'pvy !
+	$707070 color pvx pvy pvw pvh frect
+	pvx 'rsrc d! pvy 'rsrc 4 + d! pvw 'rsrc 8 + d! pvh 'rsrc 12 + d!
+	$909090 color
+	pvy ( pvy pvh + <?
+		dup pvy - 3 >> 1 and 3 << pvx +
+		( pvx pvw + <?
+			dup pick2 8 8 frect
+			16 + ) drop
+		8 + ) drop
+	SDLrenderer ptex 0 'rsrc SDL_RenderCopy ;
+
+:pxs | x -- screenx
+	pvw pshw */ pvx + ;
+:pys | y -- screeny
+	pvh pshh */ pvy + ;
+
+:psheetgrid | --
+	$505058 color
+	0 ( pshw pgw / <=?
+		dup pgw * pxs pvy pvy pvh + lineV
+		1+ ) drop
+	0 ( pshh pgh / <=?
+		dup pgh * pys pvx swap pvx pvw + lineH
+		1+ ) drop ;
+
+:pcellbox | f -- ; outline of the frame f
+	pshw pgw / /mod				| row col
+	pgw * pxs swap pgh * pys	| x y
+	pgw pvw pshw */ pgh pvh pshh */ rect ;
+
+:pcellhit | -- f|-1 ; frame under the mouse
+	sdlx pvx - -? ( drop -1 ; ) pshw pvw */ pgw / pshw pgw / >=? ( drop -1 ; )
+	sdly pvy - -? ( 2drop -1 ; ) pshh pvh */ pgh / pshh pgh / >=? ( 2drop -1 ; )
+	pshw pgw / * + ;
+
+|--- animation range
+:pfirst | -- f
+	pgroup 0? ( ; ) drop pga 1- pcount 1- min ;
+:plast | -- f
+	pgroup 0? ( drop pcount 1- ; ) drop pgb 1- pcount 1- min ;
+
+:prange | f -- ; from the current frame to f
+	pfrm 2dup min 1+ 'pga ! max 1+ 'pgb ! 1 'pgroup ! ;
+
+:ppickfr | f -- ; click selects, shift+click marks the range
+	keymd 1 and? ( drop prange ; ) drop pgoto ;
+
+|--- dialogs
+|--- sprite size, chosen looking at the sheet
+#pqw 32 #pqh 32				| size being edited
+#pqc 4 #pqr 4				| columns and rows
+#plqw #plqh #plqc #plqr
+
+:pqsync | -- ; size changed: columns and rows follow
+	pshw pqw / 'pqc ! pshh pqh / 'pqr !
+	pqw 'plqw ! pqh 'plqh ! pqc 'plqc ! pqr 'plqr ! ;
+
+:pqdrag | -- ; drag over the sheet: the first cell ends at the mouse
+	sdlx pvx - 0 max pshw pvw */ 1+ pshw min 'pqw !
+	sdly pvy - 0 max pshh pvh */ 1+ pshh min 'pqh ! ;
+
+:pqset | n --
+	dup pshw min 'pqw ! pshh min 'pqh ! ;
+
+:pfootspr | --
+	2 uiCols
+	[ pqw 'pspw ! pqh 'psph ! uiDialogClose ; ] "OK" uiBtn
+	'uiDialogClose "Cancel" uiBtn
+	1 uiCols ;
+
+:pdlgsprite | --
+	"Drag on the sheet to mark sprite 1, or drag the numbers" uiLabelC
+	cx cy cw rh 13 * psheetdraw
+	pqw 'pgw ! pqh 'pgh !
+	psheetgrid
+	$ffff00 color 0 pcellbox
+	cx cy cw rh 13 * uiZoneBox 'pqdrag uiDrag uiBackBox
+	rh 13 * uiAdvH
+	4 uiCols
+	"Width" uiLabel 1 pshw 'pqw uiDragi
+	"Height" uiLabel 1 pshh 'pqh uiDragi
+	pqw plqw xor pqh plqh xor or 1? ( pqsync ) drop
+	"Columns" uiLabel 1 pshw 'pqc uiDragi
+	"Rows" uiLabel 1 pshh 'pqr uiDragi
+	pqc plqc <>? ( pshw over / 1 max 'pqw ! pqw 'plqw ! ) 'plqc !
+	pqr plqr <>? ( pshh over / 1 max 'pqh ! pqh 'plqh ! ) 'plqr !
+	5 uiCols
+	[ 8 pqset ; ] "8x8" uiBtn
+	[ 16 pqset ; ] "16x16" uiBtn
+	[ 32 pqset ; ] "32x32" uiBtn
+	[ 48 pqset ; ] "48x48" uiBtn
+	[ 64 pqset ; ] "64x64" uiBtn
+	1 uiCols
+	pshh pqh mod pshw pqw mod pshh pqh / pshw pqw / *
+	"%d frames, unused pixels: %d right, %d bottom" sprint uiLabelC
+	'pfootspr uiDialogFoot ;
+
+:pdlgpick | --
+	pspw 'pqw ! psph 'pqh ! pqsync
+	'pdlgsprite "Sprite size" 620 0 uiDialog ;
+
+|--- new sheet: sprite size x columns and rows
+#pnsw 32 #pnsh 32 #pnc 4 #pnr 4
+
+:pnewok | --
+	uiDialogClose
+	pnsw 'pspw ! pnsh 'psph !
+	pnsw pnc * 2048 min pnsh pnr * 2048 min pnewsheet ;
+
+:pfootnew | --
+	2 uiCols
+	'pnewok "Create" uiBtn
+	'uiDialogClose "Cancel" uiBtn
+	1 uiCols ;
+
+:pdlgfresh | --
+	"Sprite" uiLabelC
+	4 uiCols
+	"Width" uiLabel 1 256 'pnsw uiDragi
+	"Height" uiLabel 1 256 'pnsh uiDragi
+	1 uiCols
+	"Frames" uiLabelC
+	4 uiCols
+	"Columns" uiLabel 1 64 'pnc uiDragi
+	"Rows" uiLabel 1 64 'pnr uiDragi
+	1 uiCols
+	pnsh pnr * 2048 min pnsw pnc * 2048 min "Sheet %dx%d pixels" sprint uiLabelC
+	ui--
+	'pfootnew uiDialogFoot ;
+
+:pdlgnew | --
+	pspw 'pnsw ! psph 'pnsh !
+	'pdlgfresh "New sprite sheet" 460 0 uiDialog ;
 
 |--- PNG
 #psurf
@@ -374,8 +522,10 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	dup 20 + d@ 2048 >? ( drop ptoobig ; ) drop
 	ploadsurf
 	ptexnew puclear
-	0 'pfrm ! 0 'pdirty ! 1 'pnamed !
-	pchecksize pfit ;
+	0 'pfrm ! 0 'pdirty ! 1 'pnamed ! 0 'pgroup !
+	pshw pshh >? ( pshw pshh mod 0? ( pshh dup 'pspw ! 'psph ! ) drop ) drop	| horizontal strip
+	pchecksize pfit
+	pdlgpick ;
 
 :psave | --
 	pshw pshh createSurf 'psurf !
@@ -402,31 +552,29 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 :popen | --
 	'paskopen pguard ;
 
-#pnw 128 #pnh 128 #pdmode		| 0 new sheet, 1 resize
+#pnw 128 #pnh 128
 
 :pdlgok | --
 	uiDialogClose
-	pdmode 1? ( drop pnw pnh presize ; ) drop
-	pnw pnh pnewsheet ;
+	pnw pnh presize ;
 
-:pdlgsize | --
-	"Width" uiLabel 1 2048 'pnw uiDragi
-	"Height" uiLabel 1 2048 'pnh uiDragi
-	ui--
+:pfootsize | --
 	2 uiCols
 	'pdlgok "OK" uiBtn
 	'uiDialogClose "Cancel" uiBtn
 	1 uiCols ;
 
-:pdlgopen | "title" --
-	pshw 'pnw ! pshh 'pnh !
-	'pdlgsize swap 260 rh 10 * uiDialog ;
-:pdlgnew | --
-	0 'pdmode ! "New sheet" pdlgopen ;
+:pdlgsize | --
+	"Width" uiLabel 1 2048 'pnw uiDragi
+	"Height" uiLabel 1 2048 'pnh uiDragi
+	ui--
+	'pfootsize uiDialogFoot ;
+
 :pnew | --
 	'pdlgnew pguard ;
 :psizedlg | --
-	1 'pdmode ! "Sheet size" pdlgopen ;
+	pshw 'pnw ! pshh 'pnh !
+	'pdlgsize "Sheet size" 260 0 uiDialog ;
 
 :paddrow | --
 	pshh psph + 2048 >? ( drop ; )
@@ -478,7 +626,8 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	'pclearfr "Clear frame" uiMItem ;
 
 :pmsheet
-	'psizedlg "Size..." uiMItem
+	'pdlgpick "Sprite size..." uiMItem
+	'psizedlg "Sheet size..." uiMItem
 	'paddrow "Add row of frames" uiMItem
 	'paddcol "Add column of frames" uiMItem ;
 
@@ -598,35 +747,19 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	$000000 color pox 1- poy 1- pspw pzoom * 2 + psph pzoom * 2 + rect
 	1? ( pcursor ) drop ;
 
-#pvs #pvw #pvh #pvx #pvy
-
 :psheetview | state -- ; the whole image, a click selects a frame
-	pcaw 16 - 16 << pshw / pcah 16 - 16 << pshh / min 16.0 min 1 max 'pvs !
-	pshw pvs * 16 >> 1 max 'pvw !
-	pshh pvs * 16 >> 1 max 'pvh !
-	pcax pcaw pvw - 2/ + 'pvx !
-	pcay pcah pvh - 2/ + 'pvy !
-	$707070 color pvx pvy pvw pvh frect
-	pvx pvy pvw pvh pchecker
-	pvx 'rdst d! pvy 'rdst 4 + d! pvw 'rdst 8 + d! pvh 'rdst 12 + d!
-	SDLrenderer ptex 0 'rdst SDL_RenderCopy
-	popts 4 and? (
-		$505058 color
-		0 ( pcols <=?
-			dup pspw * pvw pshw */ pvx + pvy pvy pvh + lineV
-			1+ ) drop
-		0 ( pshh psph / <=?
-			dup psph * pvh pshh */ pvy + pvx swap pvx pvw + lineH
-			1+ ) drop
+	pcax 8 + pcay 8 + pcaw 16 - pcah 16 - psheetdraw
+	pspw 'pgw ! psph 'pgh !
+	popts 4 and? ( psheetgrid ) drop
+	pgroup 1? (
+		$ffff00 color
+		pfirst ( plast <=? dup pcellbox 1+ ) drop
 		) drop
-	$ffffff color
-	pfx0 pvw pshw */ pvx + pfy0 pvh pshh */ pvy +
-	pspw pvw pshw */ psph pvh pshh */ rect
+	$ffffff color pfrm pcellbox
 	2 <>? ( drop ; ) drop
-	sdlx pvx - -? ( drop ; ) pshw pvw */ pspw / pcols >=? ( drop ; )
-	sdly pvy - -? ( 2drop ; ) pshh pvh */ psph / pshh psph / >=? ( 2drop ; )
-	pcols * + pgoto
-	0 'pview ! ;
+	pcellhit -? ( drop ; )
+	keymd 1 and? ( drop prange ; ) drop
+	pgoto 0 'pview ! ;
 
 :pdraw | state --
 	pview 1? ( drop psheetview ; ) drop pframeview ;
@@ -676,7 +809,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 
 :pprevf | -- f
 	pplay 0? ( drop pfrm ; ) drop
-	msec pfps * 1000 / pcount mod ;
+	msec pfps * 1000 / plast pfirst - 1+ 1 max mod pfirst + ;
 
 :ppreview | --
 	cx cw 128 - 2/ + cy				| x y
@@ -700,6 +833,9 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	over 1+ 40 pbw - 2/ +			| i x f tx
 	psty 5 + 40 pbh - 2/ +			| i x f tx ty
 	pbw pbh pblit
+	pgroup 1? (						| mark of the animated frames
+		pick2 pscr + pfirst >=? ( plast <=? ( $ffff00 color pick2 psty 1+ 42 3 frect ) ) drop
+		) drop
 	colText psty 48 + txat
 	dup pscr + 1+ "%d" txprint ;
 
@@ -714,7 +850,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	sdlw 1? ( pfrm over - pgoto ) drop
 	2 <>? ( drop ; ) drop
 	sdlx pstx - 8 - -? ( drop ; )
-	52 / pscr + pcount >=? ( drop ; ) pgoto ;
+	52 / pscr + pcount >=? ( drop ; ) ppickfr ;
 
 |--- panels
 :pleft | --
@@ -738,10 +874,20 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	"Height" uiLabel 1 pshh 'psph uiDragi
 	1 uiCols
 	pchecksize
+	'pdlgpick "Pick on sheet..." uiBtn
 	pcount pfrm 1+ "Frame %d/%d" sprint uiLabelC
 	ppreview
 	'pplay "Play" uiToggle
 	"FPS" 1 30 'pfps uiSlideriL
+	'pgroup "Play a range" uiToggle
+	pgroup 1? (
+		pga 1 max pcount min 'pga !
+		pgb pga max pcount min 'pgb !
+		2 uiCols
+		"From" uiLabel 1 pcount 'pga uiDragi
+		"To" uiLabel 1 pcount 'pgb uiDragi
+		1 uiCols
+		) drop
 	ui--
 	2 uiCols
 	'pcopy "Copy" uiBtn 'ppaste "Paste" uiBtn
@@ -754,6 +900,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 
 |--- keyboard
 #pcmod 0
+#pstart 1		| ask for the new sheet on the first frame
 
 :pctrlkey | key --
 	<z> =? ( pundo1 ) <y> =? ( predo1 )
@@ -799,6 +946,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	78 uiS uiPanelBg pstrip uiRest
 	pcanvas
 	pfiledone
+	pstart 1? ( 0 'pstart ! pdlgnew ) drop
 	uiPopup? sdlkey pkeys
 	uiEnd
 	sdlx 'plmx ! sdly 'plmy !
