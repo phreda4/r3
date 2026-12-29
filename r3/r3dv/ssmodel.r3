@@ -28,6 +28,7 @@
 |   ssmo_pose   | -- p            nueva pose = copia de los nodos (nodos nuevos entran en todas las poses)
 |   ssmo_pnode  | p nodo -- adr    ssmo_t! | x y z qx qy qz qw s adr --
 |   ssmo_clip   | "nombre" loop -- c     ssmo_key | pose ms --   (al ultimo clip)
+|   ssmo_snap   | adr --  ssmo_restore | adr --  ssmo_snapsize | -- bytes   (copia para undo)
 |   ssmo_save   | "archivo.ssm" --        ssmo_load | "archivo.ssm" -- d (0 si falla; queda actual)
 | EDICION (descripcion actual; ssmo_load deja lugar para agregar nodos/poses/clips)
 |   ssmo_ndel   | i -- 1/0        borra un nodo hoja (los indices mayores bajan 1)
@@ -362,6 +363,41 @@
 	ibase 24 + d@ 120 dset
 	okpar 0? ( ; ) drop
 	cur ;
+
+|---- copia en memoria de la descripcion actual (para undo)
+| cabecera: nodos poses clips keys pool (d), relleno hasta 32 bytes, luego los bloques de ssmo_save
+#spt
+:snp | src n -- ; agrega n bytes a la copia
+	dup >r spt -rot cmove r> 'spt +! ;
+:rsp | dst n -- ; lee n bytes de la copia
+	dup >r spt swap cmove r> 'spt +! ;
+
+::ssmo_snapsize | -- bytes
+	0 dget 48 * 32 +
+	8 dget 0 dget * 5 << +
+	16 dget 4 << +
+	24 dget 3 << +
+	32 dget + ;
+
+::ssmo_snap | adr --
+	dup 'spt !
+	dup 0 4 fill
+	0 dget over d! 8 dget over 4 + d! 16 dget over 8 + d! 24 dget over 12 + d! 32 dget swap 16 + d!
+	32 'spt +!
+	40 dget 0 dget 48 * snp
+	0 ( 8 dget <? dup 80 dget * 5 << 48 dget + 0 dget 5 << snp 1+ ) drop
+	56 dget 16 dget 4 << snp
+	64 dget 24 dget 3 << snp
+	72 dget 32 dget snp ;
+
+::ssmo_restore | adr -- ; una copia tomada de la descripcion actual
+	dup 32 + 'spt !
+	dup d@ 0 dset dup 4 + d@ 8 dset dup 8 + d@ 16 dset dup 12 + d@ 24 dset 16 + d@ 32 dset
+	40 dget 0 dget 48 * rsp
+	0 ( 8 dget <? dup 80 dget * 5 << 48 dget + 0 dget 5 << rsp 1+ ) drop
+	56 dget 16 dget 4 << rsp
+	64 dget 24 dget 3 << rsp
+	72 dget 32 dget rsp ;
 
 |---- quaterniones 16.16
 :qnorm | x y z w -- x y z w

@@ -1,7 +1,7 @@
 | rlshapes.r3 - Geometria + Impostors unificados
 | Formas: cubo (geom) | esfera, capsula, cilindro, cono, disco, plano (impostors)
 | PHREDA 2026
-^./renderlib.r3
+^r3/r3dv/renderlib.r3
 | NOTA: profundidad con glClipControl ZERO_TO_ONE -> gl_FragDepth = clip.z / clip.w
 
 | ============================================================

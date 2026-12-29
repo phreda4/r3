@@ -1,4 +1,4 @@
-|MEM 64
+|MEM 128
 | ssmedit r3dv - editor for multi3dsprite models (.ssm): nodes, bones, poses and clips
 | PHREDA 2026
 |
@@ -6,16 +6,16 @@
 | parent, position (voxels), rotation and scale LOCAL to the parent. A marker is drawn at the origin of
 | every node (light blue; red = selected).
 |
-| LAYOUT  top bar: name, panel buttons, status, EXIT | left: Nodes (tree + parameters of the selected node)
-|         right: View, File | bottom (full width): Timeline = poses, clips, keys
+| LAYOUT  menu bar | left: Nodes (tree) | right: Node, Transform, View, Light | bottom: Timeline | status
 | MOUSE   right drag = orbit | middle drag = pan | wheel = zoom
 |         left click = select node (sprite or marker) | left drag = move the node on the work plane
 |         (X / Y / Z); with snap the position goes to the grid
 | KEYS    W S = zoom, A D Q E = pan | F = center on node | TAB next node
-|         SPACE add a child node under the mouse | INS duplicate | DEL delete leaf
+|         SPACE add a child node under the mouse | INS or Ctrl+D duplicate | DEL delete leaf
 |         arrows / HOME END = push x y z | PGUP PGDN = scale
-|         F1 nodes | F2 view | F3 timeline | F4 file
-|         Ctrl+S save | Ctrl+O open | Ctrl+N new | ESC exit (asks if there are changes)
+|         F1 nodes | F2 properties | F3 timeline
+|         Ctrl+Z undo | Ctrl+Y redo | Ctrl+S save | Ctrl+O open | Ctrl+N new
+|         ESC exit (asks if there are changes)
 | FILE    Save as / Open use the rimm dialogs; saving keeps the previous file as .bak.
 | TIMELINE  "Edit pose": the values edit the current pose instead of the rest transform of the node.
 |         A clip is a list of keys (pose, ms). Click or drag in the timeline = move the time (Preview);
@@ -29,6 +29,10 @@
 ^r3/rimm/rimmgl.r3
 ^r3/rimm/rimmwid.r3
 ^r3/rimm/rimmfile.r3
+^r3/rimm/rimmcolor.r3
+^r3/rimm/rimmdlg.r3
+^r3/rimm/rimmmenu.r3
+^r3/rimm/rimmtheme.r3
 
 ^./renderlib.r3
 ^./rlshapes.r3
@@ -52,32 +56,32 @@
 #camRig 0 0 0
 #camViewUp 0 0 0
 
-#cp #sp #cy #sy
+#cosp #sinp #cosw #sinw
 
 :makecam
-	cam_yaw sincos 'cy ! 'sy !
+	cam_yaw sincos 'cosw ! 'sinw !
 	cam_pit -0.24 max 0.24 min
-	sincos 'cp ! 'sp !
+	sincos 'cosp ! 'sinp !
 	'camFor >a
-	cy neg cp *. a!+
-	sp neg a!+
-	sy neg cp *. a!
+	cosw neg cosp *. a!+
+	sinp neg a!+
+	sinw neg cosp *. a!
 	'camFor v3Nor
 	'camRig >a
-	sy a!+
+	sinw a!+
 	0 a!+
-	cy neg a!+
+	cosw neg a!+
 	'camRig v3Nor
 	'camViewUp >a
-	cy sp *. neg a!+
-	cp a!+
-	sy sp *. neg a!
+	cosw sinp *. neg a!+
+	cosp a!+
+	sinw sinp *. neg a!
 	'camTo >a 'tgt >b
 	b@+ a!+ b@+ a!+ b@ a!
 	'camEye >a 'tgt >b
-	b@+ cy cp *. cdist *. - a!+
-	b@+ sp cdist *. - a!+
-	b@ sy cp *. cdist *. - a!
+	b@+ cosw cosp *. cdist *. - a!+
+	b@+ sinp cdist *. - a!+
+	b@ sinw cosp *. cdist *. - a!
 	'camEye 'camTo 'camUp rl_camera ;
 
 #xp #yp
@@ -175,6 +179,9 @@
 #modif 0				| hay cambios sin grabar
 :mod! 1 'modif ! ;
 
+#msg * 128
+#msgt 0
+
 :name@ | i -- adr
 	ssmo_nadr 44 + d@ ssmo_name ;
 :sprname | spr -- "nombre"
@@ -241,6 +248,7 @@
 
 |----------------------
 | node tree for uiTree: strings in depth-first order, first byte = $40 + depth (+ $80 = open)
+#drag 0
 #tvar -1 0				| selected visible line, first visible line
 #trows 8
 #tcnt #tvc #tl0 #skd #lsel -2
@@ -337,7 +345,7 @@
 #fpend 0			| que hacer cuando se acepta el dialogo
 #ask 0				| accion que espera confirmacion (hay cambios sin grabar)
 #le
-#showN 1 #showV 0 #showT 1 #showF 0	| paneles visibles
+#showN 1 #showV 1 #showT 1	| paneles visibles
 #inview 0 #ccmod 0 #ppop 0	| mouse en la vista 3D / Ctrl apretado / popup abierto (rimm)
 
 
@@ -356,6 +364,52 @@
 :backup | "file" --		; el anterior queda en file.bak
 	dup "%s.bak" sprint copyfile ;
 
+:say | "text" --
+	'msg strcpy msec 4000 + 'msgt ! ;
+
+|--- undo / redo: copias de la descripcion
+#SLOT $100000
+#undobuf #tmpbuf #savebuf
+#ucur 0 #utop 0
+#fsel -2			| nodo cargado en los campos del panel
+
+:ustate | n -- adr
+	20 << undobuf + ;
+
+:snapto | adr -- ; con relleno en cero para comparar de a qwords
+	ssmo_snapsize -8 and over + 0 swap !
+	ssmo_snap ;
+
+:fits? | -- f
+	ssmo_snapsize SLOT 8 - <? ( drop 1 ; ) drop 0 ;
+
+:same? | a b -- f
+	ab[ >b >a
+	a> d@ 48 * 32 + a> 4 + d@ a> d@ * 5 << +
+	a> 8 + d@ 4 << + a> 12 + d@ 3 << + a> 16 + d@ +		| bytes
+	7 + 3 >>
+	( 1? 1- a@+ b@+ <>? ( 2drop ]ba 0 ; ) drop ) drop
+	]ba 1 ;
+
+:history0 | -- ; el modelo actual es el punto de partida
+	0 'ucur ! 0 'utop ! -2 'fsel !
+	fits? 0? ( drop "Model too big for undo" say ; ) drop
+	0 ustate snapto savebuf snapto ;
+
+:advance
+	ucur 31 <? ( 1+ 'ucur ! ; ) drop
+	0 ustate 1 ustate SLOT 31 * cmove ;
+
+:commit | -- ; agrega un nivel si el modelo cambio
+	fits? 0? ( drop ; ) drop
+	tmpbuf snapto
+	tmpbuf ucur ustate same? 1? ( drop ; ) drop
+	advance
+	ucur ustate tmpbuf ssmo_snapsize 7 + -8 and cmove
+	ucur 'utop !
+	ucur ustate savebuf same? 1 xor 'modif !
+	-2 'fsel ! ;
+
 :newinst
 	dd ssmo_inst 'mi !
 	rsc mi ssmo_rscale
@@ -366,7 +420,7 @@
 	ssmo_nodes 'cnt ! ssmo_clips 'ccnt !
 	newinst
 	-1 'sel ! 0 'pcur ! 0 'ccur ! 0 'editpose ! 0 'ksel !
-	0 'modif ! 0 'status ! treereset ;
+	0 'modif ! 0 'status ! treereset history0 ;
 
 :ssvcheck				| el .ssm pide otro .ssv que el cargado (vox.ssv)
 	ssmo_ssv "vox.ssv" =s 1? ( drop ; ) drop
@@ -399,6 +453,7 @@
 	'cpath c@ 0? ( drop saveasdlg ; ) drop
 	'cpath backup
 	'cpath ssmo_save
+	commit fits? 1? ( savebuf snapto ) drop
 	0 'modif ! 1 'status ! ;
 
 :docnew
@@ -418,20 +473,24 @@
 	2 =? ( drop 'fbuf loadpath 0 'fpend ! ; )
 	drop 0 'fpend ! ;
 
-:doact | code --
-	1 =? ( drop docnew ; )
-	2 =? ( drop opendlg ; )
-	3 =? ( drop exit ; )
-	drop ;
-:guard | code --		| con cambios sin grabar pregunta (en el panel de archivo)
-	modif 0? ( drop doact ; ) drop 'ask ! 1 'showF ! ;
-:gnew 1 guard ;
-:gopen 2 guard ;
-:gexit 3 guard ;
-:askyes ask doact 0 'ask ! ;
-:askno 0 'ask ! ;
-:escape					| ESC: cancela la pregunta pendiente o sale (preguntando si hay cambios)
-	ask 1? ( drop askno ; ) drop 3 guard ;
+:guard | 'action -- ; pregunta antes de perder cambios
+	commit
+	modif 0? ( drop ex ; ) drop
+	0 "Unsaved changes" "Discard the changes of this model?" uiConfirm ;
+:gnew 'docnew guard ;
+:gopen 'opendlg guard ;
+:gexit 'exit guard ;
+
+:ugo | n --
+	dup 'ucur ! ustate ssmo_restore
+	clampsel -2 'fsel ! -2 'lsel !
+	ucur ustate savebuf same? 1 xor 'modif ! ;
+:undo
+	drag 1? ( drop ; ) drop commit
+	ucur 0? ( drop ; ) 1- ugo ;
+:redo
+	drag 1? ( drop ; ) drop commit
+	ucur utop >=? ( drop ; ) 1+ ugo ;
 
 |----------------------
 | operaciones sobre nodos
@@ -461,6 +520,16 @@
 	nsel? 0? ( drop ; ) drop
 	sel ssmo_nadr 4 + d@ 'pp !
 	sel ssmo_ndel 1? ( drop pp 'sel ! mod! ; ) drop ;
+
+:inbranch | i -- f ; cuelga del seleccionado?
+	( sel >? ssmo_nadr 4 + d@ ) sel =? ( drop 1 ; ) drop 0 ;
+:b_delbranch | -- ; el nodo y todo lo que cuelga de el
+	nsel? 0? ( drop ; ) drop
+	sel ssmo_nadr 4 + d@ 'pp !
+	ssmo_nodes ( 1- sel >=?		| los hijos tienen indice mayor: de atras hacia adelante
+		dup inbranch 1? ( over ssmo_ndel drop ) drop
+		) drop
+	pp 'sel ! mod! ;
 
 :remappsel
 	psel -? ( drop ; ) ssmo_moved 'psel ! ;
@@ -495,6 +564,32 @@
 :b_rz- nsel? 0? ( drop ; ) drop 0 0 1.0 rotstep neg curentry ssmo_trotate mod! ;
 
 | poses y clips
+#np
+:cppose | n -- ; fila n de la pose pcur a la pose np
+	np over ssmo_pnode pcur pick2 ssmo_pnode 32 cmove drop ;
+:b_duppose
+	pose? 0? ( drop ; ) drop
+	ssmo_pose -? ( drop "No room for more poses" say ; ) 'np !
+	0 ( ssmo_nodes <? dup cppose 1+ ) drop
+	np 'pcur ! 1 'editpose ! mod! ;
+:b_keypose | -- ; el key elegido pasa a usar la pose actual
+	clip? 0? ( drop ; ) drop
+	pose? 0? ( drop ; ) drop
+	ccur ssmo_ckeys 0? ( drop ; ) drop
+	ksel ccur ssmo_ckey@ nip
+	ksel ccur ssmo_kdel
+	pcur swap ccur ssmo_kadd 'ksel ! mod! ;
+#nname * 32
+#cname * 32
+#lclip -2
+:b_rename
+	nsel? 0? ( drop ; ) drop
+	'nname sel name@ =s 1? ( drop ; ) drop
+	'nname sel ssmo_nname -2 'lsel ! mod! ;
+:b_cliprename
+	clip? 0? ( drop ; ) drop
+	'cname ccur ssmo_cname@ =s 1? ( drop ; ) drop
+	'cname ccur ssmo_cname! mod! ;
 :b_newpose
 	ssmo_pose -? ( drop ; ) 'pcur ! 1 'editpose ! mod! ;
 :b_delpose
@@ -515,10 +610,13 @@
 
 |----------------------
 | vista: armado / pose / clip
+#lms #dtm
+:clock | -- ; milisegundos desde el cuadro anterior
+	msec dup lms - 0 max 100 min 'dtm ! 'lms ! ;
 :viewplay | -- 1/0		; vista previa del clip actual
 	showclip 0? ( ; ) drop
 	clip? 0? ( ; ) drop
-	playing 1? ( 16 'tm +! ) drop
+	playing 1? ( dtm 'tm +! ) drop
 	ccur tm mi ssmo_play 1 ;
 
 :updview
@@ -579,7 +677,6 @@
 #dpos 0 0 0
 #doff 0 0 0
 #dhit 0 0 0
-#drag 0
 #rg
 #tgx #tgy #tgz
 
@@ -662,117 +759,162 @@
 	matini 0.03 dup dup mscale mx my mz mpos
 	mk mcol draw_cube ;
 
+:selhl | -- nodo ; sin resaltado mientras hay un popup: se ve el color propio
+	ppop 1? ( drop -1 ; ) drop sel ;
+
 :drawscene
 	updview
-	sel hlcol mi ssmo_hilite
+	selhl hlcol mi ssmo_hilite
 	'ss3dset 0 mi ssmo_draw dup 'ninst ! ss3dlen!
 	mapinst
 	0 ( ssmo_nodes <? dup marker 1+ ) drop ;
 
 |----------------------
-| interface: top bar | Nodes (left) | View + File (right) | Timeline (bottom, full width)
-:bg | color --
-	'fcolor ! uiWinBox frect $ffffffff 'fcolor ! ;
-
+| interface: menu | Nodes (left) | properties (right) | Timeline (bottom) | status
 :rowh | -- px
 	txh 8 + ;
 
 :modelabel | -- "text"
-	posemode? 1? ( drop pcur "Editing: pose %d" sprint ; ) drop "Editing: rest transform" ;
+	posemode? 1? ( drop pcur 1+ "editing pose %d" sprint ; ) drop "editing rest transform" ;
 
 |--- nodes
-:ui_tree
+:ui_nodes
+	uiPanelBg
 	"NODES" uiLabelC
+	fh cy fy - - rowh 3 * - 8 - rowh / 3 max 'trows !
 	'tvar trows 'tbuf uiTree
 	treeafter
-	'selprev "<" uiNBtn 'selnext ">" uiNBtn
-	'b_addchild "+Child" uiNBtn 'b_addroot "+Root" uiNBtn
-	uiLn
-	'b_dup "Duplicate" uiNBtn 'b_del "Delete" uiNBtn
-	uiLn ;
-
-:poselabel
-	posemode? 0? ( drop ; ) drop pcur "Editing pose %d" sprint uiLabelC ;
-
-#pcw 3 1
-:ui_params
-	nsel? 0? ( drop "Select a node" uiLabelC ; ) drop
-	sel ssmo_nadr d@ sprname sel name@ sel "Node %d: %s [%s]" sprint uiLabelC
-	poselabel
-	syncvars
-	ui--
-	"sprite" -1 n3dsprites 1- 'ssel uiSlideriL uiEx? 1? ( b_setspr ) drop
-	'pcw 2 uiColsW
-	"parent" -1 ssmo_nodes 1- 'psel uiSlideriL 'b_setpar "Set" uiBtn
+	2 uiCols
+	'b_addchild "+ Child" uiBtn "Space: add under the mouse" uiTooltip
+	'b_addroot "+ Root" uiBtn
+	'b_dup "Duplicate" uiBtn "Ins or Ctrl+D" uiTooltip
+	stDang 'b_del "Delete" uiBtn "Del: leaf nodes only" uiTooltip stTheme
 	1 uiCols
-	ui--
-	"x" -48.0 48.0 'px uiSliderfL uiEx? 1? ( px snapg 'px ! applypos ) drop
-	"y" -48.0 48.0 'py uiSliderfL uiEx? 1? ( py snapg 'py ! applypos ) drop
-	"z" -48.0 48.0 'pz uiSliderfL uiEx? 1? ( pz snapg 'pz ! applypos ) drop
-	"scale" 0.1 3.0 'sc uiSliderfL uiEx? 1? ( applysc ) drop
-	ui--
-	"rotation step (turns)" 0.01 0.25 'rstep uiSliderfL
-	'b_rx+ "X+" uiNBtn 'b_rx- "X-" uiNBtn
-	'b_ry+ "Y+" uiNBtn 'b_ry- "Y-" uiNBtn
-	'b_rz+ "Z+" uiNBtn 'b_rz- "Z-" uiNBtn
-	'b_rrot "Reset" uiNBtn
-	uiLn ;
+	stDang 'b_delbranch "Delete branch" uiBtn "The node and all its children" uiTooltip stTheme ;
 
-:ui_nodes
-	ui_tree
-	ui_params ;
+|--- campos del nodo: los combos y el color cambian despues de dibujar, se aplican al cuadro siguiente
+#cspr 0 0 #cpar 0 0
+#lspr #lpar #ncol #lcol
+#sprlist #parlist
+
+:buildsprites
+	"(bone)" sprlist strcpyl
+	0 ( n3dsprites <? dup ssnameid rot strcpyl swap 1+ ) drop
+	0 swap c! ;
+
+:buildparents
+	"(root)" parlist strcpyl
+	0 ( ssmo_nodes 1000 min <?
+		dup nlabel over "%d  %s" sprint		| adr i str
+		rot strcpyl swap
+		1+ ) drop
+	0 swap c! ;
+
+:chgfields | -- ; lo que el usuario cambio en el cuadro anterior
+	nsel? 0? ( drop ; ) drop
+	fsel sel <>? ( drop ; ) drop
+	ncol lcol <>? ( dup 'lcol ! dup sel ssmo_ncol mod! ) drop
+	cspr lspr <>? ( dup 'lspr ! dup 1- 'ssel ! b_setspr -2 'fsel ! ) drop
+	cpar lpar <>? ( dup 'lpar ! dup 1- 'psel ! b_setpar -2 'fsel ! -2 'lsel ! ) drop ;
+
+:loadfields
+	nsel? 0? ( drop ; ) drop
+	sel ssmo_nadr d@ 1+ dup 'cspr ! 'lspr !
+	sel ssmo_nadr 4 + d@ 1+ dup 'cpar ! 'lpar !
+	sel ssmo_nadr 40 + d@ $ffffffff and dup 'ncol ! 'lcol !
+	fsel sel =? ( drop ; ) drop
+	sel 'fsel !
+	sel name@ 'nname strcpy
+	buildparents ;
+
+:secnode
+	0.3 uiProps
+	"Name" uiLabel 'nname 31 uiInputLine
+	"" uiLabel 'b_rename "Rename" uiBtn
+	"Sprite" uiLabel 'cspr sprlist uiCombo
+	"Parent" uiLabel 'cpar parlist uiCombo
+	"Color" uiLabel 'ncol uiColorMatH
+	1 uiCols ;
+
+#rdeg 15
+:secxform
+	modelabel uiLabelC
+	0.3 uiProps
+	"x" uiLabel -48.0 48.0 'px uiDragf uiEx? 1? ( px snapg 'px ! applypos ) drop
+	"y" uiLabel -48.0 48.0 'py uiDragf uiEx? 1? ( py snapg 'py ! applypos ) drop
+	"z" uiLabel -48.0 48.0 'pz uiDragf uiEx? 1? ( pz snapg 'pz ! applypos ) drop
+	"Scale" uiLabel 0.1 3.0 'sc uiDragf uiEx? 1? ( applysc ) drop
+	"Turn" uiLabel 1 90 'rdeg uiDragi uiEx? 1? ( rdeg 16 << 360 / 'rstep ! ) drop
+	1 uiCols
+	3 uiCols
+	'b_rx+ "X +" uiBtn 'b_ry+ "Y +" uiBtn 'b_rz+ "Z +" uiBtn
+	'b_rx- "X -" uiBtn 'b_ry- "Y -" uiBtn 'b_rz- "Z -" uiBtn
+	1 uiCols
+	'b_rrot "Reset rotation" uiBtn ;
 
 |--- view
-:planetxt | -- "text"
-	gsel 0 =? ( drop "plane: X" ; ) 1 =? ( drop "plane: Y" ; ) 2 =? ( drop "plane: Z" ; )
-	drop "plane: automatic (camera)" ;
+#tplane "X" "Y" "Z" "Auto" 0
 
-:ui_sun
-	"SUN" uiLabelC
-	'rl_ao_on "SAO" uiToggle
-	'shadowon "Shadows" uiToggle uiEx? 1? ( shadowon ss3dshadow! ) drop
-	"azimuth" 0.0 1.0 'sun_az uiSliderfL uiEx? 1? ( setsun ) drop
-	"elevation" 0.0 0.25 'sun_el uiSliderfL uiEx? 1? ( setsun ) drop ;
+:secview
+	3 uiCols
+	'totop "Top" uiBtn 'tofront "Front" uiBtn 'toside "Side" uiBtn
+	1 uiCols
+	'focussel "Center on node (F)" uiBtn
+	'focusroot "Center on model" uiBtn
+	'snap "Snap (grid, 15 deg)" uiSwitch
+	0.45 uiProps
+	"Grid (vox)" uiLabel 0.0625 8.0 'gstep uiDragf uiEx? 1? ( chgstep ) drop
+	1 uiCols
+	"Work plane (normal)" uiLabel
+	'gsel 'tplane uiTabs ;
 
-:ui_view
-	"VIEW" uiLabelC
-	'totop "Top" uiNBtn 'tofront "Front" uiNBtn 'toside "Side" uiNBtn
-	uiLn
-	'focussel "Center on node (F)" uiNBtn
-	uiLn
-	'focusroot "Center on model" uiNBtn
-	uiLn
-	ui--
-	"EDIT AIDS" uiLabelC
-	'snap "Snap to grid and 15 deg" uiToggle
-	"grid (voxels)" 0.0625 8.0 'gstep uiSliderfL uiEx? 1? ( chgstep ) drop
-	"work plane" 0 3 'gsel uiSlideriL
-	planetxt uiLabelC
-	ui--
-	ui_sun ;
+#azdeg #eldeg
+:seclight
+	'shadowon "Shadows" uiSwitch uiEx? 1? ( shadowon ss3dshadow! ) drop
+	'rl_ao_on "Ambient occlusion" uiSwitch
+	sun_az 360 * 32768 + 16 >> 'azdeg ! sun_el 360 * 32768 + 16 >> 'eldeg !
+	0.45 uiProps
+	"Sun azimuth" uiLabel 0 360 'azdeg uiDragi uiEx? 1? ( azdeg 16 << 360 / 'sun_az ! setsun ) drop
+	"Sun height" uiLabel 4 90 'eldeg uiDragi uiEx? 1? ( eldeg 16 << 360 / 'sun_el ! setsun ) drop
+	1 uiCols ;
 
-|--- file
-:cpname | -- str
-	'cpath c@ 0? ( drop "(unnamed)" ; ) drop 'cpath ;
+#s1 1 #s2 1 #s3 0 #s4 0
+#vscr 0 0
 
-:ui_file
-	"FILE" uiLabelC
-	ask 1? ( "Unsaved changes. Discard?" uiLabelC 'askyes "Yes" uiNBtn 'askno "No" uiNBtn uiLn ) drop
-	'gnew "New" uiNBtn 'gopen "Open..." uiNBtn 'savescene "Save" uiNBtn
-	uiLn
-	'saveasdlg "Save as..." uiNBtn
-	uiLn
-	cpname uiLabelC
-	"Ctrl+N  Ctrl+O  Ctrl+S" uiLabelC ;
+:nodetitle | -- "text"
+	nsel? 0? ( drop "No node selected" ; ) drop
+	ssmo_nodes sel "Node %d  (of %d)" sprint ;
 
-:docname | -- str
-	'cpath c@ 0? ( drop modif 1? ( drop "(unnamed) *" ; ) drop "(unnamed)  " ; ) drop
-	'cpath basename modif 1? ( drop "%s *" sprint ; ) drop "%s  " sprint ;
+:ui_props
+	uiPanelBg
+	'vscr fh flpady 2* - uiScroll
+	nodetitle uiLabelC
+	nsel? 1? (
+		's1 "NODE" uiSection 1? ( secnode ) drop
+		syncvars
+		's2 "TRANSFORM" uiSection 1? ( secxform ) drop
+		) drop
+	's3 "VIEW" uiSection 1? ( secview ) drop
+	's4 "LIGHT" uiSection 1? ( seclight ) drop
+	uiEndScroll
+	uiRest ;
+
+|--- status
+:basedoc | -- "name"
+	'cpath c@ 0? ( drop "(unnamed)" ; ) drop 'cpath basename ;
+:dirtymark | -- "text"
+	modif 0? ( drop "" ; ) drop "*" ;
 
 :statustxt | -- str
+	msec msgt <? ( drop 'msg ; ) drop
 	status 1 =? ( drop "saved" ; ) 2 =? ( drop "loaded" ; )
 	3 =? ( drop "no valid file" ; ) 4 =? ( drop "warning: the .ssm uses another .ssv" ; )
 	5 =? ( drop "no room (maximum nodes)" ; ) drop "" ;
+
+:ui_status
+	uiPanelBg
+	statustxt modelabel ssmo_poses ssmo_nodes dirtymark basedoc
+	"%s%s   |   %d nodes   |   %d poses   |   %s   %s" sprint uiLabel ;
 
 |--- timeline
 #tlx #tly #tlw #tlh #tspan 1000
@@ -859,17 +1001,33 @@
 	ssmo_clips 0? ( drop "no clips" uiLabel ; ) drop
 	"clip" 0 ssmo_clips 1- 'ccur uiSlideriL ;
 
+:loadclipname
+	clip? 0? ( drop ; ) drop
+	lclip ccur =? ( drop ; ) drop
+	ccur 'lclip !
+	ccur ssmo_cname@ 'cname strcpy ;
+
 :ui_timeline
+	uiPanelBg
 	clip? 1? ( ccur ssmo_cloop@ 'cloop ! ) drop
+	loadclipname
 	uiPush
 	rowh uiN
-	3 uiCols clipinfo uiLabel poseinfo uiLabel timeinfo uiLabel 1 uiCols
+	4 uiCols
+	clipinfo uiLabel 'cname 31 uiInputLine
+	poseinfo uiLabel timeinfo uiLabel
+	1 uiCols
 	uiRest
 	rowh uiN
-	'b_newpose "+Pose" uiNBtn 'b_delpose "-Pose" uiNBtn 'editpose "Edit pose" uiNToggle
-	'b_newclip "+Clip" uiNBtn 'b_delclip "-Clip" uiNBtn
+	'b_newpose "+Pose" uiNBtn "New pose from the rest transform" uiTooltip
+	'b_duppose "Copy pose" uiNBtn
+	'b_delpose "-Pose" uiNBtn
+	'editpose "Edit pose" uiNToggle "Values and drag change the pose" uiTooltip
+	'b_newclip "+Clip" uiNBtn 'b_cliprename "Rename" uiNBtn "Rename the clip" uiTooltip 'b_delclip "-Clip" uiNBtn
 	'cloop "Loop" uiNToggle uiEx? 1? ( cloop ccur ssmo_cloop! mod! ) drop
-	'b_addkey "+Key" uiNBtn 'b_delkey "-Key" uiNBtn
+	'b_addkey "+Key" uiNBtn "Current pose at the current time" uiTooltip
+	'b_keypose "Key=Pose" uiNBtn "The selected key uses the current pose" uiTooltip
+	'b_delkey "-Key" uiNBtn
 	'showclip "Preview" uiNToggle 'playing "Play" uiNToggle
 	uiLn
 	uiRest
@@ -879,85 +1037,128 @@
 	timeline
 	uiPop ;
 
-|--- panels
+|--- menus
+:tg | 'var --
+	dup @ 1 xor swap ! ;
+
+:menufile
+	'gnew "New          Ctrl+N" uiMItem
+	'gopen "Open...      Ctrl+O" uiMItem
+	'savescene "Save         Ctrl+S" uiMItem
+	'saveasdlg "Save as..." uiMItem
+	uiMSep
+	'gexit "Exit         ESC" uiMItem ;
+:menuedit
+	'undo "Undo         Ctrl+Z" uiMItem
+	'redo "Redo         Ctrl+Y" uiMItem
+	uiMSep
+	'b_addchild "Add child" uiMItem
+	'b_dup "Duplicate    Ctrl+D" uiMItem
+	'b_del "Delete       Del" uiMItem
+	'b_delbranch "Delete branch" uiMItem ;
+:menuview
+	[ 'showN tg ; ] "Nodes        F1" uiMItem
+	[ 'showV tg ; ] "Properties   F2" uiMItem
+	[ 'showT tg ; ] "Timeline     F3" uiMItem
+	uiMSep
+	'focussel "Center on node  F" uiMItem
+	'focusroot "Center on model" uiMItem
+	uiMSep
+	'thNext "Next theme" uiMItem ;
+
 :topbar
-	uiPush
-	72 uiE
-	stDang 'gexit "EXIT" uiBtn stTheme
-	uiRest
-	"ssmedit  " uiTlabel
-	docname uiTlabel
-	'showN "Nodes" uiNToggle 'showV "View" uiNToggle
-	'showT "Timeline" uiNToggle 'showF "File" uiNToggle
-	statustxt uiTlabel
-	uiPop ;
+	uiPanelBg
+	uiMenuBar
+	'menufile "File" uiMenu
+	'menuedit "Edit" uiMenu
+	'menuview "View" uiMenu
+	uiMenuEnd ;
+
+|--- panels
+:tlh# | -- px
+	rowh 7 * 8 + ;
 
 :viewbox			| the 3D view = what the panels leave free (same carving as interface, nothing is drawn)
 	uiFull
-	24 uiN
-	showT 1? ( rowh 7 * 8 + uiS ) drop
-	showN 1? ( 34 3 << uiO ) drop
-	showV 1? ( 30 3 << uiE ) drop
-	showF 1? ( 28 3 << uiE ) drop
-	uiRest uiWinBox immBox ;
+	rh 8 + uiN uiRest
+	rh 8 + uiS uiRest
+	showT 1? ( tlh# uiS uiRest ) drop
+	showN 1? ( 220 uiO uiRest ) drop
+	showV 1? ( 250 uiE uiRest ) drop
+	uiWinBox immBox ;
 
 :interface
 	1 'fscale !
 	$ffffffff 'fcolor !
 	uiFull
-	24 uiN
-	$1f0000ff bg topbar
-	showT 1? ( rowh 6 * 8 + uiS $3f1f1f1f bg ui_timeline ) drop
-	showN 1? ( 34 3 << uiO $3f1f1f1f bg ui_nodes ) drop
-	showV 1? ( 30 3 << uiE $3f1f1f1f bg ui_view ) drop
-	showF 1? ( 28 3 << uiE $3f1f1f1f bg ui_file ) drop ;
+	rh 8 + uiN topbar uiRest
+	rh 8 + uiS ui_status uiRest
+	showT 1? ( tlh# uiS ui_timeline uiRest ) drop
+	showN 1? ( 220 uiO ui_nodes uiRest ) drop
+	showV 1? ( 250 uiE ui_props uiRest ) drop ;
 
 :kk | -- 1/0		; letter keys: only in the 3D view, no popup, no Ctrl
 	ppop 1? ( drop 0 ; ) drop
 	ccmod 1? ( drop 0 ; ) drop
 	inview ;
 
-:tg | 'var --
-	dup @ 1 xor swap ! ;
+#spcdn 0
 
-:hud
-	fini
-	uiStart 4 4 uiPad immFull
-	keycam
-	treebuild
-	viewbox viewmouse	| first widget of the frame: its id does not change when the panels do
-	interface
-	uiPopup? 'ppop !
-	uiEnd
-	fend
-	uiFileDone? 1? ( dopend ) drop
+:ctrlkeys | key --
+	<s> =? ( savescene ) <o> =? ( gopen ) <n> =? ( gnew )
+	<z> =? ( undo ) <y> =? ( redo ) <d> =? ( b_dup )
+	drop ;
 
-	sdlkey
-	<ctrl> =? ( 1 'ccmod ! ) <ctr2> =? ( 1 'ccmod ! )
-	>ctrl< =? ( 0 'ccmod ! ) >ctr2< =? ( 0 'ccmod ! )
-	>esc< =? ( ppop 0? ( escape ) drop )
-	<s> =? ( ccmod 1? ( savescene ) drop )
-	<o> =? ( ccmod 1? ( 2 guard ) drop )
-	<n> =? ( ccmod 1? ( 1 guard ) drop )
-	<w> =? ( kk 1? ( -0.05 'va ! ) drop ) >w< =? ( 0 'va ! )
-	<s> =? ( kk 1? ( 0.05 'va ! ) drop ) >s< =? ( 0 'va ! )
-	<a> =? ( kk 1? ( 0.01 'vl ! ) drop ) >a< =? ( 0 'vl ! )
-	<d> =? ( kk 1? ( -0.01 'vl ! ) drop ) >d< =? ( 0 'vl ! )
-	<q> =? ( kk 1? ( 0.01 'vu ! ) drop ) >q< =? ( 0 'vu ! )
-	<e> =? ( kk 1? ( -0.01 'vu ! ) drop ) >e< =? ( 0 'vu ! )
+:plainkeys | key --
+	>esc< =? ( 0 'sdlkey ! gexit )		| el dialogo no debe recibir este ESC
+	<w> =? ( kk 1? ( -0.05 'va ! ) drop )
+	<s> =? ( kk 1? ( 0.05 'va ! ) drop )
+	<a> =? ( kk 1? ( 0.01 'vl ! ) drop )
+	<d> =? ( kk 1? ( -0.01 'vl ! ) drop )
+	<q> =? ( kk 1? ( 0.01 'vu ! ) drop )
+	<e> =? ( kk 1? ( -0.01 'vu ! ) drop )
 	<f> =? ( kk 1? ( focussel ) drop )
 	<tab> =? ( kk 1? ( selnext ) drop )
-	<spc> =? ( kk 1? ( addat ) drop )
+	<spc> =? ( kk 1? ( spcdn 0? ( addat ) drop 1 'spcdn ! ) drop )
 	<ins> =? ( kk 1? ( b_dup ) drop ) <del> =? ( kk 1? ( b_del ) drop )
 	<le> =? ( kk 1? ( gstep neg 0 0 nudge ) drop ) <ri> =? ( kk 1? ( gstep 0 0 nudge ) drop )
 	<up> =? ( kk 1? ( 0 gstep 0 nudge ) drop ) <dn> =? ( kk 1? ( 0 gstep neg 0 nudge ) drop )
 	<home> =? ( kk 1? ( 0 0 gstep neg nudge ) drop ) <end> =? ( kk 1? ( 0 0 gstep nudge ) drop )
 	<pgup> =? ( kk 1? ( 0.1 scalestep ) drop ) <pgdn> =? ( kk 1? ( -0.1 scalestep ) drop )
-	<f1> =? ( 'showN tg ) <f2> =? ( 'showV tg ) <f3> =? ( 'showT tg ) <f4> =? ( 'showF tg )
+	<f1> =? ( 'showN tg ) <f2> =? ( 'showV tg ) <f3> =? ( 'showT tg )
 	drop ;
+
+:keys | --
+	sdlkey
+	<ctrl> =? ( 1 'ccmod ! ) <ctr2> =? ( 1 'ccmod ! )
+	>ctrl< =? ( 0 'ccmod ! ) >ctr2< =? ( 0 'ccmod ! )
+	>w< =? ( 0 'va ! ) >s< =? ( 0 'va ! )
+	>a< =? ( 0 'vl ! ) >d< =? ( 0 'vl ! )
+	>q< =? ( 0 'vu ! ) >e< =? ( 0 'vu ! )
+	>spc< =? ( 0 'spcdn ! )
+	ppop 1? ( 2drop ; ) drop
+	ccmod 1? ( drop ctrlkeys ; ) drop
+	plainkeys ;
+
+:hud
+	fini
+	uiStart 4 4 uiPad immFull
+	keycam
+	chgfields
+	treebuild
+	loadfields
+	viewbox viewmouse	| first widget of the frame: its id does not change when the panels do
+	interface
+	uiFileDone? 1? ( dopend ) drop
+	uiPopup? 'ppop !
+	keys
+	uiEnd
+	fend
+	sdlb 0? ( uiPopup? 0? ( playing 0? ( commit ) drop ) drop ) drop ;
 
 :main
 	vupdate
+	clock
 	makecam
 	clampsel
 	rl_frame_begin
@@ -974,13 +1175,19 @@
 	fixFontResize ;
 
 : | <<<<<<<< Boot
-	"ssmedit r3dv" 1024 768 GLini GLInfo
+	"ssmedit r3dv" 1280 800 GLini GLInfo
 	$fff vaini
 	glgfx
 	"media/ttf/VictorMono-Bold.ttf" 14 txload txfont
 	rl_init
 	IniShapes
 	'SSVFILE dup 256 ss3dload ss3loadnames
+	here 'undobuf ! SLOT 32 * 'here +!
+	here 'tmpbuf ! SLOT 'here +!
+	here 'savebuf ! SLOT 'here +!
+	here 'sprlist ! $8000 'here +!
+	here 'parlist ! $10000 'here +!
+	buildsprites
 	initmodel
 	1 rl_grid_init
 	2048 ss3dshadowini

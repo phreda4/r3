@@ -125,25 +125,27 @@
 	5 << + ;
 
 |---- bounding box de los voxeles de un sprite (solo mascaras: no hace falta abrirlo)
-#kx0 #kz0 #kl0 #kx1 #kz1 #kl1
-:bboxn | n -- ok
+| mx, mz, ml = bits de las x, z y capas ocupadas (ml = 0 si esta vacio)
+:bboxn | n -- mx mz ml
 	ab[
 	smorg 3 << dcols + >a
-	32 'kx0 ! 32 'kz0 ! 32 'kl0 ! -1 'kx1 ! -1 'kz1 ! -1 'kl1 !
-	0 ( 1024 <? a@+ $ffffffff and					| i m
+	0 >b								| B acumula ml
+	0 0									| mx mz
+	0 ( 1024 <? a@+ $ffffffff and		| mx mz i m
 		1? (
-			over 31 and dup kx0 min 'kx0 ! kx1 max 'kx1 !
-			over 5 >> dup kz0 min 'kz0 ! kz1 max 'kz1 !
-			dup ctz kl0 min 'kl0 ! dup msb kl1 max 'kl1 !
-		) drop
+			b> or >b					| mx mz i
+			1 over 31 and << >r rot r> or -rot
+			1 over 5 >> << rot or swap
+			0 ) drop
 		1+ ) drop
-	]ba
-	kx1 -? ( drop 0 ; ) drop 1 ;
+	b> ]ba ;
 
 ::ssm_bbox | n -- x0 z0 l0 x1 z1 l1 ok
-	bboxn drop
-	kx0 kz0 kl0 kx1 kz1 kl1
-	kx1 -? ( drop 0 ; ) drop 1 ;
+	bboxn 0? ( 3drop 32 32 32 -1 -1 -1 0 ; )
+	rot dup ctz swap msb >r			| mz ml x0			R: x1
+	rot dup ctz swap msb >r			| ml x0 z0			R: x1 z1
+	rot dup ctz swap msb			| x0 z0 l0 l1
+	r> r> swap rot 1 ;				| x0 z0 l0 x1 z1 l1 1
 
 #scrop
 ::ssm_crop! | 0/1 --
@@ -228,44 +230,47 @@
 	]ba ;
 
 |---- comprimir el pad -> cbuf (tira) y cbo (base relativa a la region)
-#cn_o #cn_co #cn_lu #cn_lc
-#cuc #cuu
+| B = fin de la tira en cbuf ; lu = indice en cbuf del ultimo color uniforme (-1 = ninguno)
+#MIX $10000000000					| "colores mezclados": fuera del rango de un color
 
-:uniform2? | cw lo hi -- 1/0		; usa A
-	SENT 'cuc ! 1 'cuu !
-	over - 1+ swap 2 << rot + >a					| n
-	( 1? 1- da@+
-		SENT <>? (
-			cuc SENT =? ( over 'cuc ! ) drop
-			cuc <>? ( 0 'cuu ! )
-		) drop
-		) drop cuu ;
+:unic | u c -- u'					; acumula colores: u = SENT ninguno, color, o MIX
+	SENT =? ( drop ; )
+	swap SENT =? ( drop ; )
+	=? ( ; ) drop MIX ;
 
-:uslot | -- slot		; reusa el slot si el color es igual al ultimo uniforme
-	cn_lu 0 >=? ( cuc cn_lc =? ( 2drop cn_lu ; ) drop ) drop
-	cuc cn_co 2 << cbuf + d!
-	cn_co dup 'cn_lu ! cuc 'cn_lc !
-	1 'cn_co +! ;
+:uniform | cw lo hi -- u			; usa A
+	over - 1+ swap 2 << rot + >a	| n
+	SENT swap						| u n
+	( 1? 1- da@+ rot swap unic swap ) drop ;
 
-:compresscol | ci --		; usa A y B
-	dup cn_o + 3 << dcols + d@ $ffffffff and			| ci m
+:unew | lu c -- lu' slot			; usa B ; agrega el color a la tira
+	nip db!+ b> cbuf - 2 >> 1- dup ;
+
+:uslot | lu c -- lu' slot			; reusa el slot si el color es igual al ultimo uniforme
+	over -? ( drop unew ; )
+	2 << cbuf + d@ =? ( drop dup ; )
+	unew ;
+
+:compresscol | lu ci -- lu'			; usa A y B ; ci = columna en dcols
+	dup 3 << dcols + d@ $ffffffff and			| lu ci m
+	swap 1023 and swap							| lu k m
 	0? ( drop 0 swap 2 << cbo + d! ; )
-	dup ctz swap msb pick2 7 << wcol + -rot			| ci cw lo hi
-	pick2 pick2 pick2 uniform2? 1? ( drop 3drop
-		uslot $1000000 or swap 2 << cbo + d! ; ) drop
-	cn_co pick2 - pick4 2 << cbo + d!				| base de la columna
-	over - 1+ swap 2 << rot + >a					| ci n
-	cn_co 2 << cbuf + >b
-	dup ( 1? 1- da@+ db!+ ) drop
-	'cn_co +! drop ;
+	dup ctz swap msb pick2 7 << wcol + -rot		| lu k cw lo hi
+	pick2 pick2 pick2 uniform
+	MIX <>? (									| lu k cw lo hi u
+		nip nip nip rot swap uslot				| k lu' slot
+		$1000000 or rot 2 << cbo + d! ; ) drop
+	b> cbuf - 2 >> pick2 - pick4 2 << cbo + d!	| base de la columna
+	over - 1+ swap 2 << rot + >a				| lu k n
+	( 1? 1- da@+ db!+ ) 2drop ;
 
 :compress | n -- largo
 	ab[
-	smorg 'cn_o !
-	0 'cn_co ! -1 'cn_lu !
-	0 ( 1024 <? dup compresscol 1+ ) drop
-	]ba
-	cn_co ;
+	cbuf >b
+	-1 swap smorg								| lu ci
+	( swap over compresscol swap 1+ 1023 and? )	| las 1024 columnas del sprite
+	2drop
+	b> cbuf - 2 >> ]ba ;
 
 |---- region: mover la cola, corregir bases, colocar
 :movecols | from to count --
@@ -369,7 +374,6 @@
 	1 'wdirty ! open 1 sfl ;
 
 |---- por rango (sobre el abierto)
-#bx0 #bz0 #bl0 #bx1 #bz1 #bl1
 #rx0 #rz0 #rl0 #rx1 #rz1 #rl1 #rlm #rc
 
 :smsrt | a b -- lo hi
@@ -378,10 +382,9 @@
 	0 max 31 min ;
 
 :rbox | x0 z0 l0 x1 z1 l1 --	; deja la caja ordenada y recortada en rx0..rl1, rlm = mascara de capas
-	'bl1 ! 'bz1 ! 'bx1 ! 'bl0 ! 'bz0 ! 'bx0 !
-	bx0 bx1 smsrt smclp 'rx1 ! smclp 'rx0 !
-	bz0 bz1 smsrt smclp 'rz1 ! smclp 'rz0 !
-	bl0 bl1 smsrt smclp 'rl1 ! smclp 'rl0 !
+	>r rot r> smsrt smclp 'rl1 ! smclp 'rl0 !		| x0 z0 x1 z1
+	rot swap smsrt smclp 'rz1 ! smclp 'rz0 !		| x0 x1
+	smsrt smclp 'rx1 ! smclp 'rx0 !
 	1 rl1 rl0 - 1+ << 1- rl0 << $ffffffff and 'rlm ! ;
 
 :reach | 'xt --		; xt: ci --
@@ -446,23 +449,20 @@
 	rdone ;
 
 |---- undo: copia del sprite abierto (n, mascaras, pad)
-#sdst
 ::ssm_snapsz 135172 ;
 ::ssm_snap | 'dst --
-	'sdst !
-	open -? ( drop -1 sdst d! ; ) drop
-	open sdst d!
-	ab[ open 13 << dcols + >a sdst 4 + >b
+	open -? ( drop -1 swap d! ; )		| dst open
+	over d!								| dst
+	ab[ open 13 << dcols + >a dup 4 + >b
 	1024 ( 1? 1- da@ db!+ 8 a+ ) drop ]ba
-	sdst 4100 + wcol 131072 cmove ;
+	4100 + wcol 131072 cmove ;
 
 ::ssm_rest | 'src --
-	'sdst !
-	sdst d@ -? ( drop ; ) nspr >=? ( drop ; ) ssm_edit
-	open -? ( drop ; ) drop
-	ab[ sdst 4 + >a open 13 << dcols + >b
+	dup d@ -? ( 2drop ; ) nspr >=? ( 2drop ; ) ssm_edit
+	open -? ( 2drop ; ) drop
+	ab[ dup 4 + >a open 13 << dcols + >b
 	1024 ( 1? 1- da@+ db! 8 b+ ) drop ]ba
-	wcol sdst 4100 + 131072 cmove
+	4100 + wcol swap 131072 cmove
 	rdone ;
 
 |---- GPU: columnas empaquetadas al tamanio real
@@ -485,110 +485,101 @@
 		swap 256 + swap ) 4drop
 	]ba ;
 
-#imgs
 ::ssm_image | --
 	smcommit
-	here 'imgs !
+	here								| imagen
 	"SSV2" d@ , nspr , smax 10 << , pmax ,
 	here sprt nspr 3 << cmove nspr 3 << 'here +!
 	here 0 smax 13 << cfill
 	0 ( nspr <? dup dup 13 << here + packspr 1+ ) drop
 	smax 13 << 'here +!
 	here dpal pmax 2 << cmove pmax 2 << 'here +!
-	imgs 'here ! ;
+	'here ! ;
 
-#syc #syp #sys #si #sf
-:syncspr | i --
-	'si !
-	si sdirty + c@ $ff and 'sf !
-	sf 2 and 1? ( si 3 << 8 si 3 << sprt + sys ex ) drop
-	sf 1 and 1? (
-		si pbuf packspr
-		si 13 << si smnc 3 << pbuf syc ex ) drop
-	0 si sdirty + c! ;
+:uprow | 'upspr i -- 'upspr i		; entrada i de la tabla
+	dup 3 << 8 over sprt +			| s i off len adr
+	pick4 ex ;
+:upcol | 'upcols i -- 'upcols i		; columnas del sprite i
+	dup pbuf packspr
+	dup 13 << over smnc 3 << pbuf	| c i off len adr
+	pick4 ex ;
+
+:syncspr | 'upcols 'upspr i -- 'upcols 'upspr i
+	dup sdirty + c@ $ff and			| c s i f
+	2 and? ( pick2 pick2 uprow 2drop )
+	1 and? ( pick3 pick2 upcol 2drop )
+	drop
+	0 over sdirty + c! ;
 
 ::ssm_sync | 'upcols 'uppal 'upspr --
-	'sys ! 'syp ! 'syc !
+	>r swap r>							| p c s
 	smcommit
-	0 ( nspr <? dup syncspr 1+ ) drop
-	pd0 pd1 <=? ( pd0 2 << pd1 pd0 - 1+ 2 << dpal pd0 2 << + syp ex ) drop
+	0 ( nspr <? syncspr 1+ ) drop 2drop	| p
+	pd0 pd1 <=? (						| p pd0
+		pd0 2 << pd1 pd0 - 1+ 2 << dpal pd0 2 << +
+		pick4 ex ) drop
+	drop
 	pdclr ;
 
 |---- compresion completa (tiras compartidas con comodines, igual que vox2x) -> .ssv
-#fpmax #fp #fh #fnp #fabort #hcnt #hidx #hp
-#fss #fsn #fci #fov #fmp
+#fpmax #fp #fh #fnp #fabort #hcnt #fsn
 #HM 524287
 #WINDOW 128
-#sst * 128
+#sst * 128							| colores de la columna que se graba (fsn entradas)
 
-:fmatch | i -- 1/0
-	'fci !
-	fsn fnp fci - min 'fov !
-	0 ( fov <?
-		dup 2 << fss + d@
+:fmatch | i -- 1/0					; la columna sst entra en la tira a partir de i
+	fsn fnp pick2 - min				| i lim
+	0 ( over <?						| i lim j
+		dup 2 << 'sst + d@
 		SENT <>? (
-			over fci + 2 << fp + d@
-			SENT <>? ( over <>? ( 3drop 0 ; ) ) drop
+			over pick4 + 2 << fp + d@
+			SENT <>? ( over <>? ( 4drop drop 0 ; ) ) drop
 		) drop
-		1+ ) drop 1 ;
+		1+ ) 3drop 1 ;
 
-:fmset | k --
-	dup 2 << fss + d@ SENT =? ( 2drop ; )
-	swap fmp + 2 << fp + d! ;
+:fmset | p k -- p k
+	dup 2 << 'sst + d@ SENT =? ( drop ; )
+	pick2 pick2 + 2 << fp + d! ;
 
 :fmerge | p --
-	'fmp !
-	fmp fsn + fpmax >? ( drop 1 'fabort ! ; ) drop
-	fmp fsn + fnp >? (
+	dup fsn + fpmax >? ( 2drop 1 'fabort ! ; ) drop
+	dup fsn + fnp >? (							| p fin
 		fnp ( over <? SENT over 2 << fp + d! 1+ ) drop
 		dup 'fnp ! ) drop
-	0 ( fsn <? dup fmset 1+ ) drop ;
+	0 ( fsn <? fmset 1+ ) 2drop ;
 
-:fhash | -- idx
+:fhash | -- h
 	2166136261 0 ( fsn <?
-		dup 2 << fss + d@ rot xor 16777619 * $ffffffff and swap 1+ ) drop
+		dup 2 << 'sst + d@ rot xor 16777619 * $ffffffff and swap 1+ ) drop
 	dup 15 >> xor HM and ;
 
-:fhfind | -- P0/0
-	hidx 16 ( 1? 1- swap
+:fhfind | h -- P0/0
+	16 ( 1? 1- swap
 		dup HM and 2 << fh + d@
 		0? ( 3drop 0 ; )
 		dup fmatch 1? ( drop nip nip ; ) 2drop
 		1+ swap )
 	2drop 0 ;
 
-:fhins | p --
-	'hp !
-	hcnt 393216 >=? ( drop ; ) drop
-	hidx 16 ( 1? 1- swap
-		dup HM and 2 << fh + dup d@ 0? ( drop hp swap d! 1 'hcnt +! 2drop ; ) 2drop
+:fhins | p h --
+	hcnt 393216 >=? ( 3drop ; ) drop
+	16 ( 1? 1- swap						| p n h
+		dup HM and 2 << fh + dup d@		| p n h adr v
+		0? ( drop nip nip d! 1 'hcnt +! ; ) 2drop
 		1+ swap )
-	2drop ;
+	3drop ;
 
 :fwfind | -- P0/0
 	fnp WINDOW - 1 max
 	( fnp <? dup fmatch 1? ( drop ; ) drop 1+ ) drop 0 ;
 
 :ffind | -- P0
-	fhash 'hidx !
-	fhfind 1? ( dup fmerge ; ) drop
-	fwfind 1? ( dup fmerge dup fhins ; ) drop
-	fnp dup fmerge dup fhins ;
+	fhash								| h
+	dup fhfind 1? ( nip dup fmerge ; ) drop
+	fwfind 1? ( dup fmerge swap over swap fhins ; ) drop
+	fnp dup fmerge swap over swap fhins ;
 
-#uc #uu
-:suni? | -- 1/0		; todos los colores no comodin de la tira sst son iguales (uc)
-	SENT 'uc ! 1 'uu !
-	0 ( fsn <?
-		dup 2 << 'sst + d@
-		SENT <>? (
-			uc SENT =? ( over 'uc ! ) drop
-			uc <>? ( 0 'uu ! )
-		) drop
-		1+ ) drop
-	uu ;
-
-#ocols #osp #svf #svh #svtc #svoc #svn #svo #svsx #svrw #svlm #scull #sv0 #svc #szt #pq #oq #svox #svoz #svol
-#svz #svx #svm #svb #svhm #svlo #svhi #sva
+#ocols #osp #svoc #svo #svsx #svrw #svlm #scull #sv0 #svc #szt #svox #svoz #svol
 #hdr * 16
 
 :nmask | z x -- m		; mascara de la columna (z,x) (ya recortada) del sprite que se graba, 0 si esta fuera
@@ -596,88 +587,108 @@
 	swap -? ( 2drop 0 ; ) svrw >=? ( 2drop 0 ; )
 	svoz + 5 << swap svox + + svo + 3 << dcols + d@ $ffffffff and svol >> svlm and ;
 
-:hidmask | -- hm		; capas con los 6 vecinos llenos
-	svz svx 1- nmask
-	svz svx 1+ nmask and
-	svz 1- svx nmask and
-	svz 1+ svx nmask and
-	svm and
-	svm 1 << and
-	svm 1 >> and ;
+:hidmask | z x m -- hm	; capas con los 6 vecinos llenos
+	-rot								| m z x
+	2dup 1- nmask						| m z x a
+	pick2 pick2 1+ nmask and
+	pick2 1- pick2 nmask and
+	pick2 1+ pick2 nmask and
+	nip nip								| m a
+	over and over 1 << and swap 1 >> and ;
 
-:putl | l --
-	svm over >> 1 and 0? ( 2drop ; ) drop
-	svhm over >> 1 and 1? ( 2drop ; ) drop
-	dup svol + svb swap getcolor over svlo - 2 << 'sst + d! drop ;
+:colhm | z x m -- hm
+	scull 0? ( 4drop 0 ; ) drop
+	hidmask ;
+
+:putl | b lo v l -- b lo v l		; la capa l, si su bit esta en v, pasa a sst
+	over over >> 1 and 0? ( drop ; ) drop
+	dup svol + pick4 swap getcolor		| b lo v l color
+	over pick4 - 2 << 'sst + d! ;
 
 :savecol0 | z x --
-	'svx ! 'svz !
-	svz svoz + 5 << svx svox + + svo + 3 << dcols + 'sva !
-	sva d@ $ffffffff and svol >> svlm and 'svm !
-	svm 0? ( drop ; ) drop
-	svm svoc 3 << ocols + d!
-	sva 4 + d@ 'svb !
-	0 'svhm ! scull 1? ( hidmask 'svhm ! ) drop
-	svm ctz 'svlo ! svm msb 'svhi !
-	svhi svlo - 1+ 'fsn ! 'sst 'fss !
+	over svoz + 5 << over svox + + svo + 3 << dcols +		| z x va
+	dup d@ $ffffffff and svol >> svlm and					| z x va m
+	0? ( 4drop ; )
+	dup svoc 3 << ocols + d!
+	dup msb over ctz - 1+ 'fsn !
 	'sst SENT 32 dfill
-	svlo ( svhi <=? dup putl 1+ ) drop
-	suni? 1? ( drop uc 'sst d! 1 'fsn !
+	swap 4 + d@ swap					| z x b m
+	>r -rot r>							| b z x m
+	dup >r colhm r>						| b hm m
+	dup ctz -rot						| b lo hm m
+	swap nand							| b lo v		capas visibles
+	over ( 2dup >> 1? drop putl 1+ )	| b lo v l 0
+	2drop drop nip						| lo
+	SENT 0 ( fsn <? swap over 2 << 'sst + d@ unic swap 1+ ) drop
+	MIX <>? ( 'sst d! 1 'fsn ! drop
 		ffind $1000000 or svoc 3 << ocols + 4 + d! ; ) drop
-	ffind svlo - svoc 3 << ocols + 4 + d! ;
+	ffind swap - svoc 3 << ocols + 4 + d! ;
 
 :savecol | z x --
 	savecol0 1 'svoc +! ;
 
+| caja de salida de un sprite (6 bytes en szt): sx ly rw, corrimiento x z capa
+:span | m -- cnt
+	dup msb swap ctz - 1+ ;
+
+:boxfull | n --			; usa A
+	dup smsx ca!+ dup smly ca!+ smrw ca!+ 0 ca!+ 0 ca!+ 0 ca! ;
+
+:boxcrop | n --			; usa A
+	bboxn 0? ( 3drop 1 ca!+ 1 ca!+ 1 ca!+ 0 ca!+ 0 ca!+ 0 ca! ; )
+	pick2 span ca!+ dup span ca!+ over span ca!+		| mx mz ml
+	rot ctz ca!+ swap ctz ca!+ ctz ca! ;
+
 :prepspr | n --		; tamanio de salida y corrimiento (recorte al bounding box si ssm_crop! 1)
-	dup sv0 - 3 << szt + 'pq !
-	scrop 0? ( drop
-		dup smsx pq c! dup smly pq 1+ c! smrw pq 2 + c!
-		0 pq 3 + c! 0 pq 4 + c! 0 pq 5 + c! ; ) drop
-	bboxn 0? ( drop 1 pq c! 1 pq 1+ c! 1 pq 2 + c!
-		0 pq 3 + c! 0 pq 4 + c! 0 pq 5 + c! ; ) drop
-	kx1 kx0 - 1+ pq c! kl1 kl0 - 1+ pq 1+ c! kz1 kz0 - 1+ pq 2 + c!
-	kx0 pq 3 + c! kz0 pq 4 + c! kl0 pq 5 + c! ;
+	ab[
+	dup sv0 - 3 << szt + >a
+	scrop 1? ( drop boxcrop ]ba ; ) drop
+	boxfull ]ba ;
+
+:loadbox | 'box --		; usa A ; parametros del sprite que se graba
+	>a
+	ca@+ $ff and 'svsx !
+	ca@+ $ff and 1 swap << 1- $ffffffff and 'svlm !
+	ca@+ $ff and 'svrw !
+	ca@+ $ff and 'svox !
+	ca@+ $ff and 'svoz !
+	ca@ $ff and 'svol ! ;
 
 :savespr | n --
-	dup 'svn !
 	dup smorg 'svo !
-	sv0 - 3 << szt + 'pq !
-	pq c@ $ff and 'svsx ! pq 2 + c@ $ff and 'svrw !
-	pq 3 + c@ $ff and 'svox ! pq 4 + c@ $ff and 'svoz ! pq 5 + c@ $ff and 'svol !
-	pq 1+ c@ $ff and 1 swap << 1- $ffffffff and 'svlm !
-	svoc svn sv0 - 3 << osp + d!
-	svn sv0 - 3 << osp + 4 + 'oq !
-	pq c@ oq c! pq 1+ c@ oq 1+ c! pq 2 + c@ oq 2 + c!
+	sv0 - 3 <<							| off
+	ab[ dup szt + loadbox ]ba
+	dup osp + svoc over d!				| off oa
+	4 + swap szt + 3 cmove
 	0 ( svrw <? 0 ( svsx <? 2dup savecol 1+ ) drop 1+ ) drop ;
 
 :totcols | -- cnt
 	0 0 ( svc <? dup 3 << szt + dup c@ $ff and swap 2 + c@ $ff and * rot + swap 1+ ) drop ;
 
 :savefile | "file" --
-	'svf ! smcommit
-	here 'svh !
-	here 'szt ! svc 3 << 'here +!
+	smcommit
+	here									| f here0
+	dup 'szt ! svc 3 << 'here +!
 	sv0 ( sv0 svc + <? dup prepspr 1+ ) drop
-	totcols 'svtc !
+	totcols									| f here0 tc
 	here dup 'osp ! svc 3 << +
-	dup 'ocols ! svtc 3 << +
+	dup 'ocols ! over 3 << +
 	dup 'fp ! npal 2 + 2 << +
 	dup 'fh ! 2097152 +
 	'here !
 	osp 0 svc 3 << cfill
-	ocols 0 svtc 3 << cfill
+	ocols 0 pick2 3 << cfill
 	fh 0 2097152 cfill
 	SENT fp d! 1 'fnp ! 0 'fabort ! 0 'hcnt ! npal 2 + 'fpmax !
 	0 'svoc !
 	sv0 ( sv0 svc + <? dup savespr 1+ ) drop
-	"SSV2" d@ 'hdr d! svc 'hdr 4 + d! svtc 'hdr 8 + d! fnp 'hdr 12 + d!
-	'hdr 16 svf save
-	osp svc 3 << svf append
-	ocols svtc 3 << svf append
-	fp fnp 2 << svf append
-	fabort 1? ( 1 'ssmerr ! ) drop
-	svh 'here ! ;
+	"SSV2" d@ 'hdr d! svc 'hdr 4 + d! dup 'hdr 8 + d! fnp 'hdr 12 + d!
+	'hdr 16 pick4 save						| f here0 tc
+	osp svc 3 << pick4 append
+	ocols over 3 << pick4 append
+	fp fnp 2 << pick4 append
+	drop 'here ! drop
+	fabort 1? ( 1 'ssmerr ! ) drop ;
 
 :svset | first cnt -- ok		; rango de sprites a grabar (recortado a los que existen)
 	over -? ( 3drop 0 ; ) drop
@@ -699,14 +710,14 @@
 	1 ssm_savecr ;
 
 |---- carga de .ssv completo -> individual
-#ln #lc #ltab #lcols #lpal #lt #lo #lx #ly #lz #ldn
+#ln #lc #ltab #lcols #lpal #lo #lx #ly #lz
 
 :ldfld | n --		; campos de la entrada n de la tabla del archivo
-	3 << ltab + 'lt !
-	lt d@ 'lo !
-	lt 4 + c@ $ff and 'lx !
-	lt 5 + c@ $ff and 'ly !
-	lt 6 + c@ $ff and 'lz ! ;
+	3 << ltab +
+	dup d@ 'lo !
+	4 + c@+ $ff and 'lx !
+	c@+ $ff and 'ly !
+	c@ $ff and 'lz ! ;
 
 :ldone? | -- 1/0		; la entrada leida con ldfld es valida
 	lx dimok 0? ( ; ) drop
@@ -721,15 +732,15 @@
 		1+ ) drop 1 ;
 
 :loadmap | n --		; columnas del archivo (z*sx+x) -> 1024 por sprite (z*32+x)
-	dup 'ldn ! ldfld
-	lx ly lz ldn setsz
-	ldn 10 << ldn 3 << sprt + d!
+	dup ldfld
+	lx ly lz pick3 setsz
+	dup 10 << over 3 << sprt + d!
 	ab[
-	0 ( lz <?
+	0 ( lz <?							| n z
 		dup lx * lo + 3 << lcols + >a
-		dup 5 << ldn 10 << + 3 << dcols + >b
+		dup 5 << pick2 10 << + 3 << dcols + >b
 		lx ( 1? 1- a@+ b!+ ) drop
-		1+ ) drop
+		1+ ) 2drop
 	]ba ;
 
 :smloadspr | n --
@@ -759,19 +770,17 @@
 	pdclr 0 npal 1- pdmk ;
 
 |---- carga del primer sprite de un .ssv en el sprite n (usa el pad del abierto)
-#ldx2 #ldz2 #ldm #lda #ldb #ldp #ldlm
-:ld1col | --		; columna (ldz2, ldx2) del archivo -> mascara y pad de n
-	ldz2 lx * ldx2 + lo + 3 << lcols + 'lda !
-	lda d@ $ffffffff and ldlm and 'ldm !
-	ldz2 5 << ldx2 +
-	dup ldm swap colma d!
-	ldm 0? ( 2drop ; ) drop
-	7 << wcol + 'ldp !
-	lda 4 + d@ 'ldb !
-	0 ( 32 <?
-		ldm over >> 1 and
-		1? ( over ldb swap getcolor pick2 2 << ldp + d! ) drop
-		1+ ) drop ;
+:ld1col | lm ci src --		; usa A y B ; columna src del archivo -> mascara y pad de la columna ci
+	>a
+	da@+ $ffffffff and rot and				| ci m
+	2dup swap colma d!
+	0? ( 2drop ; )
+	swap 7 << wcol + >b
+	da@										| m b
+	0 ( 32 <?								| m b i
+		pick2 over >> 1 and
+		1? ( pick2 pick2 getcolor db! ) drop
+		4 b+ 1+ ) 3drop ;
 
 :ldparse | "file" -- ok		; lee el .ssv en here y valida la cabecera y todos los sprites
 	here swap load here - 16 <? ( drop 0 ; ) drop
@@ -781,16 +790,22 @@
 	here 16 + 'ltab ! ltab ln 3 << + 'lcols ! lcols lc 3 << + 'lpal !
 	ldok? ;
 
+:ldrow | n lm z -- n lm z		; usa A y B ; la fila z del archivo
+	0 ( lx <?						| n lm z x
+		pick2 pick2 5 << pick2 +	| n lm z x lm ci
+		pick3 lx * pick3 + lo + 3 << lcols +
+		ld1col
+		1+ ) drop ;
+
 :ldone | idx n --		; sprite idx del archivo (leido con ldparse) pasa al sprite n (usa el pad)
-	'ldn ! ldfld
-	ldn ssm_clear
-	open ldn <>? ( drop ; ) drop
-	lx ly lz ldn setsz ldn 3 sfl
-	ly 1 swap << 1- $ffffffff and 'ldlm !
+	swap ldfld							| n
+	dup ssm_clear
+	open over <>? ( 2drop ; ) drop
+	lx ly lz pick3 setsz dup 3 sfl
+	1 ly << 1- $ffffffff and			| n lm
 	lpal 'xpal !
-	0 ( lz <? dup 'ldz2 !
-		0 ( lx <? dup 'ldx2 ! ld1col 1+ ) drop
-		1+ ) drop
+	ab[ 0 ( lz <? ldrow 1+ ) drop ]ba
+	2drop
 	dpal 'xpal !
 	rdone ;
 
@@ -798,15 +813,16 @@
 	swap ldparse 0? ( nip ; ) drop
 	0 swap ldone 1 ;
 
-#lfirst #lcnt
 ::ssm_loadr | "file" first cnt -- n
-	'lcnt ! 'lfirst !
-	lfirst -? ( 2drop 0 ; ) nspr >=? ( 2drop 0 ; ) drop
-	nspr lfirst - lcnt min 'lcnt !
-	ldparse 0? ( ; ) drop
-	lcnt ( 1? 1- dup lfirst + ssm_clear ) drop
+	swap -? ( 3drop 0 ; ) nspr >=? ( 3drop 0 ; )	| f cnt first
+	swap nspr pick2 - min							| f first cnt
+	rot ldparse 0? ( nip nip ; ) drop				| first cnt
+	dup ( 1? 1- pick2 over + ssm_clear ) drop
 	ssm_close
-	0 ( ln lcnt min <? dup dup lfirst + ldone 1+ ) drop
+	0 ( over ln min <?								| first cnt i
+		dup dup pick4 + ldone
+		1+ ) drop
+	2drop
 	ssm_close
 	ln ;
 

@@ -54,6 +54,8 @@ layout(location=1) out vec4 gAlbedo;
 uniform float uGridScale;   // world units per cell
 uniform float uFadeNear;    // fade start distance
 uniform float uFadeFar;     // fade end distance
+uniform int uAxis;          // plano: 0 = XZ (piso), 1 = XY, 2 = YZ
+uniform float uLevel;       // altura del plano sobre su normal
 
 // Depth de un punto del mundo (reverse-Z, clip ZERO_TO_ONE: depth = ndc.z).
 float worldToDepth(vec3 wp) {
@@ -71,9 +73,11 @@ void main() {
     vec3 rd   = normalize(mat3(invView) * (vDir.xyz / vDir.w));
     vec3 ro   = viewPos.xyz;
 
-    // --- Intersect Y = 0 plane ---
-    if (abs(rd.y) < 1e-5) discard;
-    float t = -ro.y / rd.y;
+    // --- Intersect the plane ---
+    vec3 n = uAxis == 1 ? vec3(0.0, 0.0, 1.0) : uAxis == 2 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+    float dn = dot(rd, n);
+    if (abs(dn) < 1e-5) discard;
+    float t = (uLevel - dot(ro, n)) / dn;
     if (t < 0.0) discard;
 
     // t == distance along the normalised ray -> no need for length(hit-ro)
@@ -83,7 +87,7 @@ void main() {
     vec3 hit = ro + rd * t;
 
     // --- Grid lines (AA via fwidth) ---
-    vec2 gp   = hit.xz / uGridScale;
+    vec2 gp   = (uAxis == 1 ? hit.xy : uAxis == 2 ? hit.zy : hit.xz) / uGridScale;
     vec2 fw   = fwidth(gp);                         // compute once, reuse for gp5
     vec2 grid = abs(fract(gp - 0.5) - 0.5) / fw;
     float line = 1.0 - clamp(min(grid.x, grid.y) - 0.01, 0.0, 1.0);
@@ -96,7 +100,7 @@ void main() {
     float lineMask = max(line * 0.35, line5 * 0.8);
 
     // --- GBuffer write ---
-    gNormal = octEncode(vec3(0.0, 1.0, 0.0));
+    gNormal = octEncode(dn > 0.0 ? -n : n);
 
 #ifdef FLOOR_FILL
     vec3 col = mix(FLOOR_COLOR_BASE, FLOOR_COLOR_LINE, lineMask) * fade;
@@ -116,6 +120,9 @@ void main() {
 #rl_u_grid_scale -1
 #rl_u_grid_fnear -1
 #rl_u_grid_ffar  -1
+#rl_u_grid_axis  -1
+#rl_u_grid_level -1
+#rl_grid_level [ 0.0 ]
 
 | Fullscreen triangle from gl_VertexID; uses the empty VAO (rl_empty_vao)
 | from renderlib.
@@ -136,6 +143,8 @@ void main() {
     rl_sh_grid "uGridScale" glGetUniformLocation 'rl_u_grid_scale !
     rl_sh_grid "uFadeNear"  glGetUniformLocation 'rl_u_grid_fnear !
     rl_sh_grid "uFadeFar"   glGetUniformLocation 'rl_u_grid_ffar  !
+	rl_sh_grid "uAxis" glGetUniformLocation 'rl_u_grid_axis !
+	rl_sh_grid "uLevel" glGetUniformLocation 'rl_u_grid_level !
     ;
 
 ::rl_grid_free
@@ -152,3 +161,10 @@ void main() {
     GL_TRIANGLES 0 3 glDrawArrays
     0 glBindVertexArray
     ;
+
+| plano de la grilla: axis 0 = XZ, 1 = XY, 2 = YZ ; level en punto fijo
+::rl_grid_plane | axis level --
+	'rl_grid_level d! 1 'rl_grid_level memfloat
+	rl_sh_grid glUseProgram
+	rl_u_grid_level 1 'rl_grid_level glUniform1fv
+	rl_u_grid_axis swap glUniform1i ;
