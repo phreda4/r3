@@ -821,9 +821,12 @@
 :kstart | min max 'v -- min max 'v
 	dup @ 'kv0 ! sdlx 'kx0 ! sdly 'ky0 ! ;
 
-:kdrag | min max 'v -- min max 'v ; 150 pixels = the whole range
+:kpix | range -- range pixels ; drag of the whole range: 150, less for integers with few values ( 12 per step )
+	slstp 0? ( drop 150 ; ) drop dup 12 * 150 min 1 max ;
+
+:kdrag | min max 'v -- min max 'v
 	sdlx kx0 - ky0 sdly - +
-	pick2 pick4 - 150 */
+	pick2 pick4 - kpix */
 	kv0 + kset ;
 
 :kwheel | min max 'v -- min max 'v
@@ -835,14 +838,19 @@
 :kang | frac -- angle ; clockwise from bottom left to bottom right
 	0.75 *. neg 0.125 - ;
 
-:karc | -- ; 25 dots around the knob
-	0 ( 24 <=?
-		colBorde
-		dup 16 << 24 / kt <=? ( colLight ) drop
-		dup 16 << 24 / kang kr polar
+:kdots | min max 'v -- min max 'v n ; last dot: one per value in short integer ranges, else 24
+	slstp 0? ( drop 24 ; ) drop
+	over pick3 - 24 min 1 max ;
+
+:karc | min max 'v -- min max 'v ; dots around the knob
+	kdots
+	0 ( over <=?					| n i
+		dup 16 << pick2 /			| n i frac
+		colBorde kt <=? ( colLight )
+		kang kr polar
 		kcy + swap kcx + swap
 		2 -rot fcircle
-		1+ ) drop ;
+		1+ ) 2drop ;
 
 :kdraw | min max 'v -- min max 'v
 	ch rh - 2/ 2 - cw 2/ 2 - min 8 max 'kr !

@@ -56,8 +56,11 @@
 	'hn ! $24 'hexbuf c! 0 'hexbuf hn 1+ + c!
 	hn ( 1? 1- over hexd over 'hexbuf 1+ + c! swap 4 >> swap ) 2drop 'hexbuf ;
 
+:rgb | v mode -- rgb ; mode 2 keeps the rgb in the upper 24 bits
+	2 =? ( drop 8 >> $ffffff and ; ) drop $ffffff and ;
+
 :chex | v mode -- "text" ; $RRGGBB, $AARRGGBB, or the $RRGGBB of an $RRGGBBuma
-	0? ( drop $ffffff and 6 hexn ; ) 2 =? ( drop 8 >> $ffffff and 6 hexn ; ) drop 8 hexn ;
+	1 =? ( drop 8 hexn ; ) rgb 6 hexn ;
 
 :hue | j -- rgb ; color of the hue j (0..127), the one setcolor gives
 	9 << 1.0 1.0 hsv2rgb $ffffff and ;
@@ -81,96 +84,82 @@
 	0 ( 128 <? svrow 1+ ) drop ;
 
 |--- alpha: checker and bar (everything with colmix, no blending of the backend)
-:chk | p -- c ; the two colors of the checker
-	1 and 1? ( drop $d8d8d8 ; ) drop $909090 ;
+:chkcolor | p c a -- ; color c with alpha a over the cell p of the checker
+	rot 1 and $909090 swap 1? ( swap drop $d8d8d8 swap ) drop
+	-rot colmix $ffffff and color ;
 
-#cbc #cba #cbj #cbb
-:alphabar | -- ; 128 rows, two columns of 6 pixels over a checker, opaque at the top
-	colorvar @ $ffffff and 'cbc !
-	0 ( 128 <?
-		dup 'cbj !
-		127 cbj - 255 * 127 / 'cba !
-		cbj 6 / 'cbb !
-		cbb chk cbc cba colmix $ffffff and color
-		cx 164 + cbj cy 8 + + cx 169 + lineH
-		cbb 1+ chk cbc cba colmix $ffffff and color
-		cx 170 + cbj cy 8 + + cx 175 + lineH
-		1+ ) drop ;
+:abrow | j -- j ; row j of the alpha bar, two columns of 6 pixels, opaque at the top
+	127 over - 255 * 127 /					| j a
+	over 6 / colorvar @ $ffffff and pick2 chkcolor
+	cx 164 + pick2 cy 8 + + cx 169 + lineH
+	over 6 / 1+ colorvar @ $ffffff and pick2 chkcolor
+	cx 170 + pick2 cy 8 + + cx 175 + lineH
+	drop ;
 
-#csx2 #csy2 #csw2 #csh2 #cbx #cby
+:alphabar | --
+	0 ( 128 <? abrow 1+ ) drop ;
+
+:swrow | c y -- c y ; row y of cells in the right half of the swatch
+	chx 4 - over - 6 min					| c y h
+	0 ( cw 2/ 4 - <?						| c y h x
+		pick2 6 / over 6 / +
+		pick4 dup $ffffff and swap 24 >> $ff and chkcolor
+		dup cx + cw 2/ +					| c y h x px
+		pick3 cy + 2 +						| py
+		cw 2/ 4 - pick3 - 6 min				| pw
+		pick4 frect							| ph = h
+		6 + ) 2drop ;
+
 :swalpha | 'var -- ; right half of the swatch: the color with its alpha over a checker
-	@ dup $ffffff and 'cbc ! 24 >> $ff and 'cba !
-	cx cw 2/ + 'csx2 ! cy 2 + 'csy2 !
-	cw 2/ 4 - 'csw2 ! chx 4 - 'csh2 !
-	0 ( csh2 <?
-		dup 'cby !
-		0 ( csw2 <?
-			dup 'cbx !
-			cby 6 / cbx 6 / + chk cbc cba colmix $ffffff and color
-			csx2 cbx + csy2 cby + csw2 cbx - 6 min csh2 cby - 6 min frect
-			6 + ) drop
-		6 + ) drop ;
+	@ 0 ( chx 4 - <? swrow 6 + ) 2drop ;
 
-#cpb 0 #cpn 0
+#cpb 0
 #cpw 164				| width of the popup
 #cph 200				| height of the popup
 #cox #coy				| origin of the popup
 #cprev					| value when the popup opened
-#kv						| value of the knob being drawn
 #csx 0 #csy 0 #csw 0 #csh 0		| swatch that opened the popup
 #cskip 0				| a press on the swatch closed the popup: its release must not open it again
-#ibx #iby #ibw #ibh
+
+:inside? | d size -- flag ; 0 <= d < size
+	>=? ( drop 0 ; ) -? ( drop 0 ; ) drop 1 ;
 
 :inbox? | x y w h -- flag ; the mouse is inside
-	'ibh ! 'ibw ! 'iby ! 'ibx !
-	sdlx ibx <? ( drop 0 ; ) ibx ibw + >=? ( drop 0 ; ) drop
-	sdly iby <? ( drop 0 ; ) iby ibh + >=? ( drop 0 ; ) drop 1 ;
+	rot sdly swap - swap inside?			| x w flag
+	0? ( nip nip ; ) drop
+	swap sdlx swap - swap inside? ;
 
 :outside? | -- flag ; out of the popup and of the swatch
 	cx cy cpw cph inbox? 1? ( drop 0 ; ) drop
 	csx csy csw csh inbox? 1? ( drop 0 ; ) drop 1 ;
 
-|--- material (mode 2): metal, rough and glow live in the low byte of the color, $uma
-#mn					| control being drawn or dragged: 0 metal, 1 rough, 2 glow
-:mshift | n -- shift ; bit position of the field in the low byte
-	0? ( drop 2 ; ) 1 =? ( drop 5 ; ) drop 0 ;
-:mmax | n -- max ; maximum value, also the bit mask (7 = 3 bits, 3 = 2 bits)
-	2 <? ( drop 7 ; ) drop 3 ;
-:mname | n -- "name"
-	0? ( drop "metal" ; ) 1 =? ( drop "rough" ; ) drop "glow" ;
-:mval | n -- v ; value of the control in the variable
-	dup mshift colorvar @ swap >> swap mmax and ;
-:mset | v n -- ; set the control, the other bits of the variable stay as they are
-	'mn ! mn mmax mn mshift << not colorvar @ and
-	swap mn mmax and mn mshift << or colorvar ! ;
+|--- material (mode 2): the low byte of the color is rough(3) metal(3) glow(2)
+#mmetal #mrough #mglow
 
-:matknob | n -- ; knob of the control n
-	dup mval 'kv !
-	rh 3 * 'ch !
-	0 over mmax 'kv uiKnobi
-	kv swap mset ;
+:matcol | "name" n -- ; name in the column n and box for its knob
+	cw * cox 8 + + 'cx !
+	coy 144 + 'cy ! rh 'ch ! uiLabelC
+	coy 144 + rh + 'cy ! rh 3 * 'ch ! ;
 
-:kcol | n -- ; cursor box of the column n, a third of the popup
-	cpw 16 - 3 / dup 'cw ! * cox 8 + + 'cx ! ;
-
-:matknobs | -- ; names and knobs under the square
-	0 ( 3 <? dup kcol
-		coy 144 + 'cy !
-		rh 'ch !
-		dup mname uiLabelC
-		1+ ) drop
-	0 ( 3 <? dup kcol
-		coy 144 + rh + 'cy !
-		dup matknob
-		1+ ) drop ;
+:matknobs | --
+	colorvar @
+	dup 2 >> 7 and 'mmetal !
+	dup 5 >> 7 and 'mrough !
+	3 and 'mglow !
+	cpw 16 - 3 / 'cw !
+	"metal" 0 matcol 0 7 'mmetal uiKnobi
+	"rough" 1 matcol 0 7 'mrough uiKnobi
+	"glow" 2 matcol 0 3 'mglow uiKnobi
+	colorvar @ $ff not and
+	mmetal 2 << or mrough 5 << or mglow or colorvar ! ;
 
 :footy | -- y ; row of the old and new color
 	coy cph + rh 2* - 12 - ;
 
 :pfooter | -- ; old and new color, hex, OK
-	cprev cmode 2 =? ( swap 8 >> swap ) drop $ffffff and color
+	cprev cmode rgb color
 	cox 8 + footy rh 3 * 2/ rh frect
-	colorvar @ cmode 2 =? ( swap 8 >> swap ) drop $ffffff and color
+	colorvar @ cmode rgb color
 	cox 8 + rh 3 * 2/ + footy rh 3 * 2/ rh frect
 	colBorde
 	cox 8 + footy rh 3 * rh rect
@@ -185,9 +174,9 @@
 
 :cclose | -- ; ESC or a press outside closes the popup
 	sdlkey >esc< =? ( uiExitWidget ) drop
-	sdlb cpb nand 'cpn !
+	sdlb cpb nand
 	sdlb 'cpb !
-	cpn 0? ( drop ; ) drop
+	0? ( drop ; ) drop
 	outside? 0? ( drop ; ) drop
 	uiExitWidget ;
 
@@ -257,7 +246,7 @@
 	0 'cskip ! uiPopup? 'pickdraw =? ( 1 'cskip ! ) drop ;
 
 :swatch | 'var --
-	dup @ cmodew 2 =? ( swap 8 >> swap ) drop $ffffff and color
+	dup @ cmodew rgb color
 	cx cy cw chx box! fshape
 	rbrd 1? ( colBorde oshape ) drop
 	cmodew 1 =? ( drop swalpha ; ) drop drop ;

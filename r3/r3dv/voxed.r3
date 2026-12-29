@@ -828,6 +828,15 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	0 ( nslots <? dup snameadr rdline 1+ ) drop ;
 
 |--- slots: el actual esta abierto en ssmulti; los demas comprimidos
+|--- encuadre de cada miniatura: se fija al abrir o importar y no cambia al dibujar
+#sframe * 2048				| por slot: x0 z0 l0 x1 z1 l1 en bytes + bit 48; 0 = cubo completo
+:framead | slot -- adr
+	3 << 'sframe + ;
+:setframe | slot -- ; el encuadre pasa a ser la caja de voxeles que tiene ahora
+	dup 2 + ssm_bbox 0? ( drop 3drop 3drop framead 0 swap ! ; ) drop
+	8 << or 8 << or 8 << or 8 << or 8 << or
+	1 48 << or swap framead ! ;
+
 :cshift | lo hi -- d		; desplazamiento para centrar [lo..hi] en nv
 	over - 1+ nv swap - 2/ swap - ;
 :centerfresh			| slot cargado de archivo: contenido al centro del cubo y apoyado en el piso
@@ -838,7 +847,8 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	rot drop rot swap					| x0 x1 z0 z1
 	cshift 'sdz ! cshift 'sdx !
 	sdx sdy or sdz or 0? ( drop ; ) drop
-	pvbuf ssm_snap pvbuf 'csrc ! 'o_shift eachvox ;
+	pvbuf ssm_snap pvbuf 'csrc ! 'o_shift eachvox
+	slotcur setframe ;				| mismo tamanio, en su nuevo lugar
 
 :animprep | centra los cuadros que todavia no se abrieron
 	cancel
@@ -865,10 +875,12 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	cancel
 	dup 2 + ssm_ins
 	nslots ( over >? dup 1- 'sfresh + c@ over 'sfresh + c!
+		dup 1- framead @ over framead !
 		dup snameadr over 1- snameadr 32 cmove
 		1- ) drop
 	dup snameadr 0 32 cfill
 	0 over 'sfresh + c!
+	0 over framead !
 	1 'nslots +!
 	nv nv nv pick3 2 + ssm_size!
 	drop 1 'modif ! ;
@@ -881,6 +893,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	nslots 256 >=? ( drop ; ) drop
 	slotcur 1+ slotgap
 	slotcur 3 + slotcur 2 + ssm_copy
+	slotcur framead @ slotcur 1+ framead !
 	slotcur 1+ snameadr slotcur snameadr 32 cmove
 	slotcur 1+ slotopen ;
 
@@ -889,6 +902,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	nslots 2 <? ( drop pushundo curspr ssm_clear ; ) drop
 	slotcur 2 + ssm_del
 	slotcur ( nslots 1- <? dup 1+ 'sfresh + c@ over 'sfresh + c!
+		dup 1+ framead @ over framead !
 		dup snameadr over 1+ snameadr 32 cmove
 		1+ ) drop
 	nslots 1- snameadr 0 32 cfill
@@ -912,7 +926,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	cancel ssm_close
 	nslots ( 1? 1- dup 2 + ssm_clear ) drop ssm_close
 	nslots ( 1? 1- nv nv nv pick3 2 + ssm_size! ) drop
-	1 'nslots ! 'snames 0 8192 cfill 'sfresh 0 256 cfill
+	1 'nslots ! 'snames 0 8192 cfill 'sfresh 0 256 cfill 'sframe 0 2048 cfill
 	0 'fname c!
 	0 slotopen
 	0 'modif ! 0 'ask ! 0 'umsg ! ;
@@ -930,6 +944,8 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	'fbuf setpath
 	256 min 'nslots !
 	markfresh
+	'sframe 0 2048 cfill
+	nslots ( 1? 1- dup setframe ) drop
 	nslots ( 1? 1- nv nv nv pick3 2 + ssm_size! ) drop
 	txtpath ldnames
 	0 slotopen
@@ -1104,6 +1120,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 |--- importar .vox al slot actual (el nombre del slot pasa a ser el del archivo)
 :docimport
 	'fbuf importvox
+	slotcur setframe
 	'fbuf basename slotcur snameadr 31 cpyn
 	slotcur snameadr stripx ;
 
@@ -1419,9 +1436,13 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 :shhook
 	1 ss3dlen!  oldhook ex  bi ss3dlen! ;
 
+:thumbdraw | slot -- ; como en 3dssed: encuadre fijo (ver setframe)
+	dup framead @ 0? ( drop $1f1f1f000000 )
+	swap 2 + $2000 fwd_previewbox ;
+
 :thumb | slot --		; un sprite vacio (tamano 0) no tiene miniatura: fwd_preview no lo admite
 	dup 2 + ss3dLX 0? ( 2drop ; ) drop
-	dup 2 + $2000 fwd_preview
+	dup thumbdraw
 	31 and 4 << 'thpos + dup @ swap 8 + @ sh swap - TH - fwd_show ;
 
 :drawthumbs

@@ -110,6 +110,7 @@
 #brot 0
 #bsx 2.0 #bsy 2.0 #bsz 2.0
 #bcol $ffffff00
+#inview 0			| el mouse esta sobre la vista 3d
 
 | panel: lo que muestran los widgets (del seleccionado o del pincel)
 #vrx #vry #vrz
@@ -333,19 +334,28 @@
 :filecells | -- n|0
 	here @ SSC1 =? ( drop 8 ; ) SSC2 =? ( drop 9 ; ) drop 0 ;
 
+:lerr | "text" -- ; sin nombre: Ctrl+S no pisa lo que no se pudo abrir
+	0 'fname c! say ;
+
 :loadfile
-	'fname filexist 0? ( drop "File not found" say ; ) drop
+	'fname filexist 0? ( drop "File not found" lerr ; ) drop
 	here 'fname load here - 'ldsz !
-	ldsz 32 <? ( drop "Not a scene file" say ; ) drop
-	filecells 0? ( drop "Not a scene file" say ; )
-	here 8 + @ * 3 << 32 + ldsz >? ( drop "Truncated scene file" say ; ) drop
+	ldsz 32 <? ( drop "Not a scene file" lerr ; ) drop
+	filecells 0? ( drop "Not a scene file" lerr ; )
+	here 8 + @ * 3 << 32 + ldsz >? ( drop "Truncated scene file" lerr ; ) drop
 	here deserialize clearsel history0
 	here 16 + @ n3dsprites <>? ( drop "Loaded (made with another sprite set)" say ; ) drop
 	cntobjs "Loaded %d objects" sprint say ;
 
+:written? | -- f ; el archivo tiene lo que hay en tmpbuf
+	here 'fname load here -
+	tmpbuf statesize <>? ( drop 0 ; ) drop
+	here tmpbuf same? ;
+
 :savefile
 	tmpbuf serialize
 	tmpbuf tmpbuf statesize 'fname save
+	written? 0? ( drop "Cannot save the file" say ; ) drop
 	commit
 	savebuf tmpbuf tmpbuf statesize cmove
 	cntobjs "Saved %d objects" sprint say ;
@@ -367,8 +377,10 @@
 :filedone
 	uiFileDone? 0? ( drop ; ) drop
 	pfile 1 =? ( drop loadfile ; ) drop
-	'fname count + 4 - ".ssc" cmpstr 1? ( ".ssc" 'fname strcat ) drop
-	savefile ;
+	'fname count + 4 - ".ssc" cmpstr 0? ( drop savefile ; ) drop
+	".ssc" 'fname strcat
+	'fname filexist 0? ( drop savefile ; ) drop
+	'savefile [ 0 'fname c! ; ] "Overwrite" "The file already exists. Replace it?" uiConfirm ;
 
 |---------------------- operaciones
 :delsel
@@ -414,11 +426,13 @@
 	drag 1? ( drop ; ) drop
 	clipbuf @ 0? ( drop ; ) drop
 	gstep 'ox ! 0 'oy ! 0 'oz !
-	raymouse glevel rayat 1? (
-		'v3hit @ snapg clipbuf 64 + @ - 'ox !
-		'v3hit 8 + @ snapg clipbuf 72 + @ - 'oy !
-		'v3hit 16 + @ snapg clipbuf 80 + @ - 'oz !
-		gaxis 1 =? ( 0 'oy ! ) drop
+	inview 1? (
+		raymouse glevel rayat 1? (
+			'v3hit @ snapg clipbuf 64 + @ - 'ox !
+			'v3hit 8 + @ snapg clipbuf 72 + @ - 'oy !
+			'v3hit 16 + @ snapg clipbuf 80 + @ - 'oz !
+			gaxis 1 =? ( 0 'oy ! ) drop
+			) drop
 		) drop
 	clearsel
 	clipbuf 32 + 'rp !
@@ -435,6 +449,7 @@
 	cntobjs ss3dlen! fixids ;
 
 :addobj
+	inview 0? ( drop ; ) drop
 	cntobjs ss3dmax >=? ( drop ; ) putbrush 0? ( 2drop ; ) drop
 	selone
 	1 'cntobjs +!
@@ -615,6 +630,7 @@
 	'camEye 8 + @ swap 'camEye 8 + swap rot 21 1.0 0 +vanim
 	'camEye @ swap 'camEye swap rot 21 1.0 0 +vanim
 	cam_pit swap 'cam_pit swap rot 21 1.0 0 +vanim
+	cam_yaw over - 32768 + $ffff and 32768 - over + 'cam_yaw !	| giro corto
 	cam_yaw swap 'cam_yaw swap rot 21 1.0 0 +vanim ;
 
 :totop 0 -0.25 0.0 12.0 0.0 viewto ;
@@ -623,7 +639,6 @@
 
 |---------------------- mouse en la vista 3d
 #xp #yp
-#inview 0
 
 :pickmouse
 	raymouse

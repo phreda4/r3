@@ -1168,19 +1168,17 @@
 :matwin | -- ; all the entries of the window are cells of V
 	( ve wmin <? drop nextent insb ) drop ;
 
-:mat.scale | v -- id ; the scaled cell ( id , shift ) is computed now
+:mat.op | v "row" -- id ; the deferred cell ( id , n ) is computed now
+	row!
 	dup $ffffffff and swap 32 >>
-	"RK||R|shl #1,$0" row!
 	2 swap 0 iset
 	0 swap 1 iset
 	t.rec vpop nip ;
 
-:mat.off | v -- id ; the cell base+k ( id , k ) is computed now
-	dup $ffffffff and swap 32 >>
-	"RK||R|add #1,$0" row!
-	2 swap 0 iset
-	0 swap 1 iset
-	t.rec vpop nip ;
+:mat.scale | v -- id ; ( id , shift )
+	"RK||R|shl #1,$0" mat.op ;
+:mat.off | v -- id ; ( id , k )
+	"RK||R|add #1,$0" mat.op ;
 
 #mk #mv		| the deferred cell that was just computed: kind and value
 

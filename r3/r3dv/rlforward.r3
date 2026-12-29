@@ -16,6 +16,7 @@
 |
 | 2) PREVIEW  (un sprite fuera de la escena, en su propia textura, luz minima)
 |    sprite angulo fwd_preview      renderiza el sprite spr girado angulo (0..$ffff = vuelta)
+|    box sprite angulo fwd_previewbox  igual, encuadrando solo la caja de voxeles 'box'
 |    x y fwd_show                   lo dibuja con la esquina inferior izquierda en x y
 |                                   (origen abajo a la izquierda)
 |    usar despues de rl_frame_end (no dentro de rl_frame_begin..end)
@@ -582,13 +583,6 @@ void main(){
 	GL_UNIFORM_BUFFER 2 rl_ubo_plights  glBindBufferBase
 	GL_UNIFORM_BUFFER 3 rl_ubo_shadow   glBindBufferBase ;
 
-| media diagonal del sprite a escala 1 (16.16)
-:rf_radius | spr -- r
-	dup ss3dLX dup *
-	over ss3dLY dup * +
-	swap ss3dLZ dup * +
-	32 << sqrt 0.005 *. ;
-
 | matrices de la camara del preview (solo ProjView y viewPos, que es lo que lee el shader)
 :rf_camfill | --
 	mat> >r
@@ -613,13 +607,37 @@ void main(){
 	0 da!+ 0 da!+ 0 da!+
 	]ba ;
 
-::fwd_preview | spr ang --
-	|rf_prog 0? ( 3drop ; ) drop
-	| camara: encuadra el sprite segun su tamano
-	over rf_radius 2.9 *. -rot rf_pinstfill
-	dup 0.50 *. 'rf_eye !
-	dup 0.40 *. 'rf_eye 8 + !
-	0.75 *. 'rf_eye 16 + !
+| distancia de camara segun la media diagonal de una caja de w|d<<8|h<<16 voxeles
+:rf_boxdist | dim -- dist
+	dup $ff and dup *
+	over 8 >> $ff and dup * +
+	swap 16 >> $ff and dup * +
+	32 << sqrt 0.005 *. 2.9 *. ;
+
+| rf_to = centro de la caja respecto del centro del sprite, girado en y como el sprite
+| sum: por byte x0+x1+1 | z0+z1+1 | l0+l1+1
+:rf_target | sum spr ang --
+	>r
+	over $ff and over ss3dLX - 0.005 *			| sum spr x
+	pick2 16 >> $ff and pick2 ss3dLY swap - 0.005 * 'rf_to 8 + !
+	rot 8 >> $ff and rot ss3dLZ - 0.005 *		| x z
+	r> ab[										| sacar ang antes: ab[ usa la pila de retorno
+	sincos >b >a								| a=sin b=cos
+	over b> *. over a> *. + 'rf_to !
+	b> *. swap a> *. - 'rf_to 16 + !
+	]ba ;
+
+| box: x0 | z0<<8 | l0<<16 | x1<<24 | z1<<32 | l1<<40 (voxeles inclusivos, capa 0 arriba)
+::fwd_previewbox | box spr ang --
+	|rf_prog 0? ( 4drop ; ) drop
+	rot dup $ffffff and swap 24 >> $ffffff and	| spr ang lo hi
+	2dup + $10101 + -rot swap - $10101 +		| spr ang sum dim
+	rf_boxdist swap								| spr ang dist sum
+	pick3 pick3 rf_target						| spr ang dist
+	-rot rf_pinstfill							| dist
+	dup 0.50 *. 'rf_to @ + 'rf_eye !
+	dup 0.40 *. 'rf_to 8 + @ + 'rf_eye 8 + !
+	0.75 *. 'rf_to 16 + @ + 'rf_eye 16 + !
 	rf_camfill
 	GL_SHADER_STORAGE_BUFFER rf_pssbo glBindBuffer
 	GL_SHADER_STORAGE_BUFFER 0 32 'rf_pinst glBufferSubData
@@ -649,6 +667,13 @@ void main(){
 	rf_punbind
 	GL_FRAMEBUFFER 0 glBindFramebuffer
 	0 0 rl_w rl_h glViewport ;
+
+| encuadra el sprite entero
+::fwd_preview | spr ang --
+	over ss3dLX 1-
+	pick2 ss3dLZ 1- 8 << or
+	pick2 ss3dLY 1- 16 << or 24 <<				| spr ang box
+	-rot fwd_previewbox ;
 
 ::fwd_show | x y --		; esquina inferior izquierda del cuadro (origen abajo-izquierda)
 	|rf_blit 0? ( 3drop ; ) drop

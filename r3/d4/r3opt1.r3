@@ -116,36 +116,25 @@
 
 |---------------------------------------------------------------
 | pending displacement
+:o.add | n "reg" -- ; add reg,n  or  sub reg,-n
+	swap o.tab -? ( neg "sub " ,s swap ,s "," ,s ,d o.nl ; )
+	"add " ,s swap ,s "," ,s ,d o.nl ;
+
+:o.lea | n "reg" -- ; lea reg,[reg+n] : the flags live
+	o.tab "lea " ,s dup ,s ",[" ,s ,s +? ( $2b ,c ) ,d "]" ,s o.nl ;
+
 :flushrbp | --
-	rbd 0? ( drop ; )
-	+? ( o.tab "add rbp," ,s ,d o.nl 0 'rbd ! ; )
-	neg o.tab "sub rbp," ,s ,d o.nl 0 'rbd ! ;
-
+	rbd 0? ( drop ; ) "rbp" o.add 0 'rbd ! ;
 :learbp | --
-	rbd 0? ( drop ; )
-	+? ( o.tab "lea rbp,[rbp+" ,s ,d "]" ,s o.nl 0 'rbd ! ; )
-	neg o.tab "lea rbp,[rbp-" ,s ,d "]" ,s o.nl 0 'rbd ! ;
-
+	rbd 0? ( drop ; ) "rbp" o.lea 0 'rbd ! ;
 :flushA | --
-	pda 0? ( drop ; )
-	1 'nout +!
-	+? ( o.tab "add r14," ,s ,d o.nl 0 'pda ! ; )
-	neg o.tab "sub r14," ,s ,d o.nl 0 'pda ! ;
+	pda 0? ( drop ; ) 1 'nout +! "r14" o.add 0 'pda ! ;
 :flushB | --
-	pdb 0? ( drop ; )
-	1 'nout +!
-	+? ( o.tab "add r15," ,s ,d o.nl 0 'pdb ! ; )
-	neg o.tab "sub r15," ,s ,d o.nl 0 'pdb ! ;
+	pdb 0? ( drop ; ) 1 'nout +! "r15" o.add 0 'pdb ! ;
 :leaA | --
-	pda 0? ( drop ; )
-	1 'nout +!
-	+? ( o.tab "lea r14,[r14+" ,s ,d "]" ,s o.nl 0 'pda ! ; )
-	neg o.tab "lea r14,[r14-" ,s ,d "]" ,s o.nl 0 'pda ! ;
+	pda 0? ( drop ; ) 1 'nout +! "r14" o.lea 0 'pda ! ;
 :leaB | --
-	pdb 0? ( drop ; )
-	1 'nout +!
-	+? ( o.tab "lea r15,[r15+" ,s ,d "]" ,s o.nl 0 'pdb ! ; )
-	neg o.tab "lea r15,[r15-" ,s ,d "]" ,s o.nl 0 'pdb ! ;
+	pdb 0? ( drop ; ) 1 'nout +! "r15" o.lea 0 'pdb ! ;
 
 | everything that is pending becomes real
 :flushadd | -- ; flushA flushB and rbp

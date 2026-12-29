@@ -70,9 +70,10 @@
 :dget | off -- val
 	cur + @ ;
 
-#ab
 :alloc | bytes -- adr		; memoria cero, alineada a 8
-	7 + -8 and 'ab ! here dup 0 ab cfill ab 'here +! ;
+	7 + -8 and
+	here dup 0 pick3 cfill
+	swap 'here +! ;
 
 ::ssmo_cur | d --
 	'cur ! ;
@@ -119,12 +120,11 @@
 ::ssmo_ncol | color i --
 	ssmo_nadr 40 + d! ;
 
-#cs #cl
 :addname | "s" -- off
-	count 1+ 'cl ! 'cs !
-	32 dget cl + 112 dget >? ( drop 0 ; ) drop
-	72 dget 32 dget + cs cl cmove
-	32 dget dup cl + 32 dset ;
+	count 1+							| s len
+	32 dget 2dup + 112 dget >? ( 4drop 0 ; )	| s len off fin
+	32 dset								| s len off
+	dup >r 72 dget + -rot cmove r> ;
 
 ::ssmo_nname | "nombre" i --
 	>r addname r> ssmo_nadr 44 + d! ;
@@ -166,7 +166,6 @@
 	16 dget 1- 4 << 56 dget + 8 + dup d@ 1+ swap d! ;
 
 |---- edicion de la jerarquia
-#sn #sk
 #sperm * 4096
 #sinv * 4096
 #splc * 1024
@@ -176,12 +175,12 @@
 :sparok? | i -- 1/0		; el padre ya esta ubicado (o es raiz)
 	ssmo_nadr 4 + d@ -? ( drop 1 ; ) 'splc + c@ ;
 
-:place | i --			; ubica el nodo i si su padre ya esta ubicado
+:place | k i -- k'		; ubica el nodo i en el lugar k si su padre ya esta ubicado
 	dup sparok? 0? ( 2drop ; ) drop
-	dup sk 2 << 'sperm + d! 1 swap 'splc + c! 1 'sk +! ;
+	dup pick2 2 << 'sperm + d! 1 swap 'splc + c! 1+ ;
 
-:sortpass
-	0 ( sn <? dup 'splc + c@ 0? ( over place ) drop 1+ ) drop ;
+:sortpass | k -- k'
+	0 ( 0 dget <? dup 'splc + c@ 0? ( rot pick2 place -rot ) drop 1+ ) drop ;
 
 :permnode | k --
 	dup 48 * 'sbuf +					| k b
@@ -191,17 +190,17 @@
 
 :permpose | p --
 	80 dget * 5 << 48 dget +				| so
-	0 ( sn <? dup 5 << 'srow + over 2 << 'sperm + d@ 5 << pick3 + 32 cmove 1+ ) drop
-	'srow sn 5 << cmove ;
+	0 ( 0 dget <? dup 5 << 'srow + over 2 << 'sperm + d@ 5 << pick3 + 32 cmove 1+ ) drop
+	'srow 0 dget 5 << cmove ;
 
 ::ssmo_sort | -- 1/0		; todo padre antes que sus hijos (orden estable); 0 si hay ciclo
-	0 dget 'sn ! 'splc 0 1024 cfill 0 'sk !
-	sn 1024 >? ( drop 0 ; ) drop
-	0 ( sn <? sortpass 1+ ) drop
-	sk sn <? ( drop 0 ; ) drop
-	0 ( sn <? dup dup 2 << 'sperm + d@ 2 << 'sinv + d! 1+ ) drop
-	0 ( sn <? dup permnode 1+ ) drop
-	40 dget 'sbuf sn 48 * cmove
+	0 dget 1024 >? ( drop 0 ; ) drop
+	'splc 0 1024 cfill
+	0 0 ( 0 dget <? swap sortpass swap 1+ ) drop	| k = nodos ubicados
+	0 dget <? ( drop 0 ; ) drop
+	0 ( 0 dget <? dup dup 2 << 'sperm + d@ 2 << 'sinv + d! 1+ ) drop
+	0 ( 0 dget <? dup permnode 1+ ) drop
+	40 dget 'sbuf 0 dget 48 * cmove
 	0 ( 8 dget <? dup permpose 1+ ) drop
 	1 ;
 
@@ -244,47 +243,51 @@
 	nip ;
 
 |---- edicion de clips / keys / poses
-#kc #kp #kt #kf #kn #kj #kca #pd
 :shiftup | adr stride cnt --	; baja cada registro (inserta lugar): copia de atras hacia adelante
 	ab[ dup 1- pick2 * pick3 + >a rot drop
 	( 1? 1- a> dup pick3 + swap pick3 cmove over neg a+ ) 2drop ]ba ;
 
-:findins | -- j		; primer key del clip con tiempo > kt
-	0 ( kn <? dup kf + 3 << 64 dget + 4 + d@ kt >? ( drop ; ) drop 1+ ) ;
+:findins | kf n ms -- kf n j		; primer key del clip con tiempo > ms
+	0 ( pick2 <?
+		dup pick4 + 3 << 64 dget + 4 + d@ pick2 >? ( drop nip ; ) drop
+		1+ ) nip ;
+
+:bumpkf | c delta --		; corre el primer key de los clips siguientes a c
+	swap 1+ ( 16 dget <? dup 4 << 56 dget + 4 + pick2 over d@ + swap d! 1+ ) 2drop ;
 
 ::ssmo_kadd | pose ms c -- k
-	'kc ! 'kt ! 'kp !
-	kc -? ( drop -1 ; ) drop
-	kc 16 dget >=? ( drop -1 ; ) drop
-	24 dget 104 dget >=? ( drop -1 ; ) drop
-	kc 4 << 56 dget + 'kca !
-	kca 4 + d@ 'kf ! kca 8 + d@ 'kn !
-	findins 'kj !
-	64 dget kf kj + 3 << + 8 24 dget kf kj + - shiftup
-	kp 64 dget kf kj + 3 << + d!
-	kt 64 dget kf kj + 3 << + 4 + d!
+	-? ( 3drop -1 ; )
+	16 dget >=? ( 3drop -1 ; )
+	24 dget 104 dget >=? ( 4drop -1 ; ) drop
+	ab[
+	dup 4 << 56 dget +					| pose ms c ca
+	dup 4 + d@ over 8 + d@				| pose ms c ca kf kn
+	pick4 findins						| pose ms c ca kf kn j
+	rot over + 3 << 64 dget + >a		| pose ms c ca kn j		A = lugar del key
+	a> 8 24 dget 3 << 64 dget + a> - 3 >> shiftup
+	>r 1+ swap 8 + d!					| pose ms c
+	1 bumpkf							| pose ms
+	a> 4 + d! a> d!
 	24 dget 1+ 24 dset
-	kn 1+ kca 8 + d!
-	kc 1+ ( 16 dget <? dup 4 << 56 dget + 4 + dup d@ 1+ swap d! 1+ ) drop
-	kj ;
+	r> ]ba ;
 
 ::ssmo_kdel | k c --
-	'kc ! 'kj !
-	kc -? ( drop ; ) drop
-	kc 16 dget >=? ( drop ; ) drop
-	kc 4 << 56 dget + 'kca !
-	kca 4 + d@ 'kf ! kca 8 + d@ 'kn !
-	kj -? ( drop ; ) drop
-	kj kn >=? ( drop ; ) drop
-	64 dget kf kj + 3 << + 8 24 dget kf kj + - 1- shiftrecs
+	-? ( 2drop ; )
+	16 dget >=? ( 2drop ; )
+	over -? ( 3drop ; )
+	over 4 << 56 dget + 8 + d@ >=? ( 3drop ; ) drop	| k c
+	dup 4 << 56 dget +					| k c ca
+	dup 8 + d@ 1- over 8 + d!
+	4 + d@ rot +						| c pos
+	3 << 64 dget + 8					| c a 8
+	24 dget 3 << 64 dget + pick2 - 3 >> 1- shiftrecs
 	24 dget 1- 24 dset
-	kn 1- kca 8 + d!
-	kc 1+ ( 16 dget <? dup 4 << 56 dget + 4 + dup d@ 1- swap d! 1+ ) drop ;
+	-1 bumpkf ;
 
 ::ssmo_ckeys | c -- n
 	4 << 56 dget + 8 + d@ ;
 ::ssmo_ckey@ | k c -- pose ms
-	'kc ! kc 4 << 56 dget + 4 + d@ + 3 << 64 dget + dup d@ swap 4 + d@ ;
+	4 << 56 dget + 4 + d@ + 3 << 64 dget + dup d@ swap 4 + d@ ;
 ::ssmo_cloop! | loop c --
 	4 << 56 dget + 12 + d! ;
 ::ssmo_cloop@ | c -- 0/1
@@ -294,83 +297,85 @@
 ::ssmo_cname! | "nombre" c --
 	>r addname r> 4 << 56 dget + d! ;
 
-#cdc
 ::ssmo_cdel | c --
-	'cdc !
-	cdc -? ( drop ; ) drop
-	cdc 16 dget >=? ( drop ; ) drop
-	( cdc 4 << 56 dget + 8 + d@ 1? drop 0 cdc ssmo_kdel ) drop
-	56 dget cdc 4 << + 16 16 dget cdc - 1- shiftrecs
-	16 dget 1- 16 dset ;
+	-? ( drop ; )
+	16 dget >=? ( drop ; )
+	( dup ssmo_ckeys 1? drop 0 over ssmo_kdel ) drop
+	dup 4 << 56 dget + 16 16 dget pick3 - 1- shiftrecs
+	drop 16 dget 1- 16 dset ;
 
 :keypose | k c -- pose
 	4 << 56 dget + 4 + d@ + 3 << 64 dget + d@ ;
 
-:cleanpose | c --		; quita los keys de la pose pd en el clip c (de atras hacia adelante)
-	'kc !
-	kc ssmo_ckeys ( 1? 1- dup kc keypose pd =? ( over kc ssmo_kdel ) drop ) drop ;
+:cleanpose | p c -- p c	; quita los keys de la pose p en el clip c (de atras hacia adelante)
+	dup ssmo_ckeys ( 1? 1-			| p c k
+		dup pick2 keypose
+		pick3 =? ( over pick3 ssmo_kdel ) drop
+		) drop ;
 
 ::ssmo_pdel | p -- 1/0
-	'pd !
-	pd -? ( drop 0 ; ) drop
-	pd 8 dget >=? ( drop 0 ; ) drop
-	0 ( 16 dget <? dup cleanpose 1+ ) drop
-	0 ( 24 dget <? dup 3 << 64 dget + dup d@ pd >? ( 1- over d! 0 ) drop drop 1+ ) drop
-	48 dget pd 80 dget 32 * * + 80 dget 32 * 8 dget pd - 1- shiftrecs
-	8 dget 1- 8 dset 1 ;
+	-? ( drop 0 ; )
+	8 dget >=? ( drop 0 ; )
+	0 ( 16 dget <? cleanpose 1+ ) drop
+	0 ( 24 dget <? dup 3 << 64 dget + dup d@ pick3 >? ( 1- over d! 0 ) drop drop 1+ ) drop
+	dup 80 dget * 5 << 48 dget +		| p adr
+	80 dget 5 << 8 dget pick3 - 1- shiftrecs
+	drop 8 dget 1- 8 dset 1 ;
 
 |---- archivo
-#sf #hdr * 48
+#hdr * 48
 ::ssmo_save | "archivo.ssm" --
-	'sf !
 	'hdr 0 48 cfill
 	"SSM1" d@ 'hdr d!
 	0 dget 'hdr 4 + d! 8 dget 'hdr 8 + d! 16 dget 'hdr 12 + d! 24 dget 'hdr 16 + d!
 	32 dget 'hdr 20 + d! 120 dget 'hdr 24 + d!
-	'hdr 48 sf save
-	40 dget 0 dget 48 * sf append
-	0 ( 8 dget <? dup 80 dget * 5 << 48 dget + 0 dget 5 << sf append 1+ ) drop
-	56 dget 16 dget 4 << sf append
-	64 dget 24 dget 3 << sf append
-	72 dget 32 dget sf append ;
+	'hdr 48 pick2 save
+	40 dget 0 dget 48 * pick2 append
+	0 ( 8 dget <? dup 80 dget * 5 << 48 dget + 0 dget 5 << pick3 append 1+ ) drop
+	56 dget 16 dget 4 << pick2 append
+	64 dget 24 dget 3 << pick2 append
+	72 dget 32 dget pick2 append
+	drop ;
 
-#ibase #iend #lnn #lnp #lnc #lnk #lnl
+| la imagen del archivo: cabecera (d): magic nnodos nposes nclips nkeys npool ssvname
+:ldneed | base -- bytes
+	dup 4 + d@ 48 * 48 +
+	over 8 + d@ pick2 4 + d@ * 5 << +
+	over 12 + d@ 4 << +
+	over 16 + d@ 3 << +
+	swap 20 + d@ + ;
+
 :okpar | -- 1/0		; todo padre es -1 o menor que el nodo
-	0 ( lnn <? dup 48 * 40 dget + 4 + d@ over >=? ( 2drop 0 ; ) drop 1+ ) drop 1 ;
+	0 ( 0 dget <? dup 48 * 40 dget + 4 + d@ over >=? ( 2drop 0 ; ) drop 1+ ) drop 1 ;
 
 :ldcp | dst n --		; copia n bytes desde A (el archivo) y avanza A
 	a> over a+ swap cmove ;
 
 ::ssmo_load | "archivo.ssm" -- d
-	here 'ibase ! ibase swap load 'iend !
-	iend ibase - 48 <? ( drop 0 ; ) drop
-	ibase d@ "SSM1" d@ <>? ( drop 0 ; ) drop
-	ibase 4 + d@ 'lnn ! ibase 8 + d@ 'lnp ! ibase 12 + d@ 'lnc !
-	ibase 16 + d@ 'lnk ! ibase 20 + d@ 'lnl !
-	iend ibase -
-	lnn 48 * 48 + lnp lnn * 5 << + lnc 4 << + lnk 3 << + lnl +
-	<? ( drop 0 ; ) drop
-	iend 'here !				| la imagen queda reservada; la descripcion es una copia con lugar para editar
-	lnn 256 + lnp 8 + lnc 8 + lnk 64 + ssmo_new drop
-	lnl 4096 + dup alloc 72 dset 112 dset
-	ab[ ibase 48 + >a
-	40 dget lnn 48 * ldcp
-	0 ( lnp <? dup 80 dget * 5 << 48 dget + lnn 5 << ldcp 1+ ) drop
-	56 dget lnc 4 << ldcp
-	64 dget lnk 3 << ldcp
-	72 dget lnl ldcp ]ba
-	lnn 0 dset lnp 8 dset lnc 16 dset lnk 24 dset lnl 32 dset
-	ibase 24 + d@ 120 dset
+	here swap load here -				| bytes leidos
+	48 <? ( drop 0 ; )
+	here d@ "SSM1" d@ <>? ( 2drop 0 ; ) drop
+	here ldneed <? ( drop 0 ; )
+	here swap 'here +!					| base ; la imagen queda reservada, la descripcion es una copia
+	dup 4 + d@ 256 + over 8 + d@ 8 + pick2 12 + d@ 8 + pick3 16 + d@ 64 + ssmo_new drop
+	dup 20 + d@ 4096 + dup alloc 72 dset 112 dset
+	ab[ dup 48 + >a
+	40 dget over 4 + d@ 48 * ldcp
+	0 ( over 8 + d@ <? dup 80 dget * 5 << 48 dget + pick2 4 + d@ 5 << ldcp 1+ ) drop
+	56 dget over 12 + d@ 4 << ldcp
+	64 dget over 16 + d@ 3 << ldcp
+	72 dget over 20 + d@ ldcp ]ba
+	dup 4 + d@ 0 dset dup 8 + d@ 8 dset dup 12 + d@ 16 dset
+	dup 16 + d@ 24 dset dup 20 + d@ 32 dset 24 + d@ 120 dset
 	okpar 0? ( ; ) drop
 	cur ;
 
 |---- copia en memoria de la descripcion actual (para undo)
 | cabecera: nodos poses clips keys pool (d), relleno hasta 32 bytes, luego los bloques de ssmo_save
-#spt
-:snp | src n -- ; agrega n bytes a la copia
-	dup >r spt -rot cmove r> 'spt +! ;
-:rsp | dst n -- ; lee n bytes de la copia
-	dup >r spt swap cmove r> 'spt +! ;
+:snp | p src n -- p'	; agrega n bytes a la copia
+	dup >r pick2 -rot cmove r> + ;
+:rsp | p dst n -- p'	; lee n bytes de la copia
+	dup >r pick2 swap cmove r> + ;
 
 ::ssmo_snapsize | -- bytes
 	0 dget 48 * 32 +
@@ -380,42 +385,31 @@
 	32 dget + ;
 
 ::ssmo_snap | adr --
-	dup 'spt !
 	dup 0 4 fill
-	0 dget over d! 8 dget over 4 + d! 16 dget over 8 + d! 24 dget over 12 + d! 32 dget swap 16 + d!
-	32 'spt +!
+	0 dget over d! 8 dget over 4 + d! 16 dget over 8 + d! 24 dget over 12 + d! 32 dget over 16 + d!
+	32 +
 	40 dget 0 dget 48 * snp
-	0 ( 8 dget <? dup 80 dget * 5 << 48 dget + 0 dget 5 << snp 1+ ) drop
+	0 ( 8 dget <? swap over 80 dget * 5 << 48 dget + 0 dget 5 << snp swap 1+ ) drop
 	56 dget 16 dget 4 << snp
 	64 dget 24 dget 3 << snp
-	72 dget 32 dget snp ;
+	72 dget 32 dget snp
+	drop ;
 
 ::ssmo_restore | adr -- ; una copia tomada de la descripcion actual
-	dup 32 + 'spt !
-	dup d@ 0 dset dup 4 + d@ 8 dset dup 8 + d@ 16 dset dup 12 + d@ 24 dset 16 + d@ 32 dset
+	dup d@ 0 dset dup 4 + d@ 8 dset dup 8 + d@ 16 dset dup 12 + d@ 24 dset dup 16 + d@ 32 dset
+	32 +
 	40 dget 0 dget 48 * rsp
-	0 ( 8 dget <? dup 80 dget * 5 << 48 dget + 0 dget 5 << rsp 1+ ) drop
+	0 ( 8 dget <? swap over 80 dget * 5 << 48 dget + 0 dget 5 << rsp swap 1+ ) drop
 	56 dget 16 dget 4 << rsp
 	64 dget 24 dget 3 << rsp
-	72 dget 32 dget rsp ;
+	72 dget 32 dget rsp
+	drop ;
 
 |---- quaterniones 16.16
 :qnorm | x y z w -- x y z w
 	pick3 dup *. pick3 dup *. + pick2 dup *. + over dup *. + sqrt.	| x y z w n
 	0? ( drop 4drop 0 0 0 1.0 ; )
 	swap over /. >r swap over /. >r swap over /. >r /. r> r> r> ;
-
-#ax_ #ay_ #az_ #aw_ #bx_ #by_ #bz_ #bw_
-:qmul | ax ay az aw bx by bz bw -- qx qy qz qw	; a * b normalizado
-	'bw_ ! 'bz_ ! 'by_ ! 'bx_ ! 'aw_ ! 'az_ ! 'ay_ ! 'ax_ !
-	aw_ bx_ *. ax_ bw_ *. + ay_ bz_ *. + az_ by_ *. -
-	aw_ by_ *. ax_ bz_ *. - ay_ bw_ *. + az_ bx_ *. +
-	aw_ bz_ *. ax_ by_ *. + ay_ bx_ *. - az_ bw_ *. +
-	aw_ bw_ *. ax_ bx_ *. - ay_ by_ *. - az_ bz_ *. -
-	qnorm ;
-
-::ssmo_qmul | ax ay az aw bx by bz bw -- qx qy qz qw
-	qmul ;
 
 :qmulba | -- qx qy qz qw	; B * A normalizado (quaternions dword en +12 de cada registro)
 	b> 24 + d@ a> 12 + d@ *. b> 12 + d@ a> 24 + d@ *. + b> 16 + d@ a> 20 + d@ *. + b> 20 + d@ a> 16 + d@ *. -
@@ -424,23 +418,36 @@
 	b> 24 + d@ a> 24 + d@ *. b> 12 + d@ a> 12 + d@ *. - b> 16 + d@ a> 16 + d@ *. - b> 20 + d@ a> 20 + d@ *. -
 	qnorm ;
 
-#dx4 #dy4 #dz4 #dw4
+| un quaternion suelto se guarda en la memoria libre (here .. here+15) con forma de registro
+:>q | qx qy qz qw -- reg	; reg + 12 = donde quedo
+	here 12 + d! here 8 + d! here 4 + d! here d!
+	here 12 - ;
+
+::ssmo_qmul | ax ay az aw bx by bz bw -- qx qy qz qw
+	ab[
+	here 28 + d! here 24 + d! here 20 + d! here 16 + d!
+	here 12 + d! here 8 + d! here 4 + d! here d!
+	here 4 + >a here 12 - >b qmulba
+	]ba ;
+
 ::ssmo_trotate | ax ay az turnos adr --	; q = q * giro local (adr = x y z qx qy qz qw s)
-	ab[ >a ssmo_qaxis 'dw4 ! 'dz4 ! 'dy4 ! 'dx4 !
-	a> 12 + d@ a> 16 + d@ a> 20 + d@ a> 24 + d@ dx4 dy4 dz4 dw4 qmul
-	a> 24 + d! a> 20 + d! a> 16 + d! a> 12 + d! ]ba ;
+	ab[ >b ssmo_qaxis >q >a qmulba
+	b> 24 + d! b> 20 + d! b> 16 + d! b> 12 + d! ]ba ;
 ::ssmo_nrotate | ax ay az turnos i --	; q = q * giro local
 	ssmo_nadr 8 + ssmo_trotate ;
 
-#rvx #rvy #rvz #rqx #rqy #rqz #rqw #rtx #rty #rtz
-:qrot | x y z qx qy qz qw -- x y z	; v + w*t + q x t   (t = 2 q x v)
-	'rqw ! 'rqz ! 'rqy ! 'rqx ! 'rvz ! 'rvy ! 'rvx !
-	rqy rvz *. rqz rvy *. - 2* 'rtx !
-	rqz rvx *. rqx rvz *. - 2* 'rty !
-	rqx rvy *. rqy rvx *. - 2* 'rtz !
-	rvx rqw rtx *. + rqy rtz *. + rqz rty *. -
-	rvy rqw rty *. + rqz rtx *. + rqx rtz *. -
-	rvz rqw rtz *. + rqx rty *. + rqy rtx *. - ;
+| v + w*t + q x t   (t = 2 q x v) ; B = registro del quaternion ; conserva A y B
+| usa here+32 .. here+79 : v (x y z) y t (x y z)
+:qrot | x y z -- x y z
+	a> >r here 32 + >a
+	a> 16 + ! a> 8 + ! a> !
+	b> 16 + d@ a> 16 + @ *. b> 20 + d@ a> 8 + @ *. - 2* a> 24 + !
+	b> 20 + d@ a> @ *. b> 12 + d@ a> 16 + @ *. - 2* a> 32 + !
+	b> 12 + d@ a> 8 + @ *. b> 16 + d@ a> @ *. - 2* a> 40 + !
+	a> @ b> 24 + d@ a> 24 + @ *. + b> 16 + d@ a> 40 + @ *. + b> 20 + d@ a> 32 + @ *. -
+	a> 8 + @ b> 24 + d@ a> 32 + @ *. + b> 20 + d@ a> 24 + @ *. + b> 12 + d@ a> 40 + @ *. -
+	a> 16 + @ b> 24 + d@ a> 40 + @ *. + b> 12 + d@ a> 32 + @ *. + b> 16 + d@ a> 24 + @ *. -
+	r> >a ;
 
 :qpack | qx qy qz qw -- rp		; 4 x 16 bits (2.14), como ss3d packq
 	2 >> $ffff and 48 << swap
@@ -490,9 +497,9 @@
 	-? ( drop dup 5 << mwld + swap 5 << mloc + 32 cmove ; )
 	5 << mwld + >b				| i
 	dup 5 << mloc + >a			| i
-	5 << mwld +				| wd
+	5 << mwld +					| wd
 	a> d@ b> 28 + d@ *. a> 4 + d@ b> 28 + d@ *. a> 8 + d@ b> 28 + d@ *.
-	b> 12 + d@ b> 16 + d@ b> 20 + d@ b> 24 + d@ qrot	| wd x y z
+	qrot						| wd x y z
 	b> 8 + d@ + pick3 8 + d!
 	b> 4 + d@ + pick2 4 + d!
 	b> d@ + over d!
@@ -509,20 +516,25 @@
 	dup im 88 + @ =? ( 2drop im 96 + @ ; ) drop
 	48 * mpn + 40 + d@ ;
 
+:rootq | -- reg			; quaternion de la raiz de la instancia
+	im 48 + @ im 56 + @ im 64 + @ im 72 + @ >q ;
+
+:worldq | wadr -- qx qy qz qw	; raiz * mundo del nodo ; usa A y B
+	>a rootq >b qmulba ;
+
 :nodepos | dk -- x y z			; posicion en el mundo; B = registro mundo del nodo
 	dup b> 8 + d@ *. >r
 	dup b> 4 + d@ *. >r
 	b> d@ *. r> r>
-	im 48 + @ im 56 + @ im 64 + @ im 72 + @ qrot
+	b> >r rootq >b qrot r> >b
 	rot im 24 + @ + -rot swap im 32 + @ + swap im 40 + @ + ;
 
 :drawnode | i --			; usa A (indice) y B (mundo del nodo)
 	dup 48 * mpn + d@ -? ( 2drop ; ) drop
 	dup >a 5 << mwld + >b
 	dk nodepos
-	im 48 + @ im 56 + @ im 64 + @ im 72 + @
-	b> 12 + d@ b> 16 + d@ b> 20 + d@ b> 24 + d@ qmul qpack
-	im 80 + @ b> 28 + d@ *.
+	im 80 + @ b> 28 + d@ *.				| x y z escala
+	a> >r b> >a here 12 - >b qmulba qpack r> >a swap	| x y z rp escala ; nodepos dejo la raiz en here
 	a> 48 * mpn + d@ a> ncolor
 	dnext dxt ex
 	1 'dnext +! ;
@@ -531,30 +543,28 @@
 	setim ab[ 5 << mwld + >b
 	im 80 + @ 0.01 *. nodepos ]ba ;
 
-#wpar2 #wpx #wpy #wpz #wsc #wdv #wxx #wyy #wzz #pq1 #pq2 #pq3 #pq4 #wd2
-:parentframe | p --		; posicion (mundo), quaternion (con la raiz) y escala acumulada del padre
+:invq | qx qy qz qw --			; B = el quaternion inverso
+	>r rot neg rot neg rot neg r> >q >b ;
+
+:relpos | x y z px py pz -- dx dy dz
+	>r >r >r rot r> - rot r> - rot r> - ;
+
+:parentframe | x y z p -- dx dy dz s	; punto relativo al padre, B = su giro inverso, s = su escala
 	-? ( drop
-		im 24 + @ 'wpx ! im 32 + @ 'wpy ! im 40 + @ 'wpz !
-		im 48 + @ 'pq1 ! im 56 + @ 'pq2 ! im 64 + @ 'pq3 ! im 72 + @ 'pq4 !
-		1.0 'wsc ! ; )
-	dup im ssmo_wpos 'wpz ! 'wpy ! 'wpx !
-	5 << mwld + 'wd2 !
-	im 48 + @ im 56 + @ im 64 + @ im 72 + @
-	wd2 12 + d@ wd2 16 + d@ wd2 20 + d@ wd2 24 + d@ qmul
-	'pq4 ! 'pq3 ! 'pq2 ! 'pq1 !
-	wd2 28 + d@ 'wsc ! ;
+		im 24 + @ im 32 + @ im 40 + @ relpos
+		im 48 + @ im 56 + @ im 64 + @ im 72 + @ invq
+		1.0 ; )
+	dup >r im ssmo_wpos relpos r> 5 << mwld +		| dx dy dz wadr
+	dup 28 + d@ >r worldq invq r> ;
 
 ::ssmo_w2l | x y z nodo m -- lx ly lz
 	setim
-	dup 48 * mpn + 4 + d@ 'wpar2 !
-	drop
-	'wzz ! 'wyy ! 'wxx !
-	wpar2 parentframe
-	wxx wpx - wyy wpy - wzz wpz -
-	pq1 neg pq2 neg pq3 neg pq4 qrot
-	im 80 + @ 0.01 *. wsc *. 1 max 'wdv !
-	wdv /. 'wzz ! wdv /. 'wyy ! wdv /. 'wxx !
-	wxx wyy wzz ;
+	48 * mpn + 4 + d@				| x y z padre
+	ab[
+	parentframe >r qrot r>
+	im 80 + @ 0.01 *. *. 1 max >a	| A = divisor
+	rot a> /. rot a> /. rot a> /.
+	]ba ;
 
 ::ssmo_draw | 'set primero m -- siguiente
 	dup ssmo_update setim 'dnext ! 'dxt !
@@ -566,7 +576,7 @@
 ::ssmo_pose! | pose m --
 	setim mcap * 5 << mpp + mloc swap mnn 5 << cmove ;
 
-#ft #fs				| t y signo del quaternion, para todos los nodos
+#ft					| t de la mezcla, para todos los nodos
 :lerp | a b t -- v
 	>r over - r> *. + ;
 :lst | d off --				; d[off] = lerp(A[off], B[off], t); usa A y B
@@ -574,47 +584,50 @@
 	-rot + d! ;
 :qd | off -- p				; usa A y B
 	dup a> + d@ swap b> + d@ *. ;
-:bq | off -- v				; usa A y B
-	dup a> + d@ 1.0 ft - *. swap b> + d@ fs *. ft *. + ;
+:bq | f off -- f v			; f = t con el signo del quaternion ; usa A y B
+	dup a> + d@ 1.0 ft - *. swap b> + d@ pick2 *. + ;
+:sft | dot -- f
+	-? ( drop ft neg ; ) drop ft ;
 :blend8 | a b d --			; usa A y B
 	rot >a swap >b
 	dup 0 lst dup 4 lst dup 8 lst dup 28 lst
-	1.0 'fs !
-	12 qd 16 qd + 20 qd + 24 qd +
-	-? ( -1.0 'fs ! ) drop
-	12 bq 16 bq 20 bq 24 bq qnorm
+	12 qd 16 qd + 20 qd + 24 qd + sft
+	12 bq swap 16 bq swap 20 bq swap 24 bq nip
+	qnorm
 	pick4 24 + d! pick3 20 + d! pick2 16 + d! swap 12 + d! ;
 
-#ba #bb
-:blendnode | i --
-	5 << dup ba + over bb + rot mloc + blend8 ;
+:blendnode | pa pb i -- pa pb i
+	dup 5 << pick3 over + pick3 pick2 + rot mloc + blend8 ;
 
 ::ssmo_blend | pa pb t m --
 	setim 'ft !
-	mcap * 5 << mpp + 'bb !
-	mcap * 5 << mpp + 'ba !
-	ab[ 0 ( mnn <? dup blendnode 1+ ) drop ]ba ;
+	mcap * 5 << mpp + swap mcap * 5 << mpp + swap
+	ab[ 0 ( mnn <? blendnode 1+ ) 3drop ]ba ;
 
 |---- animacion: clips
-#cca #ccf #ccn #ccd #cct #cck #ckk
-:findk | -- k
-	0 ( ccn 1- <?
-		dup 1+ 3 << cck + 4 + d@ cct >? ( drop ; ) drop
+:wrapt | t dur loop -- t'	; repite o se queda en el final
+	1? ( drop 0 >? ( mod ; ) min ; ) drop min ;
+
+:findk | keys n t -- keys n t k
+	0 ( pick2 1- <?
+		dup 1+ 3 << pick4 + 4 + d@ pick2 >? ( drop ; ) drop
 		1+ ) ;
 
 ::ssmo_play | clip ms m --
-	setim 'cct !
-	4 << mpc + 'cca !
-	cca 4 + d@ 'ccf ! cca 8 + d@ 'ccn !
-	ccn 0? ( drop ; ) drop
-	mpk ccf 3 << + 'cck !
-	cck ccn 1- 3 << + 4 + d@ 'ccd !
-	cct 0 max 'cct !
-	ccd 0 >? ( cca 12 + d@ 1 and 1? ( cct ccd mod 'cct ! ) drop ) drop
-	cct ccd >? ( ccd 'cct ! ) drop
-	findk 'ckk !
-	ckk 1+ ccn >=? ( drop cck ckk 3 << + d@ im ssmo_pose! ; ) drop
-	cck ckk 3 << + dup d@ over 8 + d@ rot	| pa pb key
-	dup 4 + d@ swap 12 + d@ over -		| pa pb t0 dur
-	1 max swap cct swap - 16 << swap /		| pa pb t
+	setim
+	0 max swap 4 << mpc +				| t clip
+	dup 8 + d@ 0? ( 3drop ; ) drop
+	dup 12 + d@ 1 and >r
+	dup 4 + d@ 3 << mpk + swap 8 + d@	| t keys n
+	rot									| keys n t
+	pick2 pick2 1- 3 << + 4 + d@		| keys n t dur
+	r> wrapt							| keys n t
+	findk								| keys n t k
+	dup 1+ pick3 >=? ( drop 3 << pick3 + d@ >r 3drop r> im ssmo_pose! ; ) drop
+	3 << pick3 + rot drop rot drop		| t key
+	dup d@ over 8 + d@ rot				| t pa pb key
+	dup 4 + d@ swap 12 + d@ over -		| t pa pb t0 dur
+	1 max swap pick4 swap -				| t pa pb dur t-t0
+	16 << swap /						| t pa pb u
+	>r >r nip r> r>
 	im ssmo_blend ;

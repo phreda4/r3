@@ -13,7 +13,6 @@ asm/data.asm
 asm/r3fasm.exe
 asm/set.asm
 r3fasm.exe
-r3/d4/gen/map.txt
 /r3/iti2024
 /r3/test
 mem/r3.err

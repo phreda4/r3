@@ -173,11 +173,13 @@
 	0? ( drop "; ERROR: no fragment" ,asm ; )
 	,asm ;
 
-:gbase | tok n --
+:gjmp | tok -- ; ) of a loop , [
+	jtarget 'jt ! "jmp ~" ,asm 1 vs.dead ;
+
+:gbase | tok n -- ; only the tokens that vs.tok does not make
 	t.; =? ( 2drop "ret" ,asm 1 vs.dead ; )
-	t.( =? ( 2drop ; )
-	t.) =? ( drop dup tkv 0? ( 2drop ; ) drop jtarget 'jt ! "jmp ~" ,asm 1 vs.dead ; )
-	t.[ =? ( drop jtarget 'jt ! "jmp ~" ,asm 1 vs.dead ; )
+	t.) =? ( drop gjmp ; )
+	t.[ =? ( drop gjmp ; )
 	t.] =? ( drop gk11 ; )
 	swap drop gfrag ;
 
@@ -190,7 +192,7 @@
 :gclob | tok -- tok ; the code of the token can write any register
 	dup $ff and
 	t.loadlib >=? ( drop sysclob vs.clob ; )		| a call to C keeps some registers
-	dup t.call =? ( $fff vs.clob ) drop t.ex >=? ( $fff vs.clob ) drop ;
+	t.call =? ( $fff vs.clob ) drop ;
 
 #skip		| tokens already generated
 
