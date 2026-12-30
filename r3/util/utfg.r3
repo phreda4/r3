@@ -72,20 +72,18 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 :]nl "B" .[w "8D" .[w ; | dn8*le;
 :]nc "3A" .[w "D" .[w ; | 4upri;
 	
-:bigemit | ascii --
-	$7f and 32 - 0 max 
-	3 << 'f8x8 + @
+:bigglyph | val -- ; 4 rows of 8 columns
 	bigline 16 >> ]nl 
 	bigline 16 >> ]nl
 	bigline 16 >> ]nl
 	bigline drop ]nc ;
 
+:bigemit | ascii --
+	$7f and 32 - 0 max 
+	3 << 'f8x8 + @ bigglyph ;
+
 :bigemita | ascii --
-	$7f and 3 << 'f8x8a + @
-	bigline 16 >> ]nl 
-	bigline 16 >> ]nl
-	bigline 16 >> ]nl
-	bigline drop ]nc ;
+	$7f and 3 << 'f8x8a + @ bigglyph ;
 
 :xcol
 	$20 nand 63 >? ( 7 - ) $30 - $f and ;
@@ -173,6 +171,7 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 |--- utf align | result in HERE
 ::lalign | cnt str -- ; the string left aligned in cnt characters (UTF-8 aware: cut if longer, padded with spaces) in a temporary string at here
 	mark
+	swap 0 max swap
 	utf8count	| cnt str scount
 	pick2 min 
 	swap		| cnt scnt str
@@ -182,6 +181,7 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 	
 ::calign | cnt str -- ; like lalign centered (the extra space goes to the left)
 	mark
+	swap 0 max swap
 	utf8count	| cnt str scount
 	pick2 min	| cnt str scount
 	rot over -				| str scount resto
@@ -194,6 +194,7 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 
 ::ralign | cnt str -- ; like lalign right aligned
 	mark
+	swap 0 max swap
 	utf8count	| cnt str scount
 	pick2 min 
 	rot over - | str scount resto
@@ -227,12 +228,17 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 		dup c@ $ff and 32 >? 
 		drop 1- ) drop nip nip ;
 
+:hardbrk | end -- end ; no space to cut: opens a byte for the 0
+	dup c@ $ff and 33 <? ( drop ; ) drop
+	dup 1+ over strsplit> over - 1+ cmove>
+	1 'strsplit> +! ;
+
 :testw | str -- str
-	pick4 >r utf8count 
+	pick4 1 max >r utf8count 
 	r> swap >=? ( drop ; ) | str count
 	over a!+ | newline
 	utf8bytes | str bytes
-	over + <<sp
+	over + <<sp hardbrk
 	0 swap c!+
 	testw ;
 	
@@ -241,7 +247,7 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 	( c@+ 1? emit0 ca!+ ) nip | put 0 in ; or cr
 	a> 'strsplit> !
 	ca!+ 
-	a> 'lines !
+	a> dup strsplit - + dup 'lines ! >a | room for the cuts
 	strsplit ( strsplit> <?
 		testw dup a!+ >>0
 		) drop
@@ -276,7 +282,9 @@ $3C003C003C003C0 $143C7C3FE02AA8 $4007C02FC002C0 $10003D003F80380
 	mark ab[ 
 	splitlines 
 	rot 	| w x y h
-	valign ex 1 max
+	2dup + >r				| bottom of the box
+	over >r valign ex r> max 1 max	| too long: from the top
+	r> over - 0 max cntlines min 3 << lines + 0 swap !
 	lines >a ( 
 		2dup .at
 		a@+ 1? pick3 swap xwrite 

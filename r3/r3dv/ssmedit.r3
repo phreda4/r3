@@ -727,8 +727,8 @@
 	setgaxis
 	sel addn -? ( drop ; ) drop
 	sdlx sdly raymouse
-	sel -? ( drop 'rpx gaxis 3 << + @ ) ( drop sel mi ssmo_wpos 'tgz ! 'tgy ! 'tgx ! 'tgx gaxis 3 << + @ )
-	'pcoord !
+	sel mi ssmo_wpos 'tgz ! 'tgy ! 'tgx !
+	'tgx gaxis 3 << + @ 'pcoord !
 	planehit 0? ( drop ; ) drop
 	'dhit @ 'dhit 8 + @ 'dhit 16 + @ sel mi ssmo_w2l
 	snapg 'pz ! snapg 'py ! snapg 'px !

@@ -10,13 +10,13 @@
 ##fx ##fy ##fw ##fh 
 
 ::flin? | x y -- 0/-1
-	fy - $ffff and fh >? ( 2drop 0 ; ) drop | limit 0--$ffff
-	fx - $ffff and fw >? ( drop 0 ; ) drop
+	fy - $ffff and fh >=? ( 2drop 0 ; ) drop | limit 0--$ffff
+	fx - $ffff and fw >=? ( drop 0 ; ) drop
 	-1 ;
 
 ::flin?1 | x y -- 0/-1
 	fy - $ffff and 0 >? ( 2drop 0 ; ) drop | limit 0--$ffff
-	fx - $ffff and fw >? ( drop 0 ; ) drop
+	fx - $ffff and fw >=? ( drop 0 ; ) drop
 	-1 ;
 
 #flstack * 64 | 8 niveles
@@ -147,20 +147,7 @@ rflag $4 or 'rflag ! ;
 	drop 0 ;
 
 ::tuiw1 | -- flag ; 1 line only zone
-	1 'id +! tucl
-	ida 
-	-1 =? ( drop | !active
-		evtmxy flin?1 0? ( ; ) drop	| out->0
-		evtmb 0? ( drop 1 ; ) drop		| over->1
-		id dup 'ida ! 'idfh !
-		2 ; )	| in->2
-	id =? ( drop | =active
-		evtmxy flin?1 0? ( drop
-			evtmb 0? ( drop -1 'ida ! 5 ; ) drop	| out->5
-			4 ;	) drop						| active outside->4
-		evtmb 0? ( drop -1 'ida ! 6 ; ) drop		| click->6
-		3 ; ) 	 							| active->3
-	drop 0 ;
+	fh >r 1 'fh ! tuiw r> 'fh ! ;
 
 ::tuRefocus
 	-1 'idfa ! ;
@@ -217,7 +204,7 @@ rflag $4 or 'rflag ! ;
 	.flush ;
 	
 ::onTui | 'vector --
-	'exvector .onresize
+	'resizevec .onresize
 	tuireset 0 'uikey !
 	vecdraw swap 'vecdraw ! | stack old value
 	tuiredraw
@@ -235,7 +222,7 @@ rflag $4 or 'rflag ! ;
 	;
 
 ::onTuia | 'vector --
-	'exvector .onresize
+	'resizevec .onresize
 	tuireset 0 'uikey !
 	vecdraw swap 'vecdraw ! | stack old value
 	tuiredraw
@@ -524,11 +511,16 @@ rflag $4 or 'rflag ! ;
 	empty -1 ;
 
 :kbclick	
+	cntlist 0? ( drop ; ) drop
 	pick2 @ 3 << indlist + @ 
 	dup c@ $80 xor swap c! 
 |	0 chsel
 	tuX! tuR! ;
 	
+:clicktree | 'var h e -- 'var h e ; only on an item
+	evtmy fy - cntlist >=? ( drop ; ) drop
+	clicklist kbclick ;
+
 :focTree | 'var h --
 	tuif 0? ( drop ; ) 
 	1 =? ( pageadj )
@@ -544,7 +536,7 @@ rflag $4 or 'rflag ! ;
 	
 :mouTree | 'var h --
 	tuiw	| mouse
-	6 =? ( clicklist kbclick )
+	6 =? ( clicktree )
 	drop ;
 
 #foldicon "▸" "▾"
@@ -583,6 +575,7 @@ rflag $4 or 'rflag ! ;
 #pad>	| cursor
 #padf>	| fin
 
+:0lin 0 padf> c! ;
 :lins  | c -- ;
 	padf> padi> - cmax >=? ( 2drop ; ) drop
 	pad> dup 1- padf> over - 1+ cmove> 1 'padf> +!
@@ -590,22 +583,12 @@ rflag $4 or 'rflag ! ;
 	pad> c!+ dup 'pad> !
 	padf> <=? ( drop ; )
 	dup padi> - cmax >=? ( swap 1- swap -1 'pad> +! ) drop
-	'padf> ! ;
-:0lin 0 padf> c! ;
+	'padf> ! 0lin ;
 :kdel pad> padf> >=? ( drop ; ) drop 1 'pad> +! | --;
 :kback pad> padi> <=? ( drop ; ) dup 1- swap 
 	padf> over - 1+ cmove -1 'padf> +! -1 'pad> +! ;
 :kder pad> padf> <? ( 1+ ) 'pad> ! ;
 :kizq pad> padi> >? ( 1- ) 'pad> ! ;
-:kup
-	pad> ( padi> >?
-		1- dup c@ $ff and 32 <? ( drop 'pad> ! ; )
-		drop ) 'pad> ! ;
-:kdn
-	pad> ( c@+ 1?
-		$ff and 32 <? ( drop 'pad> ! ; )
-		drop ) drop 1- 'pad> ! ;
-
 #modo 'lins
 	
 |----- ALFANUMERICO
@@ -708,14 +691,14 @@ rflag $4 or 'rflag ! ;
 	tuiw1
 	3 =? ( 3 + )
 	6 =? ( | Dragging
-		evtmx fx - pick2 pick4 - fw 1- */ pick3 +
+		evtmx fx - pick2 pick4 - fw 1- 1 max */ pick3 +
 		pick4 !
 		tuR! tuX! )
 	drop
 	kbSlider
 	fhome fw "─" .rep
 	rot @ | min max var
-	pick2 - fw 2swap swap - */
+	pick2 - fw 1- 2swap swap - 1 max */
 	fx + fy .at "●" .write
 	.reset 1 'fy +! ;
 

@@ -28,7 +28,7 @@
 #undobuffer>
 #undobuffer<	| tope valido de redo
 
-#findpad * 64	|----- find text
+#findpad * 128	|----- find text
 
 #jstk * 256		|----- places to come back to: 32 offsets
 #jname * 8192	| and the file of each one (256 bytes each)
@@ -178,7 +178,10 @@
 		dup c@ 13 =? ( drop ; )
 		drop 1+ ) 1- ;
 
-:khome	fuente> 1- <<13 1+ 'fuente> ! ;
+::tuelstart | adr -- adr' ; start of the line of adr
+	1- <<13 1+ ;
+
+:khome	fuente> tuelstart 'fuente> ! ;
 :kend	fuente> >>13 'fuente> ! ;
 
 |------- calc xy cursor
@@ -340,6 +343,7 @@
 	0 'cachepi !	| otro texto: recalcular la linea de arriba
 	0 'xlinea !
 	fuente dup 'scrini> ! 'fuente> !
+	sele
 	clearundo ;
 
 :loadtxt | -- ; cargar texto
@@ -380,9 +384,6 @@
 	$27 =? ( drop 5 tcol .fcc ; )	| $27 ' Direccion
 	drop
 	dup isNro 1? ( drop 6 tcol .fcc ; ) drop
-|	dup isBase 
-|	1? ( 18 <? ( drop 20 .fc ; ) drop 214 .fc ; ) 
-|	drop
 	7 tcol .fcc ;
 	
 :ctlfix | c -- c' 
@@ -433,8 +434,7 @@
 :iniline | adr lin -- adr lin 
 	fx over fy + .at
 	dup ylinea + 
-	|focoe 0? ( drop linenormal ; ) drop | sin foco?
-	ycursor =? ( linecur ; ) |">" .write ; )
+	ycursor =? ( linecur ; )
 	linenormal ;
 	
 :skipx | adr -- adr' ; saltea xlinea columnas sin emitir, se detiene en CR/0
@@ -459,9 +459,6 @@
 		13 =? ( drop fillend ; )
 		ctlfix cemit utfrest
 		swap ) drop
-|	( atselect c@+ 13 <>? 
-|		0? ( drop 1- ; ) | end of text
-|		drop ) drop ;
 	>>crnext ;
 
 |----------------------
@@ -546,8 +543,8 @@
 
 :selrange | -- pos ndel ; lo que reemplaza el texto nuevo: la seleccion si el cursor la toca
 	inisel 0? ( drop cpos 0 ; ) drop
-	fuente> inisel <? ( drop remsel cpos 0 ; )
-	finsel >? ( drop remsel cpos 0 ; ) drop
+	fuente> inisel <? ( drop sele cpos 0 ; )
+	finsel >? ( drop sele cpos 0 ; ) drop
 	inisel fuente - finsel inisel - ;
 
 :replsel | adr nins tipo -- ; escribe sobre la seleccion como un solo paso
@@ -620,23 +617,16 @@
 	drop remsel ;
 	
 :chmode
-	modo 1 xor dup 'modo !
-	drop .ovec ;	| el cursor es siempre bloque; el modo se ve en la barra
+	modo 1 xor 'modo ! .ovec ;	| el cursor es siempre bloque; el modo se ve en la barra
 
 |---- places to come back to: go to definition and find save the place, tuejback goes back
-:lstart | adr -- adr' ; start of the line
-	1- <<13 1+ ;
-
-::tuelstart | adr -- adr' ; start of the line of adr
-	lstart ;
-
 :jnam | i -- adr ; the file of the place i
 	8 << 'jname + ;
 
 :jsame? | pos -- pos 0/1 ; the last saved place is in the line of pos
 	jn 0? ( ; ) drop
 	jn 1- jnam 'filename tupath= 0? ( ; ) drop
-	jn 1- 3 << 'jstk + @ fuente + lstart over fuente + lstart = ;
+	jn 1- 3 << 'jstk + @ fuente + tuelstart over fuente + tuelstart = ;
 
 :jpushpos | pos -- ; saves a place (not twice in the same line; with 32, the oldest goes away)
 	jsame? 1? ( 2drop ; ) drop
@@ -819,7 +809,7 @@
 :insertchar | c -- ; inserta o sobreescribe c
 	'uch c!
 	modo 0? ( drop insins ; ) drop
-	remsel
+	selrange nip 1? ( remsel ) drop	| solo si el cursor la toca
 	'uch c@ $ff and canover 0? ( 2drop insins ; ) 2drop
 	cpos 1 'uch 1 0 edit
 	1 'fuente> +! ;
@@ -844,8 +834,6 @@
 	
 	tueKeyMove
 	[INS] =? ( chmode )	
-|[SHIFT+DEL] =? ( delword )
-|[SHIFT+INS] =? ( dupword )
 	[SHIFT+UP] =? ( sela karriba sela )
 	[SHIFT+DN] =? ( sela kabajo sela )
 	[SHIFT+RI] =? ( sela kder sela )
@@ -892,9 +880,6 @@
 	tuEditShowCursor
 	;
 
-:tuEditCodeMono 
-	modomono editw ;
-
 ::tuReadCode
 	modocolor
 	fixpos
@@ -925,11 +910,12 @@
 	loadtxt ;
 
 ::TuNewCode
+	uleave
 	"r3/new.r3" 'filename strcpy
 	fuente '$fuente !
 	0 fuente !
 	0 'hashfile !
-	rewind ;
+	rewind uenter ;
 
 ::TuSaveCode 
 	savetxt ;
@@ -939,7 +925,7 @@
 	dup $fff and 
 	ylinea <? ( 2drop ; ) 
 	ylinea -
-	fh >? ( 2drop ; ) 
+	fh >=? ( 2drop ; ) 
 	over 12 >> $fff and xlinea - -? ( 3drop ; ) fw nlw - >=? ( 3drop ; ) fx + nlw + 
 	swap fy + .at
 	dup 24 >> $ffff and fuente + 

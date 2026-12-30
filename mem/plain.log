@@ -1,0 +1,12 @@
+Make plain.r3
+target: WIN
+inline: 12
+inline budget: x2
+unroll formats: 0
+loading r3/r3dv/3dssed.r3...
+tokenized
+def:3716 (3716) tok:40080 (40080) str:8184 (8184) m:328022
+generating...
+rounds of dead vars: 3
+> defs 3716 -> 1537  dead vars 224
+done

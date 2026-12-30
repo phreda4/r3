@@ -11,7 +11,7 @@
 |   color del voxel y = tira[base + y]          (y = capa, 0 = arriba)
 |   tira uniforme: si base>>24 == 1, toda la columna usa tira[base & $ffffff] (un solo color)
 |     (las bases normales tienen el byte alto en 0 o $ff, asi que los .ssv anteriores siguen validos)
-^r3/lib/str.r3
+^r3/r3dv/renderlib.r3
 
 ##n3dsprites	| cnt sprites
 #3dss_max		| max instances

@@ -987,10 +987,13 @@
 	uiFull
 	rh 8 + uiN topbar uiRest
 	rh 8 + uiS statusbar uiRest
+	| la vista va antes que los paneles: su id de gui no debe cambiar con la
+	| seleccion, si no el boton apretado queda tomado y el mouse no responde
+	fx 230 + fy fw 480 - fh immBox
+	viewmouse
+	loadpanel			| por si cambio la seleccion
 	230 uiO leftpanel uiRest
-	250 uiE rightpanel uiRest
-	uiWinBox immBox
-	viewmouse ;
+	250 uiE rightpanel uiRest ;
 
 :thumbdraw | n --
 	dup spage nrows 4 * * +
