@@ -201,7 +201,7 @@
 		1.0 + ) drop ;
 
 :viewresize
-	sh sw rl_resizewin fixFontResize ;
+	sw sh rl_resizewin fixFontResize ;
 
 : | <<<<< Boot
 	"demo7 r3dv" 1024 768 GLini GLInfo

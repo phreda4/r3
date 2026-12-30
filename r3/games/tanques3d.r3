@@ -295,7 +295,7 @@
 	1 ss3dshadowauto
 	1 ss3dshadow!
 	0.5 0.8 0.3 1.0 0.95 0.85 1.3 ss3dsun
-	hh sw rl_resizewin
+	sw hh rl_resizewin
 	reinicia
 	'main SDLshow
 	ss3dshadowend

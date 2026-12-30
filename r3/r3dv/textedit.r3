@@ -194,7 +194,7 @@
 	
 |-------------------------------------
 :viewresize 
-	sh sw rl_resizewin ;
+	sw sh rl_resizewin ;
 
 #fsun [ 
 -0.5 1.0 -0.5 0

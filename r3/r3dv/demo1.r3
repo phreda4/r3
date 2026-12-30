@@ -172,7 +172,8 @@
     >esc< =? ( exit )
     drop ;
 
-:viewresize sh sw rl_resizewin fixFontResize ;
+:viewresize 
+	sw sh rl_resizewin fixFontResize ;
 
 | ============================================================
 | BOOT

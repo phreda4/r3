@@ -1468,7 +1468,7 @@ $FF0000 $00FF00 $0000FF $FFFF00 $00FFFF $FF00FF $885533 $FF8800 ]
 	GLUpdate ;
 
 :viewresize
-	sh sw rl_resizewin
+	sw sh rl_resizewin
 	fixFontResize ;
 
 :initvox

@@ -625,7 +625,7 @@
 	
 |---------------------------------------------
 :viewresize 
-	sh sw rl_resizewin fixFontResize ;
+	sw sh rl_resizewin fixFontResize ;
 
 : | <<<<<< Boot
 

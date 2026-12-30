@@ -200,7 +200,7 @@
 	1 ss3dshadowauto
 	setsun
 	0.15 'rl_ao_radius !
-	[ sh sw rl_resizewin fixFontResize ; ] SDLeventR
+	[ sw sh rl_resizewin fixFontResize ; ] SDLeventR
 	1 ss3dshadow!
 	1 'rl_ao_on ! ;
 

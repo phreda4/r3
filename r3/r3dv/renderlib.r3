@@ -975,8 +975,9 @@ void main() {
 	rl_fwd_fbo 1? ( 1 'rl_fwd_fbo glDeleteFramebuffers 0 'rl_fwd_fbo ! ) drop ;
 
 | ================================================================
-::rl_resizewin | h w --   (se llama con: sh sw rl_resizewin)
-    rl_w =? ( swap rl_h  =? ( 2drop ; ) swap ) 'rl_w ! 'rl_h !
+::rl_resizewin | w h -- 
+    rl_h =? ( swap rl_w =? ( 2drop ; ) swap ) 
+	'rl_h ! 'rl_w !
     1 'camDirty !
 	rl_destroy_fwd
 	rl_destroy_bloom rl_destroy_ao rl_destroy_ldr rl_destroy_gbuffer  

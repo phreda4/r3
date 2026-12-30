@@ -347,7 +347,7 @@
 
 |-------------------------------------
 :viewresize
-	sh sw rl_resizewin
+	sw sh rl_resizewin
 	fixFontResize ;
 
 | sol: direccion HACIA el sol, color, intensidad (da tambien la direccion de las sombras)

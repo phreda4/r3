@@ -1,8 +1,0 @@
-r3 compiler 4 ir
-target: WIN
-words:1558 tokens:26771
-instructions: 28065 -> 24287
-blocks: 4986 in registers, 0 failed
-label states: 841 defined, 491 with a window of registers
-fast words: 398 , calls in registers: 2119
-> words 1558  instructions 28065 -> 24287  blocks in registers 4986 (0 failed)
