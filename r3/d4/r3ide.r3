@@ -11,6 +11,7 @@
 #msg * 1024		| message: it has its own line, only when there is something to say
 #errsig		| hash of the message of the last error: it stays, the others go with the next key
 #msgsig		| hash of the message on screen
+#warnsig	| hash of the last warning message: yellow
 #possig		| hash of the position and mode on screen
 #refit		| redraws left to bring the cursor back into view (the editor changed its height)
 
@@ -146,7 +147,7 @@
 :msgline | --
 	'msg c@ $ff and 0? ( drop ; ) drop
 	1 flxS .reset fhome
-	'msg simplehash errsig =? ( bgRd fBk ) drop
+	'msg simplehash errsig =? ( bgRd fBk ) warnsig =? ( .BYellow fBk ) drop
 	'msg .write .eline ;
 
 :coderror | error -- ; msg is written directly, not through the console buffer
@@ -171,7 +172,8 @@
 	mark 'msg 'here !
 	cnttok cntdef cntinc " OK | inc:%d words:%d tokens:%d" ,print
 	filewarns 1? ( dup " | warnings:%d (F7)" ,print ) drop
-	,eol empty ;
+	,eol empty
+	filewarns 1? ( 'msg simplehash 'warnsig ! ) drop ;
 
 :checkres | --
 	error 1? ( coderror ; ) drop codeok ;
@@ -200,11 +202,13 @@
 	codeerr? 1? ( drop ; ) drop
 	filewarns 0? ( drop "no warnings in this file" 'msg strcpy ; )
 	wcur over >=? ( drop 0 ) 'wcur !
-	cntwarn over - wcur + 3 << 'warns + @		| n entry
+	cntwarn over - wcur + 3 <<				| n off
+	dup 'warnpos + @ fuente + tuiecursor!	| the token that causes it
+	'warns + @								| n entry
 	dup $ff and r3warnmsg swap 8 >>				| n msg dic
-	dup @ 40 >>> fuente + tuiecursor!
 	r3wordname rot wcur 1+				| msg name n i
 	"warning %d/%d %w : %s" sprint 'msg strcpy
+	'msg simplehash 'warnsig !
 	1 'wcur +! ;
 
 |--- F3 Rx: the stack of a word, token by token

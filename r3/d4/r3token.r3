@@ -523,6 +523,22 @@
 #finself * 100	| 1 : the path of this ; calls the word itself
 #recok			| 1 : recursive word with a path without recursion
 #ntk			| address of the token after the current one
+#ppos * 128		| source position of the first cause , by warning type
+#bpos * 512		| position of each open (
+#rr				| R depth for the warnings : continuations don't count
+#brs * 128		| rr at each open (
+#bxr * 128		| rr when the block is left
+#rstk * 512		| rr saved by each [
+#rstk> 'rstk
+#finpos * 400	| position of each ;
+
+:tkpos | -- pos ; position in src of the current token
+	ntk 8 - @ 40 >>> ;
+
+:setpend | pos type -- ; the first cause of each type in the word
+	1 over 1- << pend and? ( 3drop ; )
+	pend or 'pend !
+	3 << 'ppos + ! ;
 #fmtn			| values asked by the format string that the word returns
 #wfmt * $10000	| the same , by number of word
 #nosig			| 1 : calls a word without static signature
@@ -561,7 +577,7 @@
 	0 'flag !
 	'sst 'sst> !		| stack
 	0 'pano ! 0 'cano ! 0 'cntfin !
-	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! 0 'doubt ! -1 'prevtok ! 0 'pend ! 'bdepth 'bdepth> ! -1 'regA ! -1 'regB !
+	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! 0 'doubt ! -1 'prevtok ! 0 'pend ! 'bdepth 'bdepth> ! 0 'rr ! 'rstk 'rstk> ! -1 'regA ! -1 'regB !
 	0 'selfn ! 'bself 'bself> ! 0 'nosig ! 0 'fmtn ! 0 'exres ! o.reset ;
 
 :pushvar
@@ -654,7 +670,8 @@
 	neg 'deltaD +!
 	;
 :.;
-	|drop
+	rr 1? ( tkpos 8 setpend ) drop
+	tkpos cntfin 2 << 'finpos + d!
 	pano 1? ( 2drop ; ) 2drop
 	deltaD $ff and 8 << 
 	usoD $ff and or 8 << 
@@ -670,6 +687,9 @@
 	pushself
 	0 prevtok 13 >=? ( 25 <=? ( nip 1 swap ) ) drop
 	bdepth> 'bdepth - 2 >> 'bif + c!
+	tkpos bdepth> 'bdepth - 'bpos + d!
+	rr bdepth> 'bdepth - 2 >> 'brs + c!
+	rr bdepth> 'bdepth - 2 >> 'bxr + c!
 	deltaD bdepth> d!+ 'bdepth> !
 	pushvar ;
 
@@ -678,15 +698,32 @@
 	bdepth> 'bdepth =? ( drop ; ) 4 - dup 'bdepth> ! d@
 	prevtok 7 =? ( 2drop ; ) drop
 	deltaD =? ( drop ; ) drop
-	pend 2 or 'pend ! ;
+	tkpos 2 setpend ;
+
+| a ( ) block that goes on must leave R as it was at the (
+:chkblockR | --
+	bdepth> 'bdepth =? ( drop ; ) 'bdepth - 2 >> 1-
+	prevtok 7 <>? (
+		over 'brs + c@ rr <>? ( tkpos 8 setpend ) drop ) drop
+	'bxr + c@ 'rr ! ;
+
+:inloop? | -- 0/1 ; some outer block is a loop
+	0 bdepth> 'bdepth - 2 >> 1-
+	( 1? 1- dup 'bif + c@ 0? ( rot drop 1 -rot ) drop ) drop ;
+
+:chkempty | --
+	prevtok 8 <>? ( drop ; ) drop
+	inloop? 1? ( tkpos 10 setpend ) drop ;
 
 :chkcond | tok -- ; a block that is not a loop needs a conditional before its (
 	8 >> $ffffff and 1? ( drop ; ) drop
 	bdepth> 'bdepth =? ( drop ; ) 'bdepth - 2 >> 1- 'bif + c@ 1? ( drop ; ) drop
-	pend 64 or 'pend ! ;
+	bdepth> 'bdepth - 4 - 'bpos + d@ 7 setpend ;
 
 :.)
 	chkcond
+	chkempty
+	chkblockR
 	chkblock
 	popself
 	popblk ;
@@ -694,29 +731,33 @@
 	drop
 	pushself
 	pushvar 1 'pano +! 1 'cano +!
-	0 'usoD ! 0 'deltaD ! ;		| measure the anonymous word alone
+	0 'usoD ! 0 'deltaD !
+	rr rstk> d!+ 'rstk> ! 0 'rr ! ;		| measure the anonymous word alone
 :.]
 	drop
 	popself
 	usoD 'cuse ! deltaD 1- 'cdel !	| the ] itself counts the address it pushes
+	rstk> 'rstk >? ( 4 - dup d@ 'rr ! dup 'rstk> ! ) drop
 	popvar -1 'pano +! 1 'deltad +! ; | push adr
 
 | a continuation ( pushed with >r ) must take one cell at most and leave the same
 :badcont | use delta --
-	1? ( 2drop pend 4 or 'pend ! ; ) drop
-	1 >? ( pend 4 or 'pend ! ) drop ;
+	1? ( 2drop tkpos 3 setpend ; ) drop
+	1 >? ( tkpos 3 setpend ) drop ;
 
 :chkcont | -- ; the token is >r
 	prevtok
-	11 =? ( drop cuse cdel badcont ; )
+	11 =? ( drop -1 'rr +! cuse cdel badcont ; )
 	3 <>? ( drop ; ) drop
 	lastdircode -? ( drop ; ) nro>dic
 	dup @ 1 and? ( 2drop ; ) drop	| a variable
+	-1 'rr +!
 	8 + @ dup $ff and swap 48 << 56 >> badcont ;
 :.??
-	|dup 8 - @ 
+	dup 8 >> $ffffffff and 0? ( tkpos 11 setpend ) drop	| no jump : no ( ) uses it
 	24 << 32 >> over + 8 - 		| go to )
 	@ 8 >> $ffffff and 0? ( drop ; ) drop	| IF -> do nothing
+	bdepth> 'bdepth >? ( rr over 'bdepth - 2 >> 1- 'bxr + c! ) drop
 	dropvar pushvar ; 						| WHILE -> copy stack
 ##exstrict 0	| 1: error when the vectors of an ex table have different stack delta
 #vuse #vdel #vcnt #vbad #curdic
@@ -731,11 +772,18 @@
 |   type 6 = a literal number is used as address by @ or ! (and variants)
 |   type 7 = a ( ) block that is not a loop and does not follow a conditional
 ##cntwarn
+|   type 8 = the return stack is unbalanced ( at a ; or at the ) of a block )
+|   type 10 = an empty ( ) inside a loop
+|   type 11 = a conditional without a ( ) block
+|   type 12 = a definition with the name of a base word : it can't be called
 ##warns * 2048
+##warnpos * 2048	| position in src of each warning
 
 :addwarn | type -- ; one for each word and type
+	cntwarn 255 >? ( 2drop ; ) drop
+	dup 3 << 'ppos + @ cntwarn 3 << 'warnpos + !
 	curdic 8 << or
-	cntwarn 255 >? ( 2drop ; )
+	cntwarn
 	1? ( dup 1- 3 << 'warns + @ pick2 =? ( 3drop ; ) drop )
 	3 << 'warns + !
 	1 'cntwarn +! ;
@@ -745,6 +793,10 @@
 	7 =? ( drop "a ( ) block without a conditional" ; )
 	4 =? ( drop "the boot leaves values on the stack" ; )
 	5 =? ( drop "the boot takes values from an empty stack" ; )
+	8 =? ( drop "the return stack is unbalanced" ; )
+	10 =? ( drop "an empty ( ) inside a loop" ; )
+	11 =? ( drop "a conditional without a ( ) block" ; )
+	12 =? ( drop "redefines a base word, it can't be called" ; )
 	2 =? ( drop "a ( ) block changes the stack depth" ; )
 	3 =? ( drop "the continuation changes the stack" ; )
 	drop "its ; leave different stack" ;
@@ -759,6 +811,7 @@
 :chkboot | -- ; the boot starts and ends with an empty stack
 	curdic r3boot? 0? ( drop ; ) drop
 	usoD 1? ( 5 addwarn ) drop
+	tkpos 32 'ppos + !		| type 4 : at the last token
 	deltaD 0 >? ( 4 addwarn ) drop ;
 
 :vecinfo | tok --	; stack effect of one vector of the table
@@ -816,7 +869,7 @@
 :o.lose
 	0 'ovn ! 1 'olost ! ;
 :o.push | v --
-	ovn 31 >? ( drop o.lose 0 'ovn ! ) 3 << 'ov + ! 1 'ovn +! ;
+	ovn 31 >? ( drop o.lose 0 ) 3 << 'ov + ! 1 'ovn +! ;
 :o.pop | -- v
 	ovn 0? ( drop olost 1? ( drop 0 ; ) drop opar 8 << 7 or 1 'opar +! ; )
 	1- dup 'ovn ! 3 << 'ov + @ ;
@@ -1013,7 +1066,7 @@
 :chkmem | ntok -- ntok ; 73 = @ ... 92 = D+! ; 0 1 = number
 	73 <? ( ; ) 92 >? ( ; )
 	prevtok -? ( drop ; ) 1 >? ( drop ; ) drop
-	pend 32 or 'pend ! ;
+	tkpos 6 setpend ;
 
 ::tokeninfo | tok --
 |	debuginfo
@@ -1021,7 +1074,7 @@
 	dup r3ainfo
 	c@+ deltaD swap - neg 0 max usoD max 'usoD !
 	c@+ 'deltaD +!
-	c@+ 'deltaR +!
+	c@+ dup 'deltaR +! 'rr +!
 	c@ $ff and flag or 'flag !
 |	usoD deltaD " d:%d u:%d " .println
 	chkmem
@@ -1038,15 +1091,17 @@
 	cntfin 2 <? ( drop ; ) drop
 	exunk doubt or 1? ( drop ; ) drop		| ex with unknown effect , here or in a called word : can't compare
 	recok 0? ( drop curdic @ $20 and? ( drop ; ) ) drop	| recursive without a base path: unknown
-	'finlist @ $ff00ff and 'finm !	| deltaD and deltaR (use may differ)
+	'finlist @ $ff0000 and 'finm !	| deltaD (use may differ , R has its own warning)
 	'finlist 8 + cntfin 1- ( 1? 1- swap
-		@+ $ff00ff and finm <>? ( 
+		@+ $ff0000 and finm <>? ( 
+			over 'finlist - 3 >> 1- 2 << 'finpos + d@ 'ppos 8 + !
 			1 addwarn ) drop
 		swap ) 2drop ;
 
 :walk | dic --
 	dup 'selfdic ! toklen ( 1? 1- swap
 		@+ over 'ntk ! tokeninfo
+		usoD 1? ( tkpos 5 setpend ) drop
 		swap ) 2drop ;
 
 :basefin | -- adr/0 ; the first ; reached without calling the word itself
@@ -1099,8 +1154,8 @@
 		chkboot
 		) drop
 	exunk doubt or curdic wdoubt> c!
-	pend 32 and? ( 6 addwarn ) drop
-	pend 64 and? ( 7 addwarn ) drop
+	pend 32 and? ( 6 addwarn ) 64 and? ( 7 addwarn ) drop
+	pend 128 and? ( 8 addwarn ) 512 and? ( 10 addwarn ) 1024 and? ( 11 addwarn ) drop
 |	usoD deltaD " d:%d u:%d " .println .cr
 	| store in dic
 	flag 8 << 'flag !
@@ -1126,7 +1181,15 @@
 	drop
 	;
 	
+:chkbase | dic -- dic
+	dup r3boot? 1? ( drop ; ) drop
+	dup @ 40 >>> src + dup c@ $ff and 33 <? ( 2drop ; ) drop ?base 0? ( drop ; ) drop
+	dup 'curdic !
+	dup @ 40 >>> 'ppos 96 + !
+	12 addwarn ;
+
 :StaticStackAnalisis
+	chkbase
 	dup @ 1 and? ( drop anadata ; ) drop anacode ;
 	
 :sighash | -- h ; signatures and marks of all the words

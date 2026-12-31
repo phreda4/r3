@@ -16,17 +16,18 @@
 	dup "-os" = 1? ( 2drop cli.next setos ; ) drop
 	cli.onefile ;
 
-:warn | dic<<8|type --
-	dup $ff and swap 8 >>		| type dic
-	all 0? ( drop dic< <? ( 2drop ; ) dup ) drop
+:warn | n --
+	dup 3 << 'warns + @
+	dup $ff and swap 8 >>		| n type dic
+	all 0? ( drop dic< <? ( 3drop ; ) dup ) drop
 	1 'nwarn +!
-	dup @ 40 >>> src + cli.fname r3loc
+	rot 3 << 'warnpos + @ src + cli.fname r3loc
 	r3wordname swap r3warnmsg swap	| msg name
 	loccol locline 'locname "%s:%d:%d: warning: %w: %s" .printlf ;
 
 :check | -- code
 	cli.fname cli.load 0? ( drop "FAIL errors:1" .printlf 1 ; ) drop
-	0 ( cntwarn <? dup 3 << 'warns + @ warn 1+ ) drop
+	0 ( cntwarn <? dup warn 1+ ) drop
 	nwarn cnttok cntdef cntinc
 	"OK inc:%d words:%d tokens:%d errors:0 warnings:%d" .printlf
 	wfail nwarn 0? ( nip ; ) drop ;
