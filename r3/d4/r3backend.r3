@@ -28,11 +28,27 @@
 ::bk.gen | target -- "script"/0 ; solo WIN y LIN
 	2 <? ( drop "r3/d4/exegen/genx64.r3" ; ) drop 0 ;
 
+|WIN| #bk.r3 "r3"
+|LIN| #bk.r3 "./r3lin"
+|MAC| #bk.r3 "./r3mac"
+|RPI| #bk.r3 "./r3rpi"
+|HAI| #bk.r3 "./r3hai"
+
+|WIN| ##bk.genlog ""		| sys has no shell in Windows: no redirection
+|LIN| ##bk.genlog "> mem/genx64.log 2>&1"
+|MAC| ##bk.genlog "> mem/genx64.log 2>&1"
+|RPI| ##bk.genlog "> mem/genx64.log 2>&1"
+|HAI| ##bk.genlog "> mem/genx64.log 2>&1"
+
 ::bk.ok? | target -- 0/1 ; there is a backend for the target
 	2 bk.f c@ 0? ( ; ) drop 1 ;
 
 ::bk.container | target term -- str ; asm file of the container
 	1 and? ( drop 1 bk.f ; ) drop 0 bk.f ;
+
+::bk.gencmd | suffix target term out -- str/0 ; command line of genx64
+	>r over bk.gen 0? ( r> drop nip nip nip ; )
+	>r bk.container r> r> -rot 'bk.r3 "%s %s %s %s%s" sprint ;
 
 ::bk.cmd | target -- str
 	2 bk.f ;

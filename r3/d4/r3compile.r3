@@ -16,9 +16,9 @@
 |RPI| #nul " > /dev/null"
 |HAI| #nul " > /dev/null"
 
-##oname #verbose #hostos #usegen
+##oname #verbose #hostos
 #oldmenu * 1024 #lenmenu
-#oldopt * 64 #lenopt
+#oldopt * 128 #lenopt
 #sumbuf * 512
 
 |---- arguments
@@ -36,7 +36,7 @@
 	dup "-unroll" = 1? ( 2drop 1 'bo.unroll ! ; ) drop
 	dup "-term" = 1? ( 2drop 1 'bo.term ! ; ) drop
 	dup "-align" = 1? ( 2drop 1 'bo.align ! ; ) drop
-	dup "-genx64" = 1? ( 2drop 1 'usegen ! ; ) drop
+	dup "-genx64" = 1? ( 2drop 1 'bo.genx64 ! ; ) drop
 	dup "-v" = 1? ( 2drop 1 'verbose ! ; ) drop
 	cli.onefile ;
 
@@ -95,10 +95,9 @@
 	redir oname bo.target bo.term bk.container bo.target bk.cmd "%s %s %s%s" sprint sys ;
 
 :asmgen | -- ok
-	usegen 0? ( ; ) drop
-	bo.target bk.gen 0? ( ; )
-	redir swap oname swap bo.target bo.term bk.container swap 'r3exe
-	"%s %s %s %s%s" sprint sys
+	bo.genx64 0? ( ; ) drop
+	redir bo.target bo.term oname bk.gencmd 0? ( ; )
+	sys
 	oname filexist 0? ( "genx64 failed, using the script of asm/" .printlf ; ) ;
 
 :dbin | -- ok

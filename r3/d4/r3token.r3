@@ -522,6 +522,9 @@
 #bself> 'bself
 #finself * 100	| 1 : the path of this ; calls the word itself
 #recok			| 1 : recursive word with a path without recursion
+#ntk			| address of the token after the current one
+#fmtn			| values asked by the format string that the word returns
+#wfmt * $10000	| the same , by number of word
 #nosig			| 1 : calls a word without static signature
 #wnosig * $10000	| 1 : recursive word whose ; disagree , no static signature
 
@@ -559,7 +562,7 @@
 	'sst 'sst> !		| stack
 	0 'pano ! 0 'cano ! 0 'cntfin !
 	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! 0 'doubt ! -1 'prevtok ! 0 'pend ! 'bdepth 'bdepth> ! -1 'regA ! -1 'regB !
-	0 'selfn ! 'bself 'bself> ! 0 'nosig ! 0 'exres ! o.reset ;
+	0 'selfn ! 'bself 'bself> ! 0 'nosig ! 0 'fmtn ! 0 'exres ! o.reset ;
 
 :pushvar
 	deltaD $ff and 8 << 
@@ -613,16 +616,30 @@
 :inherit | dic -- dic ; the doubt of a called word passes to this one ( only for the warnings )
 	dup wdoubt> c@ 1? ( 1 'doubt ! ) drop ;
 
+:fmtret | n -- n' ; a format followed by ; is not used here : the word returns it
+	ntk @ $ff and 7 <>? ( drop ; ) drop
+	fmtn max 'fmtn ! 0 ;
+
+:fmtuse | n -- ; values that a returned format will ask for
+	0? ( drop ; )
+	deltaD over - neg 0 max usoD max 'usoD !
+	neg 'deltaD +! ;
+
+:fmtcall | dic -- ; a call to a word that returns a format
+	dic - 4 >> 'wfmt + c@
+	ntk @ $ff and 7 =? ( drop fmtn max 'fmtn ! ; ) drop	| returned again
+	fmtuse ;
+
 :.code 
 	|dup 8 - @
 	tok>dic inherit
 	selfdic =? ( 1 'selfn +! )
 	dup dic - 4 >> 'wnosig + c@ 1? ( 1 'nosig ! ) drop
 	dup @ 8 >> $ff and flag or 'flag !	| copy flags2 from called word
-	8 + @ 								| get info2 from word
+	dup 8 + @ 							| get info2 from word
 	dup $ff and deltaD swap - neg 0 max usoD max 'usoD !
 	48 << 56 >> 'deltaD +!
-	;
+	fmtcall ;							| a returned format is used here
 	
 :.acode 
 	|dup 8 - @ 
@@ -632,7 +649,7 @@
  	|dup 8 - @ 
 	8 >> $ffffffff and strm + | string
 |	dup .write .cr
-	strusestack 
+	strusestack fmtret
 	deltaD over - neg 0 max usoD max 'usoD !
 	neg 'deltaD +!
 	;
@@ -905,7 +922,7 @@
 #vbadv #vcn
 :vcand1 | code --
 	nro>dic dup @ 1 and? ( 2drop 1 'vbadv ! ; ) drop
-	dup r3nosig? over r3unproven? or 1? ( 2drop 1 'vbadv ! ; ) drop
+	dup r3nosig? over r3unproven? or over dic - 4 >> 'wfmt + c@ or 1? ( 2drop 1 'vbadv ! ; ) drop
 	8 + @ dup $ff and exuse max 'exuse !
 	48 << 56 >>
 	vcn 0? ( drop 'exdel ! 1 'vcn ! ; ) drop
@@ -934,7 +951,7 @@
 	4 =? ( drop o.exvar ; ) 6 =? ( drop o.exvar ; )
 	1 <>? ( 2drop 1 'unpr ! o.lose ; ) drop
 	8 >> nro>dic
-	dup r3nosig? over r3unproven? or 1? ( 2drop 1 'unpr ! o.lose ; ) drop
+	dup r3nosig? over r3unproven? or over dic - 4 >> 'wfmt + c@ or 1? ( 2drop 1 'unpr ! o.lose ; ) drop
 	dup dic - 4 >> 'lastdircode !	| the vector that really runs
 	8 + @ dup $ff and swap 48 << 56 >> o.effect ;
 
@@ -961,16 +978,23 @@
 	109 =? ( drop oB o.push ; )
 	o.std ;
 
+:o.drop | n --
+	( 1? 1- o.pop drop ) drop ;
+:o.fmtlit | n --
+	ntk @ $ff and 7 =? ( 2drop ; ) drop o.drop ;
+:o.fmtcall | dic --
+	dic - 4 >> 'wfmt + c@ o.fmtlit ;
+
 :o.tok | tok ntok --
 	25 >? ( nip o.prim ; )
 	13 >=? ( nip o.cond ; )
 	0? ( 2drop 0 o.push ; )
 	1 =? ( 2drop 0 o.push ; )
 	4 =? ( drop 8 >> $ffffff and 8 << 4 or o.push ; )
-	2 =? ( drop tok>dic dup r3unproven? 1? ( 1 'unpr ! ) drop 8 + @ dup $ff and swap 48 << 56 >> o.effect ; )
+	2 =? ( drop tok>dic dup r3unproven? 1? ( 1 'unpr ! ) drop dup 8 + @ dup $ff and swap 48 << 56 >> o.effect o.fmtcall ; )
 	3 =? ( drop 8 >> $ffffff and 8 << 1 or o.push ; )
 	5 =? ( drop 8 >> $ffffff and 8 << 3 or o.push ; )
-	6 =? ( drop 8 >> $ffffffff and strm + strusestack ( 1? 1- o.pop drop ) drop ; )
+	6 =? ( drop 8 >> $ffffffff and strm + strusestack o.fmtlit ; )
 	nip
 	8 =? ( drop o.open ; )
 	9 =? ( drop o.close ; )
@@ -1022,7 +1046,7 @@
 
 :walk | dic --
 	dup 'selfdic ! toklen ( 1? 1- swap
-		@+ tokeninfo
+		@+ over 'ntk ! tokeninfo
 		swap ) 2drop ;
 
 :basefin | -- adr/0 ; the first ; reached without calling the word itself
@@ -1059,9 +1083,11 @@
 	resetinfo
 	dup 'curdic !
 	0 over wdoubt> c!
+	dup dic - 4 >> 'wfmt + 0 swap c!
 	0 over wunpr> c!
 	dup walk
 	recfix
+	fmtn curdic dic - 4 >> 'wfmt + c!
 	recok curdic @ $20 nand? ( swap drop 1 swap ) drop
 	cntfin 0? ( swap drop 0 swap ) drop
 	1? ( swap recchk swap ) drop

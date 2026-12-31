@@ -7,7 +7,7 @@
 |   1 PLAIN          r3plain.r3         source -> mem/plain.r3
 |   2 MACHINE CODE   plain.r3 -> executable
 |     a generate asm   r3comp4.r3   -> asm/code.asm asm/data.asm asm/set.asm
-|     b assemble       script of asm/ (see r3backend.r3: container, assembler)  -> executable
+|     b assemble       script of asm/, or genx64 (see r3backend.r3)  -> executable
 |     c run
 |
 | options (buildopt.r3) are saved in mem/build.mem
@@ -47,7 +47,7 @@
 	0? ( drop "mem/plain.r3" load ; )
 	1 =? ( drop "asm/code.asm" load ; )
 	2 =? ( drop "asm/data.asm" load ; )
-	drop "mem/bin.log" load "mem/asm.log" load "mem/plain.log" load ;	| the last stage first
+	drop "mem/genx64.log" load "mem/bin.log" load "mem/asm.log" load "mem/plain.log" load ;	| the last stage first
 
 #pcr 0
 
@@ -164,17 +164,35 @@
 :binfail | "message" -- 0
 	2 sum! 2 fail ;
 
+#genok 0
+
+:asmgen | -- ok ; assemble with genx64 if the option is on
+	bo.genx64 0? ( ; ) drop
+	'bk.genlog bo.target bo.term bo.target bk.out bk.gencmd 0? ( ; )
+	sys
+	bo.target bk.out filexist ;
+
+:asmscript
+	bo.target bk.out bo.target bo.term bk.container bo.target bk.cmd "%s %s %s" sprint sys ;
+
+:usegen? | -- 0/1 ; genx64 is on and works for the target
+	bo.genx64 0? ( ; ) drop bo.target bk.gen 1? ( drop 1 ; ) ;
+
+:asmvia | -- str
+	usegen? 0? ( drop "" ; ) drop
+	genok 1? ( drop "  genx64" ; ) drop "  (genx64 failed, used the script)" ;
+
 :dbin | -- ok
 	bo.target bk.ok? 0? ( drop bo.target bo.osname "no assembler for the target %s" sprint binfail ; ) drop
 	bo.target bo.term bk.container filexist 0? ( drop
 		bo.target bo.term bk.container "container not found: %s" sprint binfail ; ) drop
-	bo.target bk.out delete "mem/bin.log" delete
+	bo.target bk.out delete "mem/bin.log" delete "mem/genx64.log" delete
 	tstart sysrun
-	bo.target bk.out bo.target bo.term bk.container bo.target bk.cmd "%s %s %s" sprint sys
+	asmgen dup 'genok ! 0? ( asmscript ) drop
 	.reterm
 	2 tdone
 	bo.target bk.out fileinfo 0? ( drop "the assembler failed, see the log" binfail ; ) drop
-	fileisize 10 >> bo.target bk.out "%s  %d KB" sprint 2 sum!
+	fileisize 10 >> asmvia swap bo.target bk.out "%s  %d KB%s" sprint 2 sum!
 	2 okst ;
 
 :drun | -- ok
@@ -223,10 +241,10 @@
 	sysrun "mem/plain.r3" r3run backtui ;
 
 |---- options changed: the stages that depend on them are stale
-#lopt 0 0 0 0 0 0 0 0	| the options of the last frame ( same order as bo.* )
+#lopt 0 0 0 0 0 0 0 0 0	| the options of the last frame ( same order as bo.* )
 
 :lcopy
-	0 ( 8 <? dup 3 << dup 'bo.target + @ swap 'lopt + ! 1+ ) drop ;
+	0 ( 9 <? dup 3 << dup 'bo.target + @ swap 'lopt + ! 1+ ) drop ;
 
 :chg? | 'var 'last -- 0/1 ; the option changed ( remember it )
 	over @ over @ =? ( 3drop 0 ; )
@@ -240,11 +258,12 @@
 	'bo.unroll 'lopt 24 + chg?	1? ( 0 stale tuR! ) drop
 	'bo.bigbuf 'lopt 56 + chg?	1? ( 0 stale tuR! ) drop
 	'bo.align 'lopt 48 + chg?	1? ( 1 stale tuR! ) drop
-	'bo.term 'lopt 40 + chg?	1? ( 2 stale tuR! ) drop ;
+	'bo.term 'lopt 40 + chg?	1? ( 2 stale tuR! ) drop
+	'bo.genx64 'lopt 64 + chg?	1? ( 2 stale tuR! ) drop ;
 
 |---- focus by panel: Tab / Shift+Tab change panel, up / down move inside the first four
-|     widgets of each panel, in draw order: Target 0-4, Inline 5-9, Budget 10-14, Machine code 15-16, Output 17
-#pstart 0 5 10 15 17 18
+|     widgets of each panel, in draw order: Target 0-4, Inline 5-9, Budget 10-14, Machine code 15-17, Output 18
+#pstart 0 5 10 15 18 19
 
 :pstart@ | n -- id
 	3 << 'pstart + @ ;
@@ -309,6 +328,7 @@
 	1 1 flpad
 	'bo.term "terminal safe" tuCheck
 	'bo.align "align loops" tuCheck
+	'bo.genx64 "genx64 (no fasm)" tuCheck
 	fDi fhome
 	bo.target bk.ok? 0? ( drop "no assembler for this target" tuLabel fTx ; ) drop
 	bo.target bo.term bk.container tuLabel
@@ -338,6 +358,12 @@
 	3 =? ( drop fDi cn ssum@ lwrite fTx fcr ; )
 	drop fDi hnt lwrite fTx fcr ;
 
+:rowasm | -- ; the row of the assembler
+	"  b  assemble" "F4"
+	bo.target bk.ok? 0? ( drop "no assembler for this target" 2 srow ; ) drop
+	usegen? 1? ( drop bo.target bo.term bk.container "genx64  via %s" sprint 2 srow ; ) drop
+	bo.target bk.cmd bo.target bo.term bk.container "%s  via %s" sprint 2 srow ;
+
 :panelPipeline
 	.wborde tuWin $1 " Build " .wtitle
 	1 1 flpad fhome
@@ -345,9 +371,7 @@
 	"1  PLAIN" "F2" "source -> mem/plain.r3  ( constants, inline, dead code )" 0 srow
 	fx 4 + .col fMu "2  MACHINE CODE" .write fDi "   plain.r3 -> executable" .write fTx fcr
 	"  a  generate asm" "F3" genprog "%s -> asm/code.asm data.asm set.asm" sprint 1 srow
-	"  b  assemble" "F4"
-		bo.target bk.ok? 0? ( drop "no assembler for this target" ; ) drop
-		bo.target bk.cmd bo.target bo.term bk.container "%s  via %s" sprint 2 srow
+	rowasm
 	"  c  run" "F5" bo.target bk.run 3 srow ;
 
 :vtabone | n "name" --
