@@ -153,7 +153,7 @@ void main() {
     vec3 vExt = vec3(vSize) * (0.005 * vScl);
 
     vec3 vRd = vLocalPos - vRo;
-    vec3 ir  = sign(vRd) / max(abs(vRd), vec3(1e-7));
+    vec3 ir  = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(vRd, vec3(0.0))) / max(abs(vRd), vec3(1e-7));
     vec3 t0  = (-vExt - vRo) * ir;
     vec3 t1  = ( vExt - vRo) * ir;
     float tmin = max(max(max(min(t0.x,t1.x), min(t0.y,t1.y)), min(t0.z,t1.z)), 1e-5);
@@ -170,6 +170,10 @@ void main() {
 
     vec3 tmin3 = min(t0, t1);
     int axis = (tmin3.x>=tmin3.y && tmin3.x>=tmin3.z) ? 0 : (tmin3.y>=tmin3.z ? 1 : 2);   // cara por la que entra a la caja
+    if (max(max(tmin3.x, tmin3.y), tmin3.z) < 0.0) {       // camara dentro: eje dominante del rayo
+        vec3 a = abs(vRd);
+        axis = (a.x >= a.y && a.x >= a.z) ? 0 : (a.y >= a.z ? 1 : 2);
+    }
 
     ivec2 c  = clamp(ivec2(floor(e.x), floor(e.z)), ivec2(0), ivec2(itw, ith) - 1);
     ivec2 st = ivec2(d.x > 0.0 ? 1 : -1, d.z > 0.0 ? 1 : -1);
@@ -179,7 +183,7 @@ void main() {
     bool  down = d.y >= 0.0;
     float tin  = 0.0;
 
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < itw + ith; i++) {
         float tout = min(min(nt.x, nt.y), tend);
         float ya = e.y + d.y*tin, yb = e.y + d.y*tout;
         int lo = clamp(int(floor(min(ya, yb))), 0, iNF-1);
@@ -329,9 +333,9 @@ bool colTrace(vec3 e, vec3 d, float tend, out float th)
     vec2  nt = vec2(st.x > 0 ? float(c.x+1) - e.x : e.x - float(c.x),
                     st.y > 0 ? float(c.y+1) - e.z : e.z - float(c.y)) * dl;
     float tin = 0.0;
-    bool up = d.y >= 0.0;
+    bool down = d.y >= 0.0;
     th = 0.0;
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < g.x + g.z; i++) {
         float tout = min(min(nt.x, nt.y), tend);
         float ya = e.y + d.y*tin, yb = e.y + d.y*tout;
         int lo = clamp(int(floor(min(ya, yb))), 0, g.y-1);
@@ -340,8 +344,8 @@ bool colTrace(vec3 e, vec3 d, float tend, out float th)
         uint mask = (n >= 32) ? 0xFFFFFFFFu : (((1u << n) - 1u) << lo);
         uint m = cols[vOrg + c.y*g.x + c.x].x & mask;
         if (m != 0u) {
-            int cy = up ? findLSB(m) : findMSB(m);
-            float t = up ? (float(cy) - e.y)/d.y : (float(cy+1) - e.y)/d.y;
+            int cy = down ? findLSB(m) : findMSB(m);
+            float t = down ? (float(cy) - e.y)/d.y : (float(cy+1) - e.y)/d.y;
             th = (abs(d.y) < 1e-7) ? tin : clamp(t, tin, tout);
             return true;
         }
@@ -357,7 +361,7 @@ void main() {
     vec3 rd = normalize(vLd);
     vec3 ro = vLocalPos - rd * (2.0 * length(vExt));      // origen fuera de la caja, detras
 
-    vec3 ir = sign(rd) / max(abs(rd), vec3(1e-7));
+    vec3 ir = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(rd, vec3(0.0))) / max(abs(rd), vec3(1e-7));
     vec3 t0 = (-vExt - ro) * ir;
     vec3 t1 = ( vExt - ro) * ir;
     float tmin = max(max(max(min(t0.x,t1.x), min(t0.y,t1.y)), min(t0.z,t1.z)), 1e-5);

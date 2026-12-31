@@ -63,7 +63,8 @@
 |   c4 d4 e4 f4          notas: c4 = do central (midi 60); sin octava = octava 3; c#4 db4; un numero = midi
 |   ~                    silencio            [c4 d4]  un paso con dos notas    <c4 d4>  una por ciclo
 |   c4*2  c4/2           mas rapido / mas lento    c4!2  replica    c4@3  c4 _  pesos    c4?  al azar
-|   [c4 e4, g4]  {c4 e4 g4}  (c4 d4)  c4(3,8)  c4:3  c4^0.5   capas, acordes, azar, euclidiano, variante, volumen
+|   [c4 e4, g4]  {c4 e4 g4}  (c4 d4)  c4(3,8)  c4^0.5   capas, acordes, azar, euclidiano, volumen
+|   c4:3 (variante) se acepta pero aqui no cambia el sonido
 |   Un CICLO dura 4 pulsos a 'bpm' (240/bpm segundos): "c4 d4 e4 f4" son cuatro negras. Para melodias largas se
 |   escribe un compas por ciclo con <...>:   <[c4 d4 e4 f4] [g4@2 e4@2]>   (loop 1 repite)
 | REGISTROS: el registro B apunta al registro actual (la melodia en proceso o el sonido que

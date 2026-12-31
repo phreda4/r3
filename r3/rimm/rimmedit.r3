@@ -3,6 +3,7 @@
 | definitions, r3 colors); what is new is at the end of the file:
 |   uiTextArea | 'buf max --   multiline text box on your buffer (plain text)
 |   uiTextView | 'buf max --   same, read only (select and copy)
+|   uiTextEdit | 'buf max --   plain text with line numbers and status bar
 |   uiCodeEdit | 'buf max --   with r3 colors, line numbers and status bar
 |   uiEdit     | --            the internal document of edram/edload/edsave (as imedit)
 |   edtolf     | 'buf --       CR -> LF in place, to use the text out of the editor
@@ -634,6 +635,9 @@
 #modefind		| 1 = escribiendo el texto a buscar
 #rdonly			| 1 = editor de solo lectura
 
+::edfinding | -- flag ; not 0 while the text to find is being typed
+	modefind ;
+
 :findoff 0 'modefind ! ;
 :findmode 1 'modefind ! 0 'findpad c! ;
 :findgo findoff findnext ;
@@ -1046,6 +1050,9 @@
 
 ::uiTextView | 'buf max -- ; like uiTextArea but read only (select and copy with Ctrl-C)
 	4 edw ;
+
+::uiTextEdit | 'buf max -- ; like uiCodeEdit without the r3 colors: plain text, line numbers, status bar
+	2 edw ;
 
 ::uiCodeEdit | 'buf max -- ; code editor: r3 colors, line numbers, status bar (Ctrl-F find, Ctrl-D definition, Ctrl-L numbers, Ctrl-Z/Y undo/redo)
 	3 edw ;

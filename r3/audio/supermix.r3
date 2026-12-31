@@ -195,6 +195,7 @@
 ##outbuffer * 8192 | Final output buffer (16-bit samples)
 
 :vpan | v -- vl vr		| paneo de la voz en A: centro = ambos canales completos
+	0? ( dup ; )				| mudo o terminada (A ya no es la voz)
 	c.pan c@
 	0? ( drop dup ; )
 	+? ( 127 swap - over * 127 / swap ; )

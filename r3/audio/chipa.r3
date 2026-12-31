@@ -1,17 +1,15 @@
 | ChipA - strudel sudaca
 | PHREDA 2026
 
-^r3/lib/sdl2gfx.r3
 ^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmwid.r3
 ^r3/rimm/rimmedit.r3
 
 ^./gamesfx.r3
 
-^r3/lib/trace.r3
-
 #font1
 #font2
+
+#code * $10000	| texto del editor
 
 |------------
 |-----------
@@ -33,7 +31,7 @@
 #bpm 120
 
 :play
-	fuente trim dup c@ 0? ( 2drop ; ) drop
+	'code trim dup c@ 0? ( 2drop ; ) drop
 	trk swap bpm sfxtrkplay ;
 
 :stop
@@ -52,9 +50,11 @@
 :ap | --			| aplica los parametros si el ultimo widget cambio
 	uiEx? 1? ( trk sfxtrkapply ) drop ;
 
-#tkwave0 0 0
+:kh | -- ; alto de una perilla
+	80 'ch ! ;
+
 :gui
-	|font1 txfont
+	font1 txfont
 	uiStart
 	4 4 uiPad
 	$ffffff color
@@ -67,16 +67,14 @@
 	0.01 %w uiO
 	0.6 %w uiO $181818 color uiWinBox frect
 	font2 txfont
-	uiWinBox edwin 
-	edfocus
-	edcodedraw
+	'code $10000 uiTextEdit
 	
 	0.2 %w uiO $484848 color uiWinBox frect
 	stLink 
 	font1 txfont
 	
-	"BPM" uiLabel
-	20 300 'bpm uiSlideri 
+	"BPM" uiLabelC
+	kh 20 300 'bpm uiKnobi
 	uiEx? 1? ( trk bpm sfxtrkbpm ) drop
 	240.0 bpm / "%fsec" sprint uiLabelC
 	
@@ -93,22 +91,20 @@
 	
 	"* Instrument *" uiLabelC
 	"Wave" uiLabel
-	'tkwave0 'sfxtnames uiCombo 
-	uiEx? 1? ( tkwave0 t0 tkwave ! trk sfxtrkapply ) drop 
-	"Attack" uiLabel
-	0.0 1.0 t0 tka uiSliderf ap
-	"Decay" uiLabel
-	0.0 2.0 t0 tkd uiSliderf ap
-	"Sustain" uiLabel
-	0.0 1.0 t0 tks uiSliderf ap
-	"Release" uiLabel
-	0.0 3.0 t0 tkr uiSliderf ap
-	"Volume" uiLabel
-	0.0 2.0 t0 tkvol uiSliderf ap
-	"Curve" uiLabel
-	0 3 t0 tkcrv uiSlideri ap
-	"Detune" uiLabel
-	0.0 0.05 t0 tkdet uiSliderf ap
+	t0 tkwave 'sfxtnames uiCombo ap
+	2 uiCols
+	"Attack" uiLabelC "Decay" uiLabelC
+	kh 0.0 1.0 t0 tka uiKnobf ap
+	kh 0.0 2.0 t0 tkd uiKnobf ap
+	"Sustain" uiLabelC "Release" uiLabelC
+	kh 0.0 1.0 t0 tks uiKnobf ap
+	kh 0.0 3.0 t0 tkr uiKnobf ap
+	"Volume" uiLabelC "Curve" uiLabelC
+	kh 0.0 2.0 t0 tkvol uiKnobf ap
+	kh 0 3 t0 tkcrv uiKnobi ap
+	"Detune" uiLabelC "" uiLabelC
+	kh 0.0 0.05 t0 tkdet uiKnobf ap
+	1 uiCols
 	
 	debug2
 	
@@ -143,13 +139,24 @@
 [[a1 a2]*4]
 >}"
 	
+#escbusy 0
+
+:escmark | -- ; al apretar ESC: lo usa un combo abierto o la busqueda?
+	SDLkey <esc> <>? ( drop ; ) drop
+	uiPopup? edfinding or escbusy or 'escbusy ! ;
+
+:escexit | -- ; al soltar ESC: salir solo si nadie lo uso
+	escbusy 0 'escbusy !
+	1? ( drop ; ) drop exit ;
+
 :main
 	$0 cls
+	escmark
 	gui	
 	
 	SDLredraw
 	SDLkey
-	>esc< =? ( exit )
+	>esc< =? ( escexit )
 	<f1> =? ( play )
 	<f2> =? ( stop )
 	<f3> =? ( restart )
@@ -162,14 +169,10 @@
 ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||
 :
 	"Chipa" 1024 720 SDLinit
-	"media/ttf/Roboto-bold.ttf" 18 txload 'font1 ! |wicon 'font1 !
+	"media/ttf/Roboto-bold.ttf" 18 txload 'font1 !
 	"media/ttf/RobotoMono-Bold.ttf" 22 txload 'font2 !
 	
-	edram
-	
 	sfxinit0
-	
-	"" edloadmem
 	
 	'main SDLshow
 	SDLquit 

@@ -1,0 +1,14 @@
+Make plain.r3
+target: WIN
+inline: 7
+inline budget: x2
+unroll formats: 0
+big buffers: min 16383 (0 = no)
+loading r3/r3dv/demofwd.r3...
+tokenized
+def:2656 (2656) tok:25080 (25080) str:6483 (6483) m:210847
+generating...
+big buffers: 57664 bytes moved to free memory
+rounds of dead vars: 3
+> defs 2656 -> 765  dead vars 220
+done

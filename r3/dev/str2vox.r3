@@ -34,17 +34,6 @@
 	rot  24 >> $1f and 
 	;
 
-:get32p | v -- x y z 
-	dup 8 >> $1f and 24 <<
-	over 16 >> $1f and 12 << or
-	swap 24 >> $1f and or
-	;
-
-:get32c | v -- color-rgbM
-	dup 8 >> $1f and dup 3 << or 24 << swap 
-	dup 16 >> $1f and dup 3 << or 16 << swap
-	24 >> $1f and dup 3 << or 8 << or or ;
-
 | format 4byte token (dword) but ascii
 | col1 col2 atr mod poi lin box sph	(.....xxx)
 | put,erase,paint,???  				(...xx...)
@@ -55,6 +44,17 @@
 #p0 #p1
 #vm1 #vm2 #vm3 | modifications
 
+:get32p | v -- x y z 
+	dup 8 >> $1f and 24 <<
+	over 16 >> $1f and vsizey 1- swap - 0 max 12 << or
+	swap 24 >> $1f and vsizez 1- swap - 0 max or	
+	;
+
+:get32c | v -- color-rgbM
+	dup 5 >> $f8 and dup 5 >> or 24 << swap
+	dup 13 >> $f8 and dup 5 >> or 16 << swap
+	21 >> $f8 and dup 5 >> or 8 << or or ;
+	
 | jump table
 :i0 | color1
 	get32c 'vcolor1 ! ;

@@ -52,6 +52,8 @@
 #vibphase #vibspeedinc #vibamp
 #fltp #fltdp #fltw #fltwd #fltdmp #fltphp #flthp #flthpd #pp
 #iphase #period
+#fltwh #flthph	| corte de filtros con 32 bits de fraccion
+#ncnt #nval	| sample&hold del ruido
 
 #playing
 
@@ -83,14 +85,26 @@
 :fxOsc | fp -- v
 	p_wave 0 max 11 min 3 << 'fxwaves + @ ex ;
 
+| ruido: 32 valores nuevos por periodo, asi la frecuencia cambia el timbre
+:fxNoise | -- v
+	32 'ncnt +!
+	ncnt period >=? ( ncnt period mod 'ncnt ! 0 fxOsc 'nval ! ) drop
+	nval ;
+
+:fxWave | fp -- v
+	p_wave
+	3 =? ( 2drop fxNoise ; )
+	10 >=? ( 2drop fxNoise ; )
+	drop fxOsc ;
+
 |============================================================
 | DERIVACION DE PARAMETROS (reset)
 |============================================================
 :fxDeriveFreq
 	100.0 fxfreqmul / p_freq dup *. 0.001 + /. 'fperiod !
 	100.0 fxfreqmul / p_freqlimit dup *. 0.001 + /. 'fmaxperiod !
-	1.0 p_freqramp dup dup *. *. 0.01 *. - 'fslide !
-	p_freqdramp dup dup *. *. 0.0001 *. neg 'fdslide !
+	$100000000 p_freqramp dup dup *. *. 655 * - 'fslide !	| Q32
+	p_freqdramp dup dup *. *. 429497 *. neg 'fdslide !	| Q32
 	0.5 p_duty 2/ - 'sduty !
 	p_dutyramp neg 0.0005 *. 'sdutyramp !
 	0 'iphase ! ;
@@ -123,14 +137,14 @@
 
 :fxDeriveFilter
 	0.0 'fltp ! 0.0 'fltdp ! 0.0 'fltphp ! 0.0 'pp !
-	p_lpffreq dup dup *. *. 0.1 *. 'fltw !
-	1.0 p_lpframp 0.0001 *. + 'fltwd !
+	p_lpffreq dup dup *. *. 0.1 *. dup 'fltw ! 16 << 'fltwh !
+	$100000000 p_lpframp 429497 *. + 'fltwd !
 	1.0 p_lpfreso dup *. 20.0 *. +
 	5.0 swap /.
 	0.01 fltw + *.
 	0.8 min 'fltdmp !
-	p_hpffreq dup *. 0.1 *. 'flthp !
-	1.0 p_hpframp 0.0003 *. + 'flthpd ! ;
+	p_hpffreq dup *. 0.1 *. dup 'flthp ! 16 << 'flthph !
+	$100000000 p_hpframp 1288490 *. + 'flthpd ! ;
 
 ::fxReset
 	fxDeriveFreq
@@ -140,6 +154,7 @@
 	fxDeriveEnv
 	fxDeriveVib
 	fxDeriveFilter
+	$7fffffff 'ncnt ! 0 'nval !
 	1 'playing !
 	;
 
@@ -169,12 +184,12 @@
 :fxForceFadeOut
 	envstage 2 <? (
 		2 'envstage !
-		0 'envtime !
+		1.0 envvol 1.0 min - 200 *. 'envtime !	| sigue desde el volumen actual
 		200 'envlen2 !
 	) drop ;
 
 :fxSlide
-	fperiod fslide *. 'fperiod !
+	fperiod fslide 32 *>> 'fperiod !
 	fdslide 'fslide +!
 	fperiod fmaxperiod >? ( drop fmaxperiod 'fperiod !
 		p_freqlimit 1? ( fxForceFadeOut ) drop ; )
@@ -210,8 +225,8 @@
 	dup 'fltp ! 0.0 'fltdp ! ;
 	
 :fxLpRamp
-	fltwd 0? ( drop ; )
-	fltw *. 1.0 clamp0max 'fltw ! ;
+	p_lpframp 0? ( drop ; ) drop
+	fltwh fltwd 32 *>> $100000000 min dup 'fltwh ! 16 >> 'fltw ! ;
 	
 :fxFilterLP | s -- s'
 	fxLpRamp
@@ -224,8 +239,8 @@
 	drop fxFilterLP ;
 
 :fxHpRamp
-	flthpd 0? ( drop ; ) drop
-	flthp flthpd *. 0.00001 max 0.1 min 'flthp ! ;
+	p_hpframp 0? ( drop ; ) drop
+	flthph flthpd 32 *>> $19999999 min dup 'flthph ! 16 >> 'flthp ! ;
 
 :fxHighpass | s -- s'
 	fxHpRamp
@@ -240,11 +255,11 @@
 	fxSlide
 	fxRFPeriod int. 8 max 'period !
 	sdutyramp 'sduty +!
-	sduty 0.5 clamp0max 'sduty !
+	sduty 0.01 max 0.5 min 'sduty !
 	1 'iphase +!
 	iphase 
-	period >=? ( 0 'iphase ! )
-	period /. fxOsc
+	period >=? ( drop 0 dup 'iphase ! )
+	period /. fxWave
 	fltp 'pp !
 	fxLowpass
 	fxHighpass
@@ -263,7 +278,7 @@
 	|playing 0? ( drop fxmaxsamples ; ) drop
 	fxReset
 	'fxbuf 
-	0 ( fxmaxsamples <?
+	0 ( fxmaxsamples playing * <?
 		fxSample 2/ clamps16
 		rot over swap w!+ w!+ swap
 		1+ ) nip ;

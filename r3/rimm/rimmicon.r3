@@ -28,14 +28,14 @@
 :dRight 5 px 3 py 5 px 13 py 12 px 8 py triangle ;
 :dDown 3 px 5 py 13 px 5 py 8 px 12 py triangle ;
 :dLeft 11 px 3 py 11 px 13 py 4 px 8 py triangle ;
-:dUp 3 px 11 py 13 px 11 py 8 px 4 py triangle ;
+:diUp 3 px 11 py 13 px 11 py 8 px 4 py triangle ;
 :dPlus
 	8 px 3 py 2 sc 12 sc rect
 :dMinus
 	3 px 8 py 12 sc 2 sc rect ;
 
 | new, edit, delete, cut, copy, paste, paint, erase, view
-#icons 'dChk 'dX 'dRight 'dDown 'dLeft 'dUp 'dPlus 'dMinus
+#icons 'dChk 'dX 'dRight 'dDown 'dLeft 'diUp 'dPlus 'dMinus
 
 ::ICCHK 0 ; ::ICX 1 ; ::ICRIGHT 2 ; ::ICDOWN 3 ; 
 ::ICLEFT 4 ; ::ICUP 5 ; ::ICPLUS 6 ; ::ICMINUS 7 ;

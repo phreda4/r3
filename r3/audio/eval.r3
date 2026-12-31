@@ -17,8 +17,10 @@
 |
 | API
 |   process | "str" --         parsea a ##tokens
+|   processmax | "str" 'buf max -- bytes   como processat, con un buffer de max bytes (hasta $8000)
 |   eval    | --              eventos del ciclo ##ccycle -> ##stack (la limpia antes)
 |   processat | "str" 'buf -- bytes     parsea a otro buffer (devuelve los bytes usados)
+|                                   el buffer es de 16 KB; los nodos que no entran se descartan
 |   evalat  | 'buf cycle --   eventos del ciclo cycle del arbol de 'buf -> ##stack (no la limpia)
 |   evento (64 bits): nota(8) variante(8) volumen(8) <<32 | start(16)<<16 | dur(16)
 |                     start y dur: fraccion del ciclo (65536 = 1 ciclo); volumen 0 = normal
@@ -30,7 +32,9 @@
 ##stack * $2000
 ##stack> 'stack
 
-:push stack> !+ 'stack> ! ;
+:push					| ev -- ; con ##stack lleno se descarta
+	stack> 'stack $2000 + >=? ( 2drop ; )
+	!+ 'stack> ! ;
 
 |--- arbol: nodos de 32 bytes
 |  0 c tipo (0 nota 1 seq 2 alt 3 capas 4 azar 5 silencio)  1 c nota  2 c variante  3 c volumen
@@ -109,7 +113,11 @@
 #tmp * $8000
 #tmp> 'tmp
 
-:cur>tmp1 tmp> 'cur 4 move 32 'tmp> +! ;
+#nleft			| nodos que todavia entran en el buffer del arbol
+
+:cur>tmp1
+	nleft 0? ( drop ; ) 1- 'nleft !
+	tmp> 'cur 4 move 32 'tmp> +! ;
 
 :kidsw | from -- sum		| suma de pesos de los nodos desde from hasta tmp>
 	0 swap
@@ -149,7 +157,8 @@
 :pitemend | --		| modificadores, velocidad y replica
 	pmods
 	mslow 0? ( drop 1.0 ) mfast swap /. c.rate d!
-	mrep ( 1? 1- cur>tmp1 ) drop ;
+	mrep 1 >? ( nleft 64 - 1 max min )		| las replicas dejan lugar a los grupos
+	( 1? 1- cur>tmp1 ) drop ;
 
 |--- notas
 #semi 9 11 0 2 4 5 7		| a b c d e f g
@@ -200,7 +209,8 @@
 	cc 48 - 0 9 in? ( drop curinit mint c.note c! pitemend ; ) drop
 	pp+ skiptok mrest pitemend ;
 
-::processat | "str" 'buf -- bytes
+::processmax | "str" 'buf max -- bytes
+	$8000 min 5 >> 1- 0 max 'nleft !	| el primero es la raiz
 	'pitem 'pitemx !
 	swap 'pp ! 'tbase !
 	tbase 32 + 'tokens> !
@@ -209,8 +219,11 @@
 	tbase 'cur 4 move
 	tokens> tbase - ;
 
+::processat | "str" 'buf -- bytes
+	$4000 processmax ;
+
 ::process | "str" --
-	'tokens processat drop ;
+	'tokens $8000 processmax drop ;
 
 |--- evaluacion
 |  tiempo interno: 1 ciclo = $100000000.  ev(s d node cyc): eventos del ciclo cyc del nodo en [s, s+d)
