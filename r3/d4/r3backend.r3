@@ -24,6 +24,10 @@
 :bk.f | target n -- str ; string n of the row of the target
 	swap 0 max 4 min 5 * + 'bk.tab swap n>>0 ;
 
+|------- genx64 ( r3/d4/exegen/ ): ensambla el mismo contenedor sin fasm ni ld
+::bk.gen | target -- "script"/0 ; solo WIN y LIN
+	2 <? ( drop "r3/d4/exegen/genx64.r3" ; ) drop 0 ;
+
 ::bk.ok? | target -- 0/1 ; there is a backend for the target
 	2 bk.f c@ 0? ( ; ) drop 1 ;
 

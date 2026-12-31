@@ -2,7 +2,8 @@
 | same stages as r3build: r3plain -> r3comp4 -> script of asm/
 | PHREDA 2026
 | ./r3lin r3/d4/r3compile.r3 file.r3 [-o out] [-os win|lin|mac|rpi|hai]
-|		[-inline n] [-budget n] [-unroll] [-term] [-align] [-v]
+|		[-inline n] [-budget n] [-unroll] [-term] [-align] [-genx64] [-v]
+| -genx64: assemble with r3/d4/exegen/genx64.r3, the script of asm/ if it fails
 | another system than this one: only the asm is generated
 | exit code: 0 ok, 1 error, 2 bad use
 | mem/menu.mem and mem/build.mem are restored at the end
@@ -15,7 +16,7 @@
 |RPI| #nul " > /dev/null"
 |HAI| #nul " > /dev/null"
 
-##oname #verbose #hostos
+##oname #verbose #hostos #usegen
 #oldmenu * 1024 #lenmenu
 #oldopt * 64 #lenopt
 #sumbuf * 512
@@ -35,6 +36,7 @@
 	dup "-unroll" = 1? ( 2drop 1 'bo.unroll ! ; ) drop
 	dup "-term" = 1? ( 2drop 1 'bo.term ! ; ) drop
 	dup "-align" = 1? ( 2drop 1 'bo.align ! ; ) drop
+	dup "-genx64" = 1? ( 2drop 1 'usegen ! ; ) drop
 	dup "-v" = 1? ( 2drop 1 'verbose ! ; ) drop
 	cli.onefile ;
 
@@ -89,10 +91,20 @@
 	"mem/asm.sum" showsum
 	allexist ;
 
+:asmfasm
+	redir oname bo.target bo.term bk.container bo.target bk.cmd "%s %s %s%s" sprint sys ;
+
+:asmgen | -- ok
+	usegen 0? ( ; ) drop
+	bo.target bk.gen 0? ( ; )
+	redir swap oname swap bo.target bo.term bk.container swap 'r3exe
+	"%s %s %s %s%s" sprint sys
+	oname filexist 0? ( "genx64 failed, using the script of asm/" .printlf ; ) ;
+
 :dbin | -- ok
 	"3 assemble" .printlf .flush
 	oname delete "mem/bin.log" delete
-	redir oname bo.target bo.term bk.container bo.target bk.cmd "%s %s %s%s" sprint sys
+	asmgen 0? ( asmfasm ) drop
 	oname fileinfo 0? ( "mem/bin.log" showfile ; ) drop
 	fileisize 10 >> oname "  %s  %d KB" .printlf
 	1 ;
@@ -108,7 +120,7 @@
 	0 ;
 
 :main | -- code
-	"use: r3compile file.r3 [-o out] [-os win|lin|mac|rpi|hai] [-inline n] [-budget n] [-unroll] [-term] [-align] [-v]" 'cli.help !
+	"use: r3compile file.r3 [-o out] [-os win|lin|mac|rpi|hai] [-inline n] [-budget n] [-unroll] [-term] [-align] [-genx64] [-v]" 'cli.help !
 	osgen dup 'hostos ! 'bo.target !
 	options
 	bo.target 'osgen !
