@@ -94,7 +94,13 @@
 	dup 4 + d@
 	over 20 + d@ <>? ( drop 0 ; )
 	over 36 + d@ <>? ( drop 0 ; )
-	drop 1 ;
+	drop 
+
+	dup 8 + d@
+	over 24 + d@ <>? ( drop 0 ; )
+	over 40 + d@ <>? ( drop 0 ; )
+	drop 1
+	;
 
 | siempre converge a o2
 :2/1 | o2 o1 -- om ;

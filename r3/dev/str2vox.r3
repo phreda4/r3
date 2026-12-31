@@ -1,6 +1,8 @@
 | str2vox - make voxel with a string descr
 | PHREDA 2026
 |
+| point in 12-12-12 format
+
 ^r3/util/glgfx.r3
 ^r3/r3dv/ss3d.r3
 ^r3/r3dv/ssmulti.r3
@@ -12,21 +14,9 @@
 #giro 0.1 #alto 0.08
 #mx #my	
 
-| here build
-| ssm_fill   | color x0 z0 l0 x1 z1 l1 --  fill with color
-| ssm_erase  | x0 z0 l0 x1 z1 l1 --        erase
-| ssm_paint  | color x0 z0 l0 x1 z1 l1 --  paint
-
-:3>3 pick2 pick2 pick2 ;
-
 :buildvox
 	0 ssm_edit 
 	0 ssm_clear
-
-	$ffffff00 
-	32 randmax dup dup 
-	3>3 ssm_fill
-
 	;	
 	
 :rebuildvox
@@ -44,25 +34,25 @@
 	rot  24 >> $1f and 
 	;
 
+:get32p | v -- x y z 
+	dup 8 >> $1f and 24 <<
+	over 16 >> $1f and 12 << or
+	swap 24 >> $1f and or
+	;
+
 :get32c | v -- color-rgbM
 	dup 8 >> $1f and dup 3 << or 24 << swap 
 	dup 16 >> $1f and dup 3 << or 16 << swap
 	24 >> $1f and dup 3 << or 8 << or or ;
 
-| *** debug
-:.p3
-	pick2 pick2 pick2 "%d %d %d " .println
-	;
 | format 4byte token (dword) but ascii
-
 | col1 col2 atr mod poi lin box sph	(.....xxx)
 | put,erase,paint,???  				(...xx...)
 | modify: erosion,color,grow
 
 #vsizex #vsizey #vsizez	| size
 #vcolor1 #vcolor2 #vatr	| colors
-#vx1 #vy1 #vz1
-#vx2 #vy2 #vz2
+#p0 #p1
 #vm1 #vm2 #vm3 | modifications
 
 | jump table
@@ -77,25 +67,124 @@
 	
 :i3 | modif	
 	get32 'vm3 ! 'vm2 ! 'vm1 ! ;
+
+| here build
+| ssm_fill   | color x0 z0 l0 x1 z1 l1 --  fill with color
+| ssm_erase  | x0 z0 l0 x1 z1 l1 --        erase
+| ssm_paint  | color x0 z0 l0 x1 z1 l1 --  paint
+	
+:exevox | p --	 
+	vcolor1 swap
+	dup 24 >> $fff and | x
+	over $fff and | y
+	rot 12 >> $fff and | z
+	pick2 pick2 pick2
+	ssm_fill
+	;
+
+
+#vecbox 'exevox
+
+:exevvv
+	vecbox ex ;
+	
+| DDA try already work
+| 12.9 for eje (x bit 42, z bit 21, capa bit 0)
+
+:ln-fix | p -- P		; $xxxzzzlll -> centro del voxel
+	dup $fff000000 and 27 <<
+	over $fff000 and 18 << or
+	swap $fff and 9 << or
+	$4000020000100 + ;
+	
+:ln-vox | P -- p
+	dup 27 >> $fff000000 and
+	over 18 >> $fff000 and or
+	swap 9 >> $fff and or ;
+
+:axd | p0 p1 sh -- p0 p1 d
+	2dup >> $fff and pick3 rot >> $fff and - ;
+	
+	
+	
+:voxline | p0 p1
+	0 axd >r 12 axd >r					| p0 p1		R: dl dz
+	24 >> over 24 >> -					| p0 dx		(x: ultimo uso de p1, sin mascara)
+	r> r>								| p0 dx dz dl
+	pick2 abs pick2 abs max over abs max 1 max	| p0 dx dz dl n
+	swap 9 << over /					| p0 dx dz n I
+	rot 9 << pick2 / 21 << +			| p0 dx n I
+	rot 9 << pick2 / 42 << +			| p0 n I
+	-rot 1+ >r ln-fix r>				| I P n+1
+	( 1? 1-
+		over ln-vox exevox
+		swap pick2 + swap ) 3drop ;
+
+	
+| bittrick, order 12 bit x y z
+:pminmax | p0 p1 -- min max	; por eje, campos 0..2047
+	2dup swap $800800800 or swap - $800800800 and	| p0 p1 d	(bit 11 if p0>=p1)
+	dup 11 >> -										| p0 p1 m	($7ff when p0>=p1)
+	pick2 pick2 xor and								| p0 p1 t
+	rot over xor -rot xor ;
+	
+#cntv
+	
+:every 
+	cntv 24 >> $fff and ( 1? 1-
+		over exevvv
+		swap $1000000 + swap
+		) 2drop	;
+	
+:everz | p0 cz p0' -- p0 cz
+	cntv 12 >> $fff and ( 1? 1-
+		over every
+		swap $1000 + swap
+		) 2drop	;
+
+:voxbox | p0 p1 --
+	pminmax | now p0 have mins and p1 have maxs
+	over - $001001001 + 'cntv !
+	cntv $fff and ( 1? 1- | traverse z
+		over everz
+		swap 1+ swap
+		) 2drop ;
+		
+| calc center and rad
+#esum
+		
+:distc | p sh -- q
+	swap over >> $fff and 2*
+	esum pick2 >> $fff and -
+	16 << swap cntv swap >> $fff and / dup *.
+	;
+	
+:elipse | p --
+	dup 24 distc over 12 distc + over 0 distc +
+	1.0 >? ( 2drop ; ) drop
+	exevox
+	;
+	
+|------------	
 	
 :i4 | point |d
-	get32 'vz1 ! 'vy1 ! 'vx1 ! 
-	vcolor1 vx1 vy1 vz1 
-	3>3 ssm_fill | point
-	;
+	$20 nand? ( get32p 'p0 ! ; ) | D=put d=oly store p0
+	get32p dup exevox 
+	'p0 ! ;
+	
 :i5 | line | e
-	get32 'vz2 ! 'vy2 ! 'vx2 ! ;
+	get32p 
+	p0 over voxline
+	'p0 ! ;
 	
 :i6 | box  | f
-	get32 'vz2 ! 'vy2 ! 'vx2 ! 
-	vcolor1 
-	vx1 vy1 vz1 
-	vx2 vy2 vz2
-	ssm_fill | box
-	;
+	'exevox 'vecbox !
+	get32p p0 voxbox ;
 	
 :i7	| sphere | g
-	get32 'vz2 ! 'vy2 ! 'vx2 ! ;
+	'elipse 'vecbox !
+	get32p p0 2dup + 'esum !
+	voxbox ;
 	
 #listj i0 i1 i2 i3 i4 i5 i6 i7
 
@@ -105,22 +194,16 @@
 	dup $ff and $76 <>? ( 2drop "no size" .println ; ) drop
 	get32 1+ 'vsizez ! 1+ 'vsizey ! 1+ 'vsizex ! 
 	( d@+ check0 nand? drop 
-		dup $7 and 		|dup ">%d<" .println
-		3 << 'listj + @ ex
-		) 3drop
-	|.cr
-	|vsizez vsizey vsizex "%d %d %d" .println
-	;
+		dup $7 and 3 << 'listj + @ ex
+		) 3drop	;
 	
 :testconvert
 	0 ssm_edit 
 	0 ssm_clear
 
-	"v___@_@_d@@@dAAAdBBB@@@_dCCCfGHI" strbuild
-
-	$ffffff00 
-	32 randmax dup dup 
-	3>3 ssm_fill
+	|"v___@_@_d@@@dAAAdBBB@@@_dCCCfGHID@OOg___@__@d@__e_@@" strbuild
+"vW_O@QICDH@DFLBF@CTRDICDFKFF@QICDH@IFLBK@CTRDICIFKFK@CTRDGGDFOMK@^MBDHHBFKLCDHHLFKLM@___DLGBFMHC@^MBDFIGECKGL@IEGEOJ@___L@IENAOJ@\CCDGMDFOMK@^MBDHNCFQULDIVCFKXEDIVJFKXL@___DRNEFTQJ@BBCDUPGFUQHLQRDNQSELQRJNQSK" 
+	strbuild
 	
 	'ss3dupcols 'ss3duppal 'ss3dupspr ssm_sync 
 	;
