@@ -31,7 +31,8 @@
 | ssm_vcol!  | color n ci layer --         color $RRGGBBuma del voxel (abre n)
 | ssm_vcol@  | n ci layer -- color
 |
-| sobre el sprite ABIERTO (no hacen nada sin sprite abierto), x z layer inclusivos y recortados a 0..31:
+| sobre el sprite ABIERTO (no hacen nada sin sprite abierto), x z layer inclusivos y recortados a 0..31
+| (lo que queda totalmente fuera no toca nada):
 | ssm_fill   | color x0 z0 l0 x1 z1 l1 --  ocupa y colorea la caja
 | ssm_erase  | x0 z0 l0 x1 z1 l1 --        vacia la caja
 | ssm_paint  | color x0 z0 l0 x1 z1 l1 --  cambia el color de los voxeles ocupados de la caja
@@ -51,6 +52,9 @@
 | ssm_edit   | n --                        abre n (comprime el abierto antes)
 | ssm_flush  | --                          comprime el abierto (sigue abierto)
 | ssm_close  | --                          comprime y cierra
+| si la tira se llena el abierto no se puede comprimir: ssm_err = 1, sigue abierto y con los cambios,
+| y no se puede abrir otro, cerrar, insertar, sacar, cargar en el ni grabar. Salida: vaciarlo
+| (ssm_clear), usar menos colores o ssm_rest. Luego de ssm_edit verificar con ssm_open.
 | ssm_image  | --                          arma imagen .ssv en here para ss3dmem (deja here al inicio)
 |                                          agregar TODOS los sprites antes de ssm_image
 | ssm_sync   | 'upcols 'uppal 'upspr --    comprime y sube lo modificado ('ss3dupcols 'ss3duppal 'ss3dupspr)
@@ -331,11 +335,12 @@
 ::ssm_edit | n --
 	-? ( drop ; ) nspr >=? ( drop ; ) open =? ( drop ; )
 	smcommit
+	wdirty 1? ( 2drop ; ) drop		| no entra: no perder los cambios
 	dup smexpand 'open !
 	0 'wdirty ! ;
 
 ::ssm_flush smcommit ;
-::ssm_close smcommit -1 'open ! ;
+::ssm_close smcommit wdirty 1? ( drop ; ) drop -1 'open ! ;
 
 :vok | n -- 1/0		; abre n, 1 si quedo abierto
 	dup ssm_edit open =? ( drop 1 ; ) drop 0 ;
@@ -378,14 +383,15 @@
 
 :smsrt | a b -- lo hi
 	2dup <? ( drop ; ) drop swap ;
-:smclp | v -- v'
-	0 max 31 min ;
+:smclp | a b -- lo hi		; ordenado y recortado; lo > hi si queda fuera
+	smsrt 31 min swap 0 max swap ;
 
 :rbox | x0 z0 l0 x1 z1 l1 --	; deja la caja ordenada y recortada en rx0..rl1, rlm = mascara de capas
-	>r rot r> smsrt smclp 'rl1 ! smclp 'rl0 !		| x0 z0 x1 z1
-	rot swap smsrt smclp 'rz1 ! smclp 'rz0 !		| x0 x1
-	smsrt smclp 'rx1 ! smclp 'rx0 !
-	1 rl1 rl0 - 1+ << 1- rl0 << $ffffffff and 'rlm ! ;
+	>r rot r> smclp 'rl1 ! 'rl0 !					| x0 z0 x1 z1
+	rot swap smclp 'rz1 ! 'rz0 !					| x0 x1
+	smclp 'rx1 ! 'rx0 !
+	1 rl1 rl0 - 1+ << 1- rl0 << $ffffffff and 'rlm !
+	rl0 rl1 >? ( -1 'rz1 ! ) drop ;	| capas fuera: no recorrer columnas
 
 :reach | 'xt --		; xt: ci --
 	ab[
@@ -441,6 +447,7 @@
 	-? ( 2drop ; ) nspr >=? ( 2drop ; )
 	dup vok 0? ( 3drop ; ) drop
 	smcommit
+	wdirty 1? ( 3drop ; ) drop
 	dup smsx over smly pick2 smrw pick4 setsz			| d s
 	over 3 sfl
 	ab[ dup 13 << dcols + >a over 13 << dcols + >b
@@ -458,8 +465,8 @@
 	4100 + wcol 131072 cmove ;
 
 ::ssm_rest | 'src --
-	dup d@ -? ( 2drop ; ) nspr >=? ( 2drop ; ) ssm_edit
-	open -? ( 2drop ; ) drop
+	dup d@ -? ( 2drop ; ) nspr >=? ( 2drop ; )
+	vok 0? ( 2drop ; ) drop
 	ab[ dup 4 + >a open 13 << dcols + >b
 	1024 ( 1? 1- da@+ db! 8 b+ ) drop ]ba
 	4100 + wcol swap 131072 cmove
@@ -505,6 +512,7 @@
 	pick4 ex ;
 
 :syncspr | 'upcols 'upspr i -- 'upcols 'upspr i
+	dup open =? ( wdirty 1? ( 2drop ; ) drop ) drop	| sin comprimir: no subirlo
 	dup sdirty + c@ $ff and			| c s i f
 	2 and? ( pick2 pick2 uprow 2drop )
 	1 and? ( pick3 pick2 upcol 2drop )
@@ -667,6 +675,7 @@
 
 :savefile | "file" --
 	smcommit
+	wdirty 1? ( 2drop ; ) drop
 	here									| f here0
 	dup 'szt ! svc 3 << 'here +!
 	sv0 ( sv0 svc + <? dup prepspr 1+ ) drop
@@ -810,10 +819,14 @@
 	rdone ;
 
 ::ssm_load1 | "file" n -- ok
+	smcommit
+	wdirty 1? ( 3drop 0 ; ) drop
 	swap ldparse 0? ( nip ; ) drop
 	0 swap ldone 1 ;
 
 ::ssm_loadr | "file" first cnt -- n
+	smcommit
+	wdirty 1? ( 4drop 0 ; ) drop
 	swap -? ( 3drop 0 ; ) nspr >=? ( 3drop 0 ; )	| f cnt first
 	swap nspr pick2 - min							| f first cnt
 	rot ldparse 0? ( nip nip ; ) drop				| first cnt
@@ -835,6 +848,8 @@
 
 ::ssm_del | n --
 	-? ( drop ; ) nspr >=? ( drop ; )
+	smcommit
+	wdirty 1? ( 2drop ; ) drop
 	dup ssm_clear ssm_close
 	( nspr 1- <?
 		dup 1+ 3 << sprt + @ over 3 << sprt + !
@@ -847,6 +862,8 @@
 
 ::ssm_ins | n --
 	-? ( drop ; ) nspr >=? ( drop ; )
+	smcommit
+	wdirty 1? ( 2drop ; ) drop
 	nspr 1- ssm_clear ssm_close
 	nspr 2 - ( over >=?
 		dup 3 << sprt + @ over 1+ 3 << sprt + !

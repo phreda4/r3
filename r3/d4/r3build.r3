@@ -223,10 +223,10 @@
 	sysrun "mem/plain.r3" r3run backtui ;
 
 |---- options changed: the stages that depend on them are stale
-#lopt 0 0 0 0 0 0 0	| the options of the last frame ( same order as bo.* )
+#lopt 0 0 0 0 0 0 0 0	| the options of the last frame ( same order as bo.* )
 
 :lcopy
-	0 ( 7 <? dup 3 << dup 'bo.target + @ swap 'lopt + ! 1+ ) drop ;
+	0 ( 8 <? dup 3 << dup 'bo.target + @ swap 'lopt + ! 1+ ) drop ;
 
 :chg? | 'var 'last -- 0/1 ; the option changed ( remember it )
 	over @ over @ =? ( 3drop 0 ; )
@@ -238,12 +238,13 @@
 	'bo.inline 'lopt 8 + chg?	1? ( 0 stale calcstats tuR! ) drop
 	'bo.budget 'lopt 16 + chg?	1? ( 0 stale tuR! ) drop
 	'bo.unroll 'lopt 24 + chg?	1? ( 0 stale tuR! ) drop
+	'bo.bigbuf 'lopt 56 + chg?	1? ( 0 stale tuR! ) drop
 	'bo.align 'lopt 48 + chg?	1? ( 1 stale tuR! ) drop
 	'bo.term 'lopt 40 + chg?	1? ( 2 stale tuR! ) drop ;
 
 |---- focus by panel: Tab / Shift+Tab change panel, up / down move inside the first four
-|     widgets of each panel, in draw order: Target 0-4, Inline 5-9, Budget 10-13, Machine code 14-15, Output 16
-#pstart 0 5 10 14 16 17
+|     widgets of each panel, in draw order: Target 0-4, Inline 5-9, Budget 10-14, Machine code 15-16, Output 17
+#pstart 0 5 10 15 17 18
 
 :pstart@ | n -- id
 	3 << 'pstart + @ ;
@@ -300,7 +301,8 @@
 	1 'bo.budget "1   tight" tuRadio
 	2 'bo.budget "2   normal" tuRadio
 	4 'bo.budget "4   loose" tuRadio
-	'bo.unroll "unroll formats" tuCheck ;
+	'bo.unroll "unroll formats" tuCheck
+	'bo.bigbuf "big buffers out" tuCheck ;
 
 :panelMachine
 	.wborde tuWin $1 " 2 Machine code " .wtitle

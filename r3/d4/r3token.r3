@@ -512,15 +512,54 @@
 #prevtok		| number of the token before : 7 = ;  11 = ]  3 = 'word
 #bdepth * 512	| stack depth at each open (
 #bdepth> 'bdepth
+#bif * 128	| 1 : the ( at this level follows a conditional
 #cuse #cdel		| use and delta of the last [ ]
 #pend			| warnings of this word : 1 << ( type - 1 )
 #regA #regB	| lastdircode saved by >a >b
+#selfdic
+#selfn			| calls to the word itself in the current path
+#bself * 512	| selfn at each open ( or [
+#bself> 'bself
+#finself * 100	| 1 : the path of this ; calls the word itself
+#recok			| 1 : recursive word with a path without recursion
+#nosig			| 1 : calls a word without static signature
+#wnosig * $10000	| 1 : recursive word whose ; disagree , no static signature
+
+|------------------------------------------
+| ORIGIN of each stack cell , to know which code an ex runs
+| cell : data<<8 | kind . 0 unknown , 1 'word , 2 [ ] , 3 'var , 4 var @
+| 5 'table + , 6 table @ , 7 parameter n
+#ov * 256		| cells above the inputs
+#ovn #opar		| cells , parameters already taken
+#olost			| 1 : depth unknown , a pop is not a parameter
+#oA #oB			| origins in the registers A B
+#obk * 4608		| 16 frames of ( ovn opar olost , 32 cells )
+#obkn
+#oa #ob #oc #od
+#unpr			| 1 : the word ( or a called one ) runs an unknown vector
+#wunpr * $10000
+
+:wunpr> | dic -- adr
+	dic - 4 >> 'wunpr + ;
+::r3unproven? | dic -- 0/1
+	wunpr> c@ ;
+
+:o.reset
+	0 'ovn ! 0 'opar ! 0 'olost ! 0 'oA ! 0 'oB ! 0 'obkn ! 0 'unpr ! ;
+#vopen * $10000		| 1 : open , by number of word
+#vwalk * $10000		| 1 : a pointer leaves this data , it can reach the next one
+#vpair * 32768		| var<<32 | code
+#npair
+#vround				| 0 : the signatures are not ready
+#exres #exuse #exdel	| the ex that is running has a known effect
+#pv #pt #pn			| prescan : var , tokens left , previous token
 
 ::resetinfo | --
 	0 'flag !
 	'sst 'sst> !		| stack
 	0 'pano ! 0 'cano ! 0 'cntfin !
-	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! 0 'doubt ! -1 'prevtok ! 0 'pend ! 'bdepth 'bdepth> ! -1 'regA ! -1 'regB ! ;
+	0 'usoD ! 0 'deltaD ! 0 'deltaR ! -1 'lastdircode ! 0 'exunk ! 0 'doubt ! -1 'prevtok ! 0 'pend ! 'bdepth 'bdepth> ! -1 'regA ! -1 'regB !
+	0 'selfn ! 'bself 'bself> ! 0 'nosig ! 0 'exres ! o.reset ;
 
 :pushvar
 	deltaD $ff and 8 << 
@@ -577,6 +616,8 @@
 :.code 
 	|dup 8 - @
 	tok>dic inherit
+	selfdic =? ( 1 'selfn +! )
+	dup dic - 4 >> 'wnosig + c@ 1? ( 1 'nosig ! ) drop
 	dup @ 8 >> $ff and flag or 'flag !	| copy flags2 from called word
 	8 + @ 								| get info2 from word
 	dup $ff and deltaD swap - neg 0 max usoD max 'usoD !
@@ -602,9 +643,16 @@
 	usoD $ff and or 8 << 
 	deltaR $ff and or
 	cntfin 3 << 'finlist + !
+	selfn 'finself cntfin + c!
 	1 'cntfin +! ;
+:pushself	selfn bself> d!+ 'bself> ! ;
+:popself	bself> 'bself =? ( drop ; ) 4 - dup 'bself> ! d@ 'selfn ! ;
+
 :.(
 	drop
+	pushself
+	0 prevtok 13 >=? ( 25 <=? ( nip 1 swap ) ) drop
+	bdepth> 'bdepth - 2 >> 'bif + c!
 	deltaD bdepth> d!+ 'bdepth> !
 	pushvar ;
 
@@ -615,16 +663,24 @@
 	deltaD =? ( drop ; ) drop
 	pend 2 or 'pend ! ;
 
+:chkcond | tok -- ; a block that is not a loop needs a conditional before its (
+	8 >> $ffffff and 1? ( drop ; ) drop
+	bdepth> 'bdepth =? ( drop ; ) 'bdepth - 2 >> 1- 'bif + c@ 1? ( drop ; ) drop
+	pend 64 or 'pend ! ;
+
 :.)
-	drop
+	chkcond
 	chkblock
+	popself
 	popblk ;
 :.[
 	drop
+	pushself
 	pushvar 1 'pano +! 1 'cano +!
 	0 'usoD ! 0 'deltaD ! ;		| measure the anonymous word alone
 :.]
 	drop
+	popself
 	usoD 'cuse ! deltaD 1- 'cdel !	| the ] itself counts the address it pushes
 	popvar -1 'pano +! 1 'deltad +! ; | push adr
 
@@ -656,6 +712,7 @@
 |   type 4 = the boot ( : ) leaves values on the stack
 |   type 5 = the boot takes values from an empty stack
 |   type 6 = a literal number is used as address by @ or ! (and variants)
+|   type 7 = a ( ) block that is not a loop and does not follow a conditional
 ##cntwarn
 ##warns * 2048
 
@@ -668,6 +725,7 @@
 
 ::r3warnmsg | type -- str
 	6 =? ( drop "a literal number is used as a memory address" ; )
+	7 =? ( drop "a ( ) block without a conditional" ; )
 	4 =? ( drop "the boot leaves values on the stack" ; )
 	5 =? ( drop "the boot takes values from an empty stack" ; )
 	2 =? ( drop "a ( ) block changes the stack depth" ; )
@@ -709,6 +767,10 @@
 
 :.ex
 	drop
+	exres 1? ( drop 0 'exres !
+		exuse deltaD swap - neg 0 max usoD max 'usoD !
+		exdel 'deltaD +!
+		-1 'lastdircode ! ; ) drop
 	lastdircode -? ( drop 1 'exunk ! ; ) nro>dic
 	-1 'lastdircode !	| consumed
 	dup @ 1 and? ( drop exdata ; ) drop
@@ -731,6 +793,192 @@
 	6 >? ( dup 7 - basename .print ) drop
 	;
 	
+::r3nosig? | dic -- 0/1
+	dic - 4 >> 'wnosig + c@ ;
+
+:o.lose
+	0 'ovn ! 1 'olost ! ;
+:o.push | v --
+	ovn 31 >? ( drop o.lose 0 'ovn ! ) 3 << 'ov + ! 1 'ovn +! ;
+:o.pop | -- v
+	ovn 0? ( drop olost 1? ( drop 0 ; ) drop opar 8 << 7 or 1 'opar +! ; )
+	1- dup 'ovn ! 3 << 'ov + @ ;
+:o.effect | use delta -- ; unknown results
+	over + swap ( 1? 1- o.pop drop ) drop
+	( 1? 1- 0 o.push ) drop ;
+
+:o.frame | -- adr
+	obkn 288 * 'obk + ;
+:o.save
+	obkn 15 >? ( drop 1 'obkn +! ; ) drop
+	ovn o.frame !+ opar swap !+ olost swap !+ 'ov 32 move
+	1 'obkn +! ;
+:o.restore
+	o.frame @+ 'ovn ! @+ 'opar ! @+ 'olost ! 'ov swap 32 move ;
+:o.merge1 | i --
+	dup 3 << 'ov + @ over 3 << o.frame + 24 + @ <>? ( 0 pick2 3 << 'ov + ! ) 2drop ;
+:o.merge
+	ovn o.frame @ <>? ( drop o.lose ; ) drop
+	opar o.frame 8 + @ <>? ( drop o.lose ; ) drop
+	0 ( ovn <? dup o.merge1 1+ ) drop ;
+:o.close | -- ; )
+	obkn 0? ( drop o.lose ; ) 1- dup 'obkn !
+	15 >? ( drop o.lose ; ) drop
+	prevtok 7 =? ( drop o.restore ; ) drop	| the block ends with ; : only the skip path follows
+	o.merge ;
+:o.open | -- ; ( : a loop forgets all
+	o.save
+	prevtok 13 25 in? ( drop ; ) drop
+	0 ( ovn <? 0 over 3 << 'ov + ! 1+ ) drop 0 'oA ! 0 'oB ! ;
+
+:o.deref | kind -- ; @
+	o.pop dup $ff and
+	3 =? ( drop 8 >> 8 << 4 or o.push ; )
+	5 =? ( drop 8 >> 8 << 6 or o.push ; )
+	2drop 0 o.push ;
+:o.add
+	o.pop o.pop
+	dup $ff and 3 =? ( drop nip 8 >> 8 << 5 or o.push ; ) 5 =? ( drop nip o.push ; ) drop drop
+	dup $ff and 3 =? ( drop 8 >> 8 << 5 or o.push ; ) 5 =? ( drop o.push ; ) 2drop
+	0 o.push ;
+
+|------------------------------------------
+| VECTORS kept in variables and tables
+| closed : only 'word or 0 is ever stored and the address never leaves
+:v.open | nro --
+	1 swap 'vopen + c! ;
+:v.walk | nro --
+	dup v.open 1 swap 'vwalk + c! ;
+:v.cand | var code --
+	npair 4095 >? ( 2drop v.open ; ) drop
+	swap 32 << or npair 3 << 'vpair + ! 1 'npair +! ;
+:tok0? | tok -- 0/1 ; literal zero
+	dup $ff and 1 >? ( 2drop 0 ; ) drop
+	40 >>> src + str>anro nip 0? ( drop 1 ; ) drop 0 ;
+
+:scandata1 | tok --
+	dup $ff and
+	3 =? ( drop 8 >> $ffffff and pv swap v.cand ; )
+	5 =? ( drop 8 >> $ffffff and v.walk pv v.open ; )
+	drop tok0? 1? ( drop ; ) drop pv v.open ;
+
+:nexttok | adr n -- tok ; the token n places ahead , 0 at the end
+	pt >=? ( 2drop 0 ; ) 3 << + @ ;
+
+:scanadr | adr tok -- adr ; 'var : what is done with it ?
+	8 >> $ffffff and 'pv !
+	dup 0 nexttok $ff and
+	73 =? ( drop ; )					| 'v @
+	49 =? ( drop dup 1 nexttok $ff and 73 =? ( drop ; ) drop pv v.walk ; )	| 'v + @
+	81 <>? ( drop pv v.walk ; ) drop	| not a store : the address leaves
+	pn -? ( drop pv v.open ; )
+	dup $ff and 3 =? ( drop 8 >> $ffffff and pv swap v.cand ; ) drop
+	tok0? 1? ( drop ; ) drop pv v.open ;
+
+:chkadr | adr tok -- adr tok
+	dup $ff and 5 <>? ( drop ; ) drop
+	swap over scanadr swap ;
+
+:scancode | dic --
+	-1 'pn !
+	toklen 'pt !			| adr
+	( pt 1? drop
+		@+ -1 'pt +!		| adr' tok
+		chkadr
+		'pn ! ) 2drop ;
+
+:scandic | nro --
+	dup nro>dic dup @ 1 and? ( drop swap 'pv ! toklend ( 1? 1- swap @+ scandata1 swap ) 2drop ; ) drop
+	nip scancode ;
+
+:spread | nro -- ; data declared after a walked data can be written through it
+	dup 'vwalk + c@ 0? ( 2drop ; ) drop
+	1+ cntdef >=? ( drop ; )
+	dup nro>dic @ 1 and? ( drop v.walk ; ) 2drop ;
+
+:prescan
+	0 'npair !
+	0 ( cntdef <? 0 over 'vopen + c! 0 over 'vwalk + c! 1+ ) drop
+	0 ( cntdef <? dup scandic 1+ ) drop
+	0 ( cntdef <? dup spread 1+ ) drop ;
+
+#vbadv #vcn
+:vcand1 | code --
+	nro>dic dup @ 1 and? ( 2drop 1 'vbadv ! ; ) drop
+	dup r3nosig? over r3unproven? or 1? ( 2drop 1 'vbadv ! ; ) drop
+	8 + @ dup $ff and exuse max 'exuse !
+	48 << 56 >>
+	vcn 0? ( drop 'exdel ! 1 'vcn ! ; ) drop
+	exdel <>? ( 1 'vbadv ! ) drop ;
+
+:vchk | var pair -- var
+	dup 32 >> pick2 =? ( drop $ffffffff and vcand1 ; ) 2drop ;
+
+:v.resolve | var -- 0/1
+	vround 0? ( nip ; ) drop
+	dup 'vopen + c@ 1? ( 2drop 0 ; ) drop
+	0 'vbadv ! 0 'vcn ! 0 'exuse ! 0 'exdel !
+	0 ( npair <?
+		dup 3 << 'vpair + @ rot swap vchk swap
+		1+ ) 2drop
+	vcn 0? ( ; ) drop
+	vbadv 1 xor ;
+
+:o.exvar | cell -- ; vector read from a variable or a table
+	8 >> v.resolve 0? ( drop 1 'unpr ! o.lose ; ) drop
+	1 'exres !
+	exuse exdel o.effect ;
+
+:o.ex
+	o.pop dup $ff and
+	4 =? ( drop o.exvar ; ) 6 =? ( drop o.exvar ; )
+	1 <>? ( 2drop 1 'unpr ! o.lose ; ) drop
+	8 >> nro>dic
+	dup r3nosig? over r3unproven? or 1? ( 2drop 1 'unpr ! o.lose ; ) drop
+	dup dic - 4 >> 'lastdircode !	| the vector that really runs
+	8 + @ dup $ff and swap 48 << 56 >> o.effect ;
+
+:o.std | ntok --
+	r3ainfo c@+ swap c@ o.effect ;
+
+:o.cond | ntok -- ; a test drops its operands and keeps the value it tests
+	r3ainfo 1+ c@ -? ( neg ( 1? 1- o.pop drop ) ) drop ;
+
+:o.prim | ntok --
+	26 =? ( drop o.pop dup o.push o.push ; )
+	28 =? ( drop o.pop o.pop dup o.push swap o.push o.push ; )
+	32 =? ( drop o.pop o.pop swap o.push o.push ; )
+	33 =? ( drop o.pop o.pop drop o.push ; )
+	34 =? ( drop o.pop 'oc ! o.pop 'ob ! o.pop 'oa ! ob o.push oc o.push oa o.push ; )
+	35 =? ( drop o.pop 'oc ! o.pop 'ob ! o.pop 'oa ! oc o.push oa o.push ob o.push ; )
+	36 =? ( drop o.pop 'ob ! o.pop 'oa ! oa o.push ob o.push oa o.push ob o.push ; )
+	41 =? ( drop o.pop 'od ! o.pop 'oc ! o.pop 'ob ! o.pop 'oa ! oc o.push od o.push oa o.push ob o.push ; )
+	49 =? ( drop o.add ; )
+	73 =? ( drop o.deref ; )
+	93 =? ( drop o.pop 'oA ! ; )
+	94 =? ( drop oA o.push ; )
+	108 =? ( drop o.pop 'oB ! ; )
+	109 =? ( drop oB o.push ; )
+	o.std ;
+
+:o.tok | tok ntok --
+	25 >? ( nip o.prim ; )
+	13 >=? ( nip o.cond ; )
+	0? ( 2drop 0 o.push ; )
+	1 =? ( 2drop 0 o.push ; )
+	4 =? ( drop 8 >> $ffffff and 8 << 4 or o.push ; )
+	2 =? ( drop tok>dic dup r3unproven? 1? ( 1 'unpr ! ) drop 8 + @ dup $ff and swap 48 << 56 >> o.effect ; )
+	3 =? ( drop 8 >> $ffffff and 8 << 1 or o.push ; )
+	5 =? ( drop 8 >> $ffffff and 8 << 3 or o.push ; )
+	6 =? ( drop 8 >> $ffffffff and strm + strusestack ( 1? 1- o.pop drop ) drop ; )
+	nip
+	8 =? ( drop o.open ; )
+	9 =? ( drop o.close ; )
+	10 =? ( drop o.save 0 'ovn ! 1 'olost ! ; )
+	11 =? ( drop obkn 0? ( drop o.lose ; ) 1- 'obkn ! o.restore 2 o.push ; )
+	12 =? ( drop o.ex ; )
+	drop ;
+
 :regtrack | ntok --	; follow the vector address through the registers
 	93 =? ( lastdircode 'regA ! -1 'lastdircode ! drop ; )	| >A
 	94 =? ( regA 'lastdircode ! drop ; )						| A>
@@ -753,6 +1001,7 @@
 	c@ $ff and flag or 'flag !
 |	usoD deltaD " d:%d u:%d " .println
 	chkmem
+	2dup o.tok
 	42 =? ( chkcont )			| >r
 	dup >r
 	25 >? ( nip regtrack r> 'prevtok ! ; )
@@ -764,21 +1013,60 @@
 :chkfin | --	; every ; of the word must leave the same stack movement
 	cntfin 2 <? ( drop ; ) drop
 	exunk doubt or 1? ( drop ; ) drop		| ex with unknown effect , here or in a called word : can't compare
-	curdic @ $20 and? ( drop ; ) drop	| recursive: own effect unknown
+	recok 0? ( drop curdic @ $20 and? ( drop ; ) ) drop	| recursive without a base path: unknown
 	'finlist @ $ff00ff and 'finm !	| deltaD and deltaR (use may differ)
 	'finlist 8 + cntfin 1- ( 1? 1- swap
 		@+ $ff00ff and finm <>? ( 
 			1 addwarn ) drop
 		swap ) 2drop ;
 
+:walk | dic --
+	dup 'selfdic ! toklen ( 1? 1- swap
+		@+ tokeninfo
+		swap ) 2drop ;
+
+:basefin | -- adr/0 ; the first ; reached without calling the word itself
+	0 ( cntfin <?
+		'finself over + c@ 0? ( drop 3 << 'finlist + ; ) drop
+		1+ ) drop 0 ;
+
+:sig! | dic sig -- dic ; store use and delta of the word
+	over 8 + dup @ $ffff nand rot or swap ! ;
+
+:walksig | dic sig -- dic ; walk again, the word has this effect in its own calls
+	sig! resetinfo dup walk
+	0 sig! ;
+
+:recchk | dic -- dic ; every ; must give the delta of the base one
+	0 ( cntfin <?
+		'finlist over 3 << + @ basefin @ xor $ff0000 and 1? ( pick2 dic - 4 >> 'wnosig + 1 swap c! ) drop
+		1+ ) drop ;
+
+:recfix | dic -- dic
+	dup dic - 4 >> 'wnosig + 0 swap c!
+	0 'recok !
+	curdic @ $20 nand? ( drop ; ) drop
+	basefin 0? ( drop ; )
+	1 'recok !
+	@ 8 >> $ffff and walksig
+	| a deeper use found in the second walk: once more
+	basefin @ 8 >> $ffff and
+	dup $ff and usoD <? ( drop $ff00 and usoD $ff and or walksig ; )
+	2drop ;
+
 :anacode | dic --
 	|dup @ dic>name "%w" .println
 	resetinfo
 	dup 'curdic !
 	0 over wdoubt> c!
-	dup toklen ( 1? 1- swap
-		@+ tokeninfo 
-		swap ) 2drop
+	0 over wunpr> c!
+	dup walk
+	recfix
+	recok curdic @ $20 nand? ( swap drop 1 swap ) drop
+	cntfin 0? ( swap drop 0 swap ) drop
+	1? ( swap recchk swap ) drop
+	nosig 1? ( over dic - 4 >> 'wnosig + 1 swap c! ) drop
+	unpr curdic wunpr> c!
 	chkfin
 	exunk doubt or curdic @ $20 and or 0? (
 		pend 2 and? ( 2 addwarn ) 4 and? ( 3 addwarn ) drop
@@ -786,6 +1074,7 @@
 		) drop
 	exunk doubt or curdic wdoubt> c!
 	pend 32 and? ( 6 addwarn ) drop
+	pend 64 and? ( 7 addwarn ) drop
 |	usoD deltaD " d:%d u:%d " .println .cr
 	| store in dic
 	flag 8 << 'flag !
@@ -793,7 +1082,7 @@
 	flag over @ or over !	| store flags2
 
 	usod $ff and deltad $ff and 8 << or
-	swap 8 + dup @ rot or swap ! | store stackmov
+	swap 8 + dup @ $ffff nand rot or swap ! | store stackmov
 	;
 	
 ::wwinfo	
@@ -814,13 +1103,32 @@
 :StaticStackAnalisis
 	dup @ 1 and? ( drop anadata ; ) drop anacode ;
 	
-:pass4
+:sighash | -- h ; signatures and marks of all the words
+	0 0 ( cntdef <?
+		dup nro>dic dup 8 + @ $ffff and swap dup r3unproven? swap r3nosig? 2* or 16 << or
+		pick2 31 * + rot drop swap
+		1+ ) drop ;
+
+:pass4once
+	0 'cntwarn !
 	0 ( cntdef <?
 	|dup "%d" .println 
 		dup nro>dic 
 	|	dup @ dic>name "%w" .println
 		StaticStackAnalisis
 		1+ ) drop ;
+
+#lasth
+:pass4 | -- ; repeat until the signatures don't change
+	prescan
+	0 'vround ! pass4once
+	npair 0? ( drop ; ) drop
+	sighash 'lasth !
+	1 ( 5 <?
+		dup 'vround ! pass4once
+		sighash lasth =? ( 2drop ; ) 'lasth !
+		1+ ) drop
+	0 'vround ! pass4once pass4once ;	| no fixed point : leave the vectors unknown
 	
 |-------------------------------------------
 ::r3loadmem | mem 'filename --

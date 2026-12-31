@@ -366,13 +366,14 @@
 	dup gfn gfo vs.wmask vs.sigset
 	1 'irfw +! drop ;
 
-:ur1 | tok -- f ; an ex or a call to an unreliable word
+:ur1 | tok -- f ; a call to an unreliable word
 	dup $ff and
-	t.ex =? ( 2drop 1 ; )
 	t.call =? ( drop tkv 2 wf? ; )
 	2drop 0 ;
 
 :unr? | w -- f
+	dup nro>dic r3nosig? 1? ( 2drop 1 ; ) drop
+	dup nro>dic r3unproven? 1? ( 2drop 1 ; ) drop	| an ex of an unknown vector
 	nro>dic toklen ( 1? 1- swap @+ ur1 1? ( 3drop 1 ; ) drop swap ) 2drop 0 ;
 
 :genw2 | w --

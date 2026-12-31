@@ -19,10 +19,67 @@
 
 #plainmsg * 128	| reason of the failure ( 0 = none )
 
+|---------------------------------------- big buffers -> free memory
+| #b * N (N >= bigbuf) --> #b , the boot stores in it MEM + offset
+| 'b --> b     b --> b @     MEM --> MEM total +
+| 'next used as the end of b --> MEM end +
+
+##bigbuf 0			| min size to move a buffer (0 = no)
+#bofs * $40000		| dword: offset+1 of a moved buffer (0 = not moved)
+#bsiz * $40000		| dword: its size
+#bref * $40000		| dword: n+1 if the var is  #v 'buffer(n)
+#bkeep * $10000		| 1 = the data of other var needs the static address
+#btot 0
+
+:bofs@ | n -- ofs+1/0
+	2 << 'bofs + d@ ;
+:bref@ | n -- buf+1/0
+	2 << 'bref + d@ ;
+:tokn | tok -- n
+	8 >> $ffffffff and ;
+
+:endofs | n -- end ; end of the buffer before n
+	1- dup bofs@ 1- swap 2 << 'bsiz + d@ + ;
+
+:isend? | adr n -- 0/1 ; 'n (adr = next token) is the end of the buffer n-1
+	0? ( nip ; )
+	1- bofs@ 0? ( nip ; ) drop
+	tokana> >=? ( drop 0 ; )
+	@+ $ff and
+	17 22 in? ( 2drop 1 ; )
+	50 =? ( 2drop 1 ; )				| -
+	1 >? ( 5 <>? ( 2drop 0 ; ) )	| only  lit -  or  'var -
+	drop tokana> >=? ( drop 0 ; )
+	@ $ff and 50 =? ( drop 1 ; ) drop 0 ;
+
+:,pvadr | adr tok -- adr
+	dup tokn pick2 over isend? 1? ( drop endofs nip "MEM $%h +" ,print ; ) drop
+	bofs@ 1? ( drop tokn "w%h" ,print ; ) drop
+	,tokenstrw ;
+
+:,ptok | adr tok -- adr
+	btot 0? ( drop ,tokenstrw ; ) drop
+	dup $ff and
+	134 =? ( 2drop btot "MEM $%h +" ,print ; )
+	5 =? ( drop ,pvadr ; )
+	4 =? ( drop dup ,tokenstrw tokn bofs@ 1? ( " @" ,s ) drop ; )
+	drop ,tokenstrw ;
+
+:,binit | -- ; reserve, first thing of the boot
+	btot 0? ( drop ; ) drop
+	0 ( cntdef <?
+		dup bofs@ 1? ( 1- over swap " MEM $%h + 'w%h !" ,print dup ) drop
+		1+ ) drop
+	0 ( cntdef <?
+		dup bref@ 1? ( 1- bofs@ 1- over swap " MEM $%h + 'w%h !" ,print dup ) drop
+		1+ ) drop ;
+
 |----------------------------------------
 :dataw | n -- n
 	dup 4 << dic + @ dic>name "| #%w " ,print ,cr	| info in plain
 	dup "#w%h" ,print
+	dup bofs@ 1? ( drop ,cr ; ) drop		| moved buffer
+	dup bref@ 1? ( drop " 0" ,s ,cr ; ) drop	| set in the boot
 	dup 4 << dic + toklend		| n tok len
 	( 1? 1- swap ,sp 
 		@+ ,tokenstrd
@@ -31,7 +88,7 @@
 
 :,tokana | -- ; the tokens of the last analysis
 	'tokana ( tokana> <? ,sp
-		@+ ,tokenstrw ) drop ,cr ;
+		@+ ,ptok ) drop ,cr ;
 
 |----------------------------------------	
 :,anonw | token --
@@ -228,17 +285,73 @@
 	0 ( cntdef <? dup 'deadv + c@ 1 and? ( 1 'dn +! ) drop 1+ ) drop
 	dn ;
 
+|---------------------------------------- choose the buffers to move
+:marked! | n -- ; (clear its entries)
+	dup 2 << 'bofs + 0 swap d!
+	dup 2 << 'bref + 0 swap d!
+	'bkeep + 0 swap c! ;
+
+:isvar? | n -- 0/1
+	4 << dic + @ 1 and ;
+
+:bufsize | n -- size/0 ; data is exactly  * number
+	dup isvar? 0? ( nip ; ) drop
+	4 << dic + toklend 2 <>? ( 2drop 0 ; ) drop
+	@+ $ff and 6 <=? ( 2drop 0 ; )
+	7 - basename "*" =s 0? ( nip ; ) drop
+	@ dup $ff and
+	0? ( drop 40 >>> src + str>anro nip ; )
+	1 =? ( drop 8 >> ; )
+	2drop 0 ;
+
+:keepref | len tok -- len
+	dup $ff and 2 <? ( 2drop ; ) 5 >? ( 2drop ; ) | len tok type
+	rot 1 =? ( -rot 5 =? ( 2drop ; ) drop tokn 'bkeep + 1 swap c! ; )
+	-rot drop tokn 'bkeep + 1 swap c! ;
+
+:scanrefs | n -- ; which vars are referenced from the data of n
+	dup marked? 0? ( 2drop ; ) drop
+	dup isvar? 0? ( 2drop ; ) drop
+	4 << dic + toklend | adr len
+	dup >r ( 1? 1- swap @+ r@ swap keepref drop swap ) 2drop r> drop ;
+
+:choose | n --
+	dup marked? 0? ( 2drop ; ) drop
+	dup bufsize 0? ( 2drop ; )
+	bigbuf <? ( 2drop ; )
+	over 'bkeep + c@ 1? ( 2drop "w%h: big buffer referenced in data, not moved" blog ; ) drop
+	over 2 << 'bsiz + over swap d!
+	btot 1+ pick2 2 << 'bofs + d!
+	15 + -16 and 'btot +! drop ;
+
+:setref | n -- ; #v 'buffer
+	dup marked? 0? ( 2drop ; ) drop
+	dup isvar? 0? ( 2drop ; ) drop
+	dup 4 << dic + toklend 1 <>? ( 3drop ; ) drop
+	@ dup $ff and 5 <>? ( 3drop ; ) drop
+	tokn dup bofs@ 0? ( 3drop ; ) drop
+	1+ swap 2 << 'bref + d! ;
+
+:movebufs | --
+	0 'btot !
+	0 ( cntdef <? dup marked! 1+ ) drop
+	bigbuf 0? ( drop ; ) drop
+	0 ( cntdef <? dup scanrefs 1+ ) drop
+	0 ( cntdef <? dup choose 1+ ) drop
+	0 ( cntdef <? dup setref 1+ ) drop
+	btot "big buffers: %d bytes moved to free memory" blog ;
+
 :,everyword | n -- n
 	dup marked? 0? ( drop ; ) drop
 	dup 4 << dic + @ 1 and? ( drop dataw ; ) 
 	drop codew ;
 	
 :generate
-	rounds
 	0 ( cntdef 1- <? ,everyword 1+ )
 	dup withanon 
 	"|-----BOOT-----" ,s ,cr
 	":" ,print 
+	,binit
 	wordanalysis ,tokana ;
 
 |--------------------------------			
@@ -263,8 +376,10 @@
 	error 1? ( drop ; ) drop
 	cntdef $ffff >? ( drop 1 'optovf ! "ERROR: too many definitions (max 65535), plain.r3 not saved" blog.sum ; ) drop
 	0 'optovf ! 0 'plainmsg c!
+	rounds
+	movebufs
 	mark
-	switchmem "|MEM %d" ,print ,cr
+	switchmem btot $fffff + 20 >> + "|MEM %d" ,print ,cr
 	"| " ,s 'filename ,s ,cr
 	"| r3 optimizer" ,s ,cr
 	inlinelenmax "| inlinelenmax %d" ,print ,cr
@@ -302,13 +417,16 @@
 	|--- (or uncomment to change by hand)
 	|1 'osgen !			| target: 0 WIN, 1 LIN, 2 MAC, 3 RPI, 4 HAI (default: this system)
 	|7 'inlinelenmax !	| max tokens of a word to inline (default 7, 0 = no inline)
+	|$3fff 'bigbuf !	| move buffers of this size or more to free memory (0 = no)
 	osgen 'bo.target ! inlinelenmax 'bo.inline ! inlinebudget 'bo.budget ! fmtunroll 'bo.unroll !
 	bo.load	| the defaults of this system, changed by mem/build.mem
 	bo.target 'osgen ! bo.inline 'inlinelenmax ! bo.budget 'inlinebudget ! bo.unroll 'fmtunroll !
+	bo.bigbuf 1? ( $3fff 'bigbuf ! ) drop
 	osgen bo.osname "target: %s" blog
 	inlinelenmax "inline: %d" blog
 	inlinebudget "inline budget: x%d" blog
 	fmtunroll "unroll formats: %d" blog
+	bigbuf "big buffers: min %d (0 = no)" blog
 	mark
 	'filename r3plain
 	blog.end

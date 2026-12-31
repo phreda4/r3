@@ -1595,6 +1595,7 @@
 | CALL OF A WORD AT RUNTIME, IN?
 |---------------------------------------------------------------
 :v.ex | -- f
+	$fff vs.clob					| the called code is a stack word : it can use any register
 	0 vtop 'bv ! 3 =? ( drop vpop 2drop vs.norm ib "call " ,s bv ,lbl ie opt.ins 1 ; ) drop
 	"H||C|mov @0,#0" vop drop
 	vpop nip 'keepid !
@@ -1734,10 +1735,17 @@
 :v.ctz [ ctz ; ] "R||R|tzcnt #0,#0" un ;
 :v.min [ min ; ] "~Rr||R|cmp #1,#0;cmovg #1,#0" bin ;
 :v.max [ max ; ] "~Rr||R|cmp #1,#0;cmovl #1,#0" bin ;
-:v.i2fp [ i2fp ; ] "R|c|R|mov r10,#0;push rcx;mov r11,r10;sar r11,63;xor r10,r11;sub r10,r11;shl r11,63;shr r11,32;bsr rcx,r10;xor ecx,63;shl r10,cl;shr r10,40;and r10d,8388607;neg rcx;add rcx,190;shl rcx,23;or r10,rcx;or r10,r11;pop rcx;mov r11d,0;test #0,#0;cmovz r10,r11;mov #0,r10" un ;
-:v.f2fp [ f2fp ; ] "R|c|R|mov r10,#0;push rcx;mov r11,r10;sar r11,63;xor r10,r11;sub r10,r11;shl r11,63;shr r11,32;bsr rcx,r10;xor ecx,63;shl r10,cl;shr r10,40;and r10d,8388607;neg rcx;add rcx,174;shl rcx,23;or r10,rcx;or r10,r11;pop rcx;mov r11d,0;test #0,#0;cmovz r10,r11;mov #0,r10" un ;
-:v.fp2i [ fp2i ; ] "R|c|R|mov r10,#0;push rcx;mov rcx,r10;mov r11d,r10d;and r11d,8388607;or r11d,8388608;shr rcx,23;and ecx,255;cmovz r11d,ecx;sub rcx,150;mov r10d,39;cmp rcx,r10;cmovg rcx,r10;mov r10,-63;cmp rcx,r10;cmovl rcx,r10;mov r10,r11;shl r10,cl;neg rcx;shr r11,cl;test rcx,rcx;cmovg r10,r11;pop rcx;mov r11,r10;neg r11;bt #0,31;cmovc r10,r11;mov #0,r10" un ;
-:v.fp2f [ fp2f ; ] "R|c|R|mov r10,#0;push rcx;mov rcx,r10;mov r11d,r10d;and r11d,8388607;or r11d,8388608;shr rcx,23;and ecx,255;cmovz r11d,ecx;sub rcx,134;mov r10d,39;cmp rcx,r10;cmovg rcx,r10;mov r10,-63;cmp rcx,r10;cmovl rcx,r10;mov r10,r11;shl r10,cl;neg rcx;shr r11,cl;test rcx,rcx;cmovg r10,r11;pop rcx;mov r11,r10;neg r11;bt #0,31;cmovc r10,r11;mov #0,r10" un ;
+
+|:v.i2fp [ i2fp ; ] "R|c|R|mov r10,#0;push rcx;mov r11,r10;sar r11,63;xor r10,r11;sub r10,r11;shl r11,63;shr r11,32;bsr rcx,r10;xor ecx,63;shl r10,cl;shr r10,40;and r10d,8388607;neg rcx;add rcx,190;shl rcx,23;or r10,rcx;or r10,r11;pop rcx;mov r11d,0;test #0,#0;cmovz r10,r11;mov #0,r10" un ;
+|:v.f2fp [ f2fp ; ] "R|c|R|mov r10,#0;push rcx;mov r11,r10;sar r11,63;xor r10,r11;sub r10,r11;shl r11,63;shr r11,32;bsr rcx,r10;xor ecx,63;shl r10,cl;shr r10,40;and r10d,8388607;neg rcx;add rcx,174;shl rcx,23;or r10,rcx;or r10,r11;pop rcx;mov r11d,0;test #0,#0;cmovz r10,r11;mov #0,r10" un ;
+|:v.fp2i [ fp2i ; ] "R|c|R|mov r10,#0;push rcx;mov rcx,r10;mov r11d,r10d;and r11d,8388607;or r11d,8388608;shr rcx,23;and ecx,255;cmovz r11d,ecx;sub rcx,150;mov r10d,39;cmp rcx,r10;cmovg rcx,r10;mov r10,-63;cmp rcx,r10;cmovl rcx,r10;mov r10,r11;shl r10,cl;neg rcx;shr r11,cl;test rcx,rcx;cmovg r10,r11;pop rcx;mov r11,r10;neg r11;bt #0,31;cmovc r10,r11;mov #0,r10" un ;
+|:v.fp2f [ fp2f ; ] "R|c|R|mov r10,#0;push rcx;mov rcx,r10;mov r11d,r10d;and r11d,8388607;or r11d,8388608;shr rcx,23;and ecx,255;cmovz r11d,ecx;sub rcx,134;mov r10d,39;cmp rcx,r10;cmovg rcx,r10;mov r10,-63;cmp rcx,r10;cmovl rcx,r10;mov r10,r11;shl r10,cl;neg rcx;shr r11,cl;test rcx,rcx;cmovg r10,r11;pop rcx;mov r11,r10;neg r11;bt #0,31;cmovc r10,r11;mov #0,r10" un ;
+
+:v.i2fp [ i2fp ; ] "R||R|pxor xmm0,xmm0;cvtsi2ss xmm0,#0;movd r10d,xmm0;mov #0,r10" un ;
+:v.f2fp [ f2fp ; ] "R||R|pxor xmm0,xmm0;cvtsi2ss xmm0,#0;mov r10,0x37800000;movd xmm1,r10d;mulss xmm0,xmm1;movd r10d,xmm0;mov #0,r10" un ;
+:v.fp2i [ fp2i ; ] "R||R|mov r10,#0;movd xmm0,r10d;cvttss2si #0,xmm0" un ;
+:v.fp2f [ fp2f ; ] "R||R|mov r10,#0;movd xmm0,r10d;mov r10,0x47800000;movd xmm1,r10d;mulss xmm0,xmm1;cvttss2si #0,xmm0" un ;
+
 :v.>a "G|-|-|mov r14,#0" vop ;
 :v.a> "|-|n|mov @0,r14" vop ;
 :v.a+ "G|-|-|add r14,#0" vop ;
@@ -1964,7 +1972,7 @@
 
 ::vs.tok | tok -- f
 	'r.exit 'xrexit !
-	vn 8 >? ( vs.over ) drop
+	vn 12 >? ( vs.over ) drop | 8
 	nt 250 >? ( vs.over ) drop
 	nid 200 >? ( vs.over ) drop
 	dup tp.scaled tk? 0? ( vs.mat8 ) drop

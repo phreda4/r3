@@ -429,6 +429,7 @@
 	,fmt 1? ( 2drop ; ) drop
 	,strlen 1? ( 2drop ; ) drop
 	dup dic@ $3f00 and? ( drop ,inlinecode ; ) drop	| no pure code -> normal tokenizer
+	dup tok>dic r3nosig? 1? ( drop ,inlinecode ; ) drop	| outputs unknown : can't run here
 	dup dic@use										| tok stack use
 	nlit? 0? ( 	2drop ,inlinecode ; ) drop			| all are literal?
 	
