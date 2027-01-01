@@ -2,11 +2,13 @@
 | PHREDA 2026
 |
 | point in 12-12-12 format
+| erosion+grow+color
 
 ^r3/util/glgfx.r3
 ^r3/r3dv/ss3d.r3
 ^r3/r3dv/ssmulti.r3
 ^r3/lib/rand.r3
+^r3/lib/color.r3
 
 #eye 0 0 0
 #to 0 0 0
@@ -24,9 +26,6 @@
 	'ss3dupcols 'ss3duppal 'ss3dupspr ssm_sync 
 	;
 	
-
-:check0 | v -- v fnand ; | check for any byte 0 in dword
-	dup $01010101 - over nand $80808080 ;
 	
 :get32 | v -- x y z 
 	dup 8 >> $1f and 
@@ -55,26 +54,34 @@
 	dup 13 >> $f8 and dup 5 >> or 16 << swap
 	21 >> $f8 and dup 5 >> or 8 << or or ;
 	
-| jump table
-:i0 | color1
-	get32c 'vcolor1 ! ;
-	
-:i1 | color2
-	get32c 'vcolor2 ! ;
-	
-:i2 | atrib
-	'vatr ! ;
-	
-:i3 | modif	
-	get32 'vm3 ! 'vm2 ! 'vm1 ! ;
 
 | here build
 | ssm_fill   | color x0 z0 l0 x1 z1 l1 --  fill with color
 | ssm_erase  | x0 z0 l0 x1 z1 l1 --        erase
 | ssm_paint  | color x0 z0 l0 x1 z1 l1 --  paint
+
+:execol
+	vm3 0? ( drop vcolor1 vatr or ; )
+	vcolor1 8 >> vcolor2 8 >>
+	rot randmax 3 << dup 5 >> or | 0 .. ff
+	colmix | c1 c2 a -- c
+	8 <<
+	vatr or
+	;
+	
+:exegrow | p --	 
+	execol swap
+	dup 24 >> $fff and 1- | x
+	over $fff and 1- | y
+	rot 12 >> $fff and 1- | z
+	pick2 2 + pick2 2 + pick2 2 +
+	ssm_fill
+	;
 	
 :exevox | p --	 
-	vcolor1 swap
+	vm1 1? ( 32 randmax >? ( 2drop ; ) ) drop | erosion
+	vm2 1? ( 32 randmax >? ( drop exegrow ; ) ) drop | grow
+	execol swap
 	dup 24 >> $fff and | x
 	over $fff and | y
 	rot 12 >> $fff and | z
@@ -82,15 +89,11 @@
 	ssm_fill
 	;
 
-
 #vecbox 'exevox
-
-:exevvv
-	vecbox ex ;
+:exevvv vecbox ex ;
 	
 | DDA try already work
 | 12.9 for eje (x bit 42, z bit 21, capa bit 0)
-
 :ln-fix | p -- P		; $xxxzzzlll -> centro del voxel
 	dup $fff000000 and 27 <<
 	over $fff000 and 18 << or
@@ -104,8 +107,6 @@
 
 :axd | p0 p1 sh -- p0 p1 d
 	2dup >> $fff and pick3 rot >> $fff and - ;
-	
-	
 	
 :voxline | p0 p1
 	0 axd >r 12 axd >r					| p0 p1		R: dl dz
@@ -129,7 +130,6 @@
 	rot over xor -rot xor ;
 	
 #cntv
-	
 :every 
 	cntv 24 >> $fff and ( 1? 1-
 		over exevvv
@@ -166,8 +166,22 @@
 	;
 	
 |------------	
+| jump table
+:i0 | color1 | @
+	get32c 'vcolor1 ! ;
 	
-:i4 | point |d
+:i1 | color2 | A
+	get32c 'vcolor2 ! ;
+	
+:i2 | atrib | B
+	get32
+	$3 and swap $7 and or swap $7 and or 
+	'vatr ! ;
+	
+:i3 | modif	| C
+	get32 'vm3 ! 'vm2 ! 'vm1 ! ;
+	
+:i4 | point | d
 	$20 nand? ( get32p 'p0 ! ; ) | D=put d=oly store p0
 	get32p dup exevox 
 	'p0 ! ;
@@ -188,21 +202,37 @@
 	
 #listj i0 i1 i2 i3 i4 i5 i6 i7
 
+
+:check0 | v -- v fnand ; | check for any byte 0 in dword
+	dup $01010101 - over nand $80808080 ;
+
 | NEVER CRASH !!!!
 :strbuild | str --
+	dup ssm_edit 
+	dup ssm_clear
+	>r
+	$ffffff00 'vcolor1 !
+	$00000000 'vcolor2 !	
+	0 'vm3 ! 0 'vm2 ! 0 'vm1 ! 
+	0 'vatr ! 
 	d@+ 
-	dup $ff and $76 <>? ( 2drop "no size" .println ; ) drop
+	dup $ff and $76 <>? ( 3drop "no size" .println ; ) drop
 	get32 1+ 'vsizez ! 1+ 'vsizey ! 1+ 'vsizex ! 
+	vsizex vsizey vsizez r> ssm_size!  | sx layers rows n --
 	( d@+ check0 nand? drop 
 		dup $7 and 3 << 'listj + @ ex
 		) 3drop	;
 	
 :testconvert
-	0 ssm_edit 
-	0 ssm_clear
 
-	"v___@_@_d@@@dAAAdBBB@@@_dCCCfGHID@OOg___@__@d@__e_@@"
-	strbuild
+	"v___@_@_d@@@c@B_dAAAdBBB@@@_dCCCfGHI@_@@c@@_d@__e_@@@_O_cO@_D@OOg___"
+	0 strbuild
+
+	"v___@_@_d@@@c@B_dAAAdBBB@@@_dCCCfGHI@_@@c@@_d@__@O__cO@_D@OOg___"
+	1 strbuild
+
+	"v___@_@_d@@@c@B_dAAAdBBB@@@_dCCCfGHI@__FcO@_D@OOg___b@@_@_@@c@@_d@__e_@@"
+	2 strbuild
 	
 	'ss3dupcols 'ss3duppal 'ss3dupspr ssm_sync 
 	;
@@ -210,11 +240,15 @@
 :init
 	16 $ffff ssm_ini
 	32 32 32 ssm_add drop
+	32 32 32 ssm_add drop
+	32 32 32 ssm_add drop
 	buildvox
 	ssm_close ssm_image
-	1 ss3dmem
+	16 ss3dmem
 	ss3dreset
-	0 0 0 0 0 0 1.0 packq 5.0 0 $ffffff00 0 ss3dset 
+	0 0 0 0 0 0 1.0 packq 4.0 0 $ffffff00 0 ss3dset 
+	0 0 2.0 0 0 0 1.0 packq 4.0 1 $ffffff00 1 ss3dset 
+	0 0 -2.0 0 0 0 1.0 packq 4.0 2 $ffffff00 2 ss3dset 
 	;
 
 :cam
