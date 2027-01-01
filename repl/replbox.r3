@@ -11,6 +11,8 @@
 #bxcol 0			| wanted column for up and down
 ##bxrz -1			| zone that is being replaced (-1 = a new one)
 ##bxdirty 1		| the classes (ba) are out of date
+##bxmsg * 256	| error or warning of the last line taken, shown under the box
+##bxmsgs 0		| its style: 4 error, 6 warning
 ##ba * 8192
 #bxo * 8192
 #bsr 0 #bsc 0
@@ -52,18 +54,31 @@
 	dup 10 =? ( drop 1 ; ) drop
 	bx.col 1990 <? ( drop 1 ; ) drop 0 ;
 
+::bx.note | "txt" style -- ; keeps the first error, or a warning if there is no message
+	4 =? ( bxmsgs 4 =? ( 3drop ; ) drop 'bxmsgs ! 'bxmsg strcpy ; )
+	6 <>? ( 2drop ; )
+	'bxmsg c@ 1? ( 3drop ; ) drop
+	over "warning" =pre nip 0? ( 3drop ; ) drop
+	'bxmsgs ! 'bxmsg strcpy ;
+
+::bx.nonote | --
+	0 'bxmsg c! 0 'bxmsgs ! ;
+
 ::bx.ins | c --
 	bx.room? 0? ( 2drop ; ) drop
+	bx.nonote
 	'bx bxc + dup 1+ swap bx.len bxc - 1+ cmove>
 	'bx bxc + c! 1 'bxc +! bx.sync ;
 
 ::bx.back | --
 	bxc 0? ( drop ; ) drop
+	bx.nonote
 	'bx bxc + 1- dup 1+ bx.len bxc - 1+ cmove
 	-1 'bxc +! bx.sync ;
 
 ::bx.del | --
 	'bx bxc + c@ $ff and 0? ( drop ; ) drop
+	bx.nonote
 	'bx bxc + dup 1+ bx.len bxc - cmove
 	bx.sync ;
 
@@ -107,6 +122,9 @@
 
 ::bx.out | -- adr ; the text with CR between the lines (as real-eval wants it)
 	'bxo >a 'bx ( c@+ $ff and 1? 10 =? ( drop 13 ) ca!+ ) 2drop 0 ca! 'bxo ;
+
+::bx.goto | col line -- ; cursor at line (0 = first) and column
+	bx.lineat dup bx.le -rot + min 'bxc ! bx.sync ;
 
 |---------------- the word at the cursor (completion)
 ::bx.word | -- i ; where the word before the cursor starts

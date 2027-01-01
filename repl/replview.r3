@@ -139,7 +139,8 @@
 	bx.mode 0? ( drop fBl ; ) 1 =? ( drop fBl ; ) 2 =? ( drop fPu ; )
 	3 =? ( drop fGr ; ) 4 =? ( drop fDi ; ) drop fBl ;
 
-:hint | -- "text" ; the help of the selected word, or what enter does in this mode
+:hint | -- "text" ; the message of the last line, the help of the selected word, or what enter does in this mode
+	'bxmsg c@ 1? ( drop bxmsgs 4 =? ( fRd ) 6 =? ( fYe ) drop 'bxmsg ; ) drop
 	pn 1? ( seldesc dup c@ $ff and 1? ( drop nip ; ) 2drop ) drop
 	bxrz 0 >=? ( drop bxrz 1+ "redefining zone %d  -  enter takes it  -  esc cancels" sprint ; ) drop
 	bx.mode
@@ -278,6 +279,7 @@
 	.cl .hidec tui drawscr .restorec .showc .flush ;
 
 ::tstep | "txt" style --
+	over over bx.note
 	tl+ 1 'busy ! frame ;
 
 ::tsb | --

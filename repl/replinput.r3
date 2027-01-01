@@ -31,13 +31,13 @@
 	hp 1+ dup hcnt >? ( 2drop ; ) drop
 	dup 32 >? ( 2drop ; ) drop
 	dup 'hp !
-	hcnt swap - hslot bx.set popup! ;
+	hcnt swap - hslot bx.set bx.nonote popup! ;
 
 :hdn | --
 	hp 0? ( drop ; ) drop
 	hp 1- dup 'hp !
-	0? ( drop bx.clear popup! ; )
-	hcnt swap - hslot bx.set popup! ;
+	0? ( drop bx.clear bx.nonote popup! ; )
+	hcnt swap - hslot bx.set bx.nonote popup! ;
 
 |---------------- entrada de teclado
 :fin | --
@@ -64,11 +64,18 @@
 :nlin | -- ; new line
 	10 bx.ins indent popup! ;
 
-:take | -- ; the box is a line to run or a new zone
+:yline | 'file line -- n ; line of the box (1..), 0 = the error is not in the typed text
+	swap "mem/repl.r3" = 0? ( nip ; ) drop inyour? ;
+
+:goerr | -- ; the cursor goes to the error
+	'ckfile ckline yline 1? ( ckcol swap 1- bx.goto ; ) drop
+	'efile eline yline 1? ( 0 swap 1- bx.goto ; ) drop ;
+
+:take | -- ; the box is a line to run or a new zone ; with an error it stays to be edited
 	bx.mode 1 =? ( hist-box ) 5 =? ( hist-box ) drop
 	echo-box
 	bx.out dup c@ $ff and $2f =? ( drop bx.clear docmd ; ) drop
-	real-eval 0? ( bx.mode 1 =? ( bx.clear ) 5 =? ( bx.clear ) drop ) 1? ( bx.clear ) drop ;
+	real-eval 1? ( drop bx.clear ; ) drop goerr ;
 
 :unclosed | -- "msg" ; in a line or a data the compiler would report it in another place
 	bx.first c@ $ff and $2f =? ( drop 0 ; ) drop
@@ -76,11 +83,13 @@
 
 :submit | --
 	bx.mode 0? ( drop ; ) drop
-	unclosed 1? ( tse ; ) drop
+	bx.nonote 0 'ckline ! 0 'eline !
+	unclosed 1? ( tse fin ; ) drop
 	0 'scroll !
 	bxrz 0 >=? ( drop rz-commit 1? ( bx.clear ) drop fin ; ) drop
-	bx.mode 2 =? ( drop bx.complete? 0? ( drop bx.err tse ; ) ) drop
-	take fin ;
+	bx.mode 2 =? ( drop bx.complete? 0? ( drop bx.err tse fin ; ) ) drop
+	take fin
+	bxmsgs 4 =? ( 0 'pn ! ) drop ;
 
 :kenter | -- ; a line is taken at once, a zone when it is complete and the cursor is at its end
 	bx.mode 0? ( drop ; ) 1 =? ( drop submit ; ) 5 =? ( drop submit ; ) drop
@@ -105,6 +114,7 @@
 
 :kesc | --
 	pn 1? ( drop 0 'pn ! ; ) drop
+	bx.nonote
 	bx.len 1? ( drop bxrz 0 >=? ( drop "redefinition canceled" lnn 0 ) drop bx.clear popup! ; ) drop
 	tuiexit ;
 

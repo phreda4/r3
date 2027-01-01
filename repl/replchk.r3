@@ -13,6 +13,7 @@
 ##ckmsg * 160
 ##ckfile * 128
 ##ckline 0
+##ckcol 0		| column of the compile error in its line
 
 |--- memory writers (filled by chk-run)
 ##mwmb * 160 ##mwmb> 0		| words of the line that write memory
@@ -170,9 +171,15 @@
 	lerror 1- dup c@ $ff and 33 <? ( swap drop lerror swap ) drop
 	dup c@ $ff and $27 =? ( swap 1+ swap ) drop ;
 
+:ckpos | -- ; column of the error in its line
+	ckline 0? ( drop ; )
+	cklstart
+	ckunk 1? ( drop ckstart ) 0? ( drop lerror 1- )
+	swap - 0 max 'ckcol ! ;
+
 ::ckerr | --
 	error 'ckmsg strcpy
-	0 'ckline ! 0 'ckunk ! 0 'ckword c!
+	0 'ckline ! 0 'ckcol ! 0 'ckunk ! 0 'ckword c!
 	error "word not found" = error "addr not exist" = or 'ckunk !
 	lerror 0? ( drop ; ) drop
 	lerror src - 'ckeo !
@@ -181,7 +188,8 @@
 	src ckbo + lerror cklines 'ckline !
 	ckunk 1? ( drop
 		ckstart 'ckword swap copynom
-		'ckword 'ckmsg "%s: %s" sprint 'ckmsg strcpy ; ) drop ;
+		'ckword 'ckmsg "%s: %s" sprint 'ckmsg strcpy ) drop
+	ckpos ;
 
 ##ckauto 1		| 1 = a word not found is looked up in the libraries and its include is added (the line); 0 = the project (the model)
 ##ckonok 'chk-user	| analysis with the tokens loaded: -- code
