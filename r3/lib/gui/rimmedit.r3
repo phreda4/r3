@@ -15,7 +15,7 @@
 ^r3/lib/parse.r3
 ^r3/lib/color.r3
 ^r3/lib/str.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmwid.r3
 
 | size win
 #xcode #ycode #wcode #hcode 

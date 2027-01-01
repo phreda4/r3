@@ -5,8 +5,8 @@
 ^r3/lib/sdl2gl.r3
 ^r3/lib/glutil.r3
 ^r3/lib/3dgl.r3
-^r3/rimm/rimmgl.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmgl.r3
+^r3/lib/gui/rimmwid.r3
 ^r3/util/loadobj.r3
 ^r3/opengl/ogl2util.r3
 

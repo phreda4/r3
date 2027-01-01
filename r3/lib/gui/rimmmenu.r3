@@ -11,7 +11,7 @@
 |   uiMSep     | --                  separator
 | ESC or a press outside closes the menu.
 |
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmwid.r3
 
 #mitems		| items of the open menu
 #mmeas		| 1: measuring

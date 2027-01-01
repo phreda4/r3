@@ -7,7 +7,7 @@
 | findcolumn   -- ip/0       the user word "column" (once per x z column)
 | runcolumn    --            runs it (y is 0 there); afterwards runvox keeps its variables
 ^r3/lib/str.r3
-^r3/rimm/rimmedit.r3
+^r3/lib/gui/rimmedit.r3
 ^r3/r3vm/rcodevm.r3
 
 ##tic 0			| time step seen by the code

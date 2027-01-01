@@ -2,8 +2,8 @@
 | PHREDA 2026
 ^r3/lib/rand.r3
 ^r3/util/varanim.r3
-^r3/rimm/rimmgl.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmgl.r3
+^r3/lib/gui/rimmwid.r3
 
 ^./renderlib.r3
 ^./rlshapes.r3

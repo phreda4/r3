@@ -16,7 +16,7 @@
 | A click on an item selects it; a second click or Enter enters the folder or accepts the file.
 |
 ^r3/lib/str.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmwid.r3
 
 #fvar 0		| buffer of the widget that opened the dialog
 #fmax 0

@@ -4,8 +4,8 @@
 ^r3/util/glgfx.r3
 ^./rlshapes.r3
 ^./rl3dtile.r3
-^r3/rimm/rimmgl.r3
-^r3/rimm/rimmcore.r3
+^r3/lib/gui/rimmgl.r3
+^r3/lib/gui/rimmcore.r3
 
 | Camera controls
 #cam_yaw  0  

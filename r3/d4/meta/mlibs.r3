@@ -278,55 +278,55 @@
 #words  "wpnv" "wpni" "wpvert" "wpidx" "wptex" "wpamt" "wpt" "wpnx" "wpny" "wpdx" "wpdy" "wpdu" "wpdv" "wpdl" "wpda" "wpc" "wprgdraw" "wpfx" "wptfx" "wptint" "wptint4" "wpuv" "wpuvall" "wpblend" "wptime" "wpdrawer!" "wpreset" "wpquad" "wpsprite" "wpimage" "wpf.wave" "wpf.ripple" "wpf.twirl" "wpf.bulge" "wpf.skew" "wpf.tear" "wpf.flip" "wpf.jelly" "wpf.mirror" "wpf.mirror4" "wpf.crumple" "wpf.roll" "wpf.swing" "wpf.curl" "wpf.fold" "wpf.accordion" "wpf.flag" "wpf.blinds" "wpf.drops" "wpf.shock" "wpf.fisheye" "wpf.pinch" "wpf.melt" "wpf.heat" "wpf.cylinder" "wpf.globe" "wpf.glitch" "wpf.explode" "wptf.rainbow" "wptf.vign" "wptf.scan" "wptf.pulse" "wptf.sepia" "wptf.duo" "wptf.grad" "wptf.vhs" "wptf.neon" "wptf.burn" 0
 #info ( $1 $1 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $0 $2E $1F $1F $4C $4C $0 $1F $1F $1F $0 $6A $5B $5B $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 $0 )
 #r3_util_warplib.r3 'name 'words 'info
-#name "r3/rimm/rimmcolor.r3"
+#name "r3/lib/gui/rimmcolor.r3"
 #words  "color!" "uiColor" "uiColorH" "uiColorAlpha" "uiColorAlphaH" "uiColorMat" "uiColorMatH" 0
 #info ( $1F $1F $1F $1F $1F $1F $1F )
 #r3_rimm_rimmcolor.r3 'name 'words 'info
-#name "r3/rimm/rimmcore.r3"
+#name "r3/lib/gui/rimmcore.r3"
 #words  "fx" "fy" "fw" "fh" "flpadx" "flpady" "flcols" "flrows" "flcolm" "flrowm" "cx" "cy" "cw" "ch" "rowh" "rh" "uiRowH" "uiLnEnd" "uiAdvH" "uiColsW" "uiCols" "uiSpan" "uiCol#" "%cw" "%ch" "uiPad" "uiBox" "uiWinBox" "uiLn" "uiFull" "uiPush" "uiPop" "uiRest" "uiN" "uiS" "uiE" "uiO" "uiAt" "uiTo" "uiGrid" "uiNext" "uiNextV" "idfh" "mdrag" "uistate" "keymd" "btnMouse" "chx" "uioff" "uiKey" "uiMClip" "uiMClip0" "uibtnprev" "uilx" "uily" "uilw" "uilh" "uiDefer" "uiOverlay" "uiModal" "uiEx!" "uiEx?" "uiDrag" "uiOvr" "uiDwn" "uiSel" "uiClk" "uiUp" "uiFocusIn" "uiFocus" "uiStart" "uiPopup?" "idfs" "uiExitWidget" "uiSaveLast" "uiEnd" "uiHover?" "uiMouseIn?" "uiClickOut?" "uiPopClose" "uiZone" "uiZoneL" "uiZoneW" "uiZoneBox" "uiBackBox" "wix" "wiy" "wiw" "wih" "immBox" "immFull" "immMouse" "immZone" "uiPlace" "uiRefocus" "uiFocus>>" "uiFocus<<" "tabfocus" 0
 #info ( $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $80 $1 $1F $0 $1F $2E $1F $1F $1 $10 $10 $2E $4C $4 $0 $0 $0 $0 $0 $1F $1F $1F $1F $2E $2E $2E $0 $0 $80 $80 $80 $80 $80 $80 $80 $1F $4C $0 $80 $80 $80 $80 $80 $1F $1F $0 $0 $1 $1F $1F $1F $1F $1F $1F $1F $1F $0 $1 $80 $0 $5B $0 $1 $4D $1 $0 $0 $1F $0 $4C $0 $80 $80 $80 $80 $4C $0 $1 $0 $1F $0 $0 $0 $0 )
 #r3_rimm_rimmcore.r3 'name 'words 'info
-#name "r3/rimm/rimmdate.r3"
+#name "r3/lib/gui/rimmdate.r3"
 #words  "uiDate" "uiDateTime" "uiTime" 0
 #info ( $1F $1F $1F )
 #r3_rimm_rimmdate.r3 'name 'words 'info
-#name "r3/rimm/rimmdlg.r3"
+#name "r3/lib/gui/rimmdlg.r3"
 #words  "uiMsgBox" "uiConfirm" "uiDialog" "uiDialogClose" "uiTooltip" 0
 #info ( $3D $4C $4C $0 $1F )
 #r3_rimm_rimmdlg.r3 'name 'words 'info
-#name "r3/rimm/rimmedit.r3"
+#name "r3/lib/gui/rimmedit.r3"
 #words  "ycursor" "xcursor" "edfilename" "inisel" "finsel" "fuente" "fuente>" "edlinenum!" "edlinenum" "edcodedraw" "edfill" "edtoolbar" "edfocus" "edfocusro" "clearmark" "addmark" "addsrcmark" "showmark" "edram" "edwin" "edloadmem" "edload" "edsave" "edattach" "edtolf" "uiTextArea" "uiTextView" "uiCodeEdit" "uiTextAreaH" "uiCodeEditH" "uiEdit" 0
 #info ( $80 $80 $80 $80 $80 $80 $80 $1F $1 $0 $0 $0 $0 $0 $0 $1F $2E $0 $0 $4C $1F $1F $0 $2E $1F $2E $2E $2E $3D $3D $0 )
 #r3_rimm_rimmedit.r3 'name 'words 'info
-#name "r3/rimm/rimmfile.r3"
+#name "r3/lib/gui/rimmfile.r3"
 #words  "uiFileFull" "uiFileName" "uiFileOpen" "uiFileSave" "uiFileFilter" "uiFileAsk" "uiFileDone?" 0
 #info ( $1 $2E $2E $2E $1F $3F $1 )
 #r3_rimm_rimmfile.r3 'name 'words 'info
-#name "r3/rimm/rimmgl.r3"
+#name "r3/lib/gui/rimmgl.r3"
 #words  "rimmGLini" "gclipPush" "gclipPop" 0
 #info ( $3D $4C $0 )
 #r3_rimm_rimmgl.r3 'name 'words 'info
-#name "r3/rimm/rimmicon.r3"
+#name "r3/lib/gui/rimmicon.r3"
 #words  "ICCHK" "ICX" "ICRIGHT" "ICDOWN" "ICLEFT" "ICUP" "ICPLUS" "ICMINUS" "uiIcon" 0
 #info ( $1 $1 $1 $1 $1 $1 $1 $1 $4C )
 #r3_rimm_rimmicon.r3 'name 'words 'info
-#name "r3/rimm/rimmmenu.r3"
+#name "r3/lib/gui/rimmmenu.r3"
 #words  "uiMItem" "uiMSep" "uiMenuBar" "uiMenu" "uiMenuEnd" "uiContext" 0
 #info ( $2E $0 $0 $2E $0 $1F )
 #r3_rimm_rimmmenu.r3 'name 'words 'info
-#name "r3/rimm/rimmsdl.r3"
+#name "r3/lib/gui/rimmsdl.r3"
 #words  "gclip" "gclip0" "gclipPush" "gclipPop" 0
 #info ( $4C $0 $4C $0 )
 #r3_rimm_rimmsdl.r3 'name 'words 'info
-#name "r3/rimm/rimmtable.r3"
+#name "r3/lib/gui/rimmtable.r3"
 #words  "uiTableHead" "uiTable" 0
 #info ( $2E $4C )
 #r3_rimm_rimmtable.r3 'name 'words 'info
-#name "r3/rimm/rimmtheme.r3"
+#name "r3/lib/gui/rimmtheme.r3"
 #words  "colBac" "colFil" "colTxt" "colFoc" "colBrd" "colPan" "rrad" "rbrd" "tpad" "stDang" "stWarn" "stSucc" "stInfo" "stLink" "stDark" "stLigt" "stColor" "colFilT" "stTheme" "stRad" "colFill" "colFillN" "colLight" "colBack" "colFocus" "colText" "colBorde" "bx" "by" "bw" "bh" "box!" "fshape" "oshape" "skFocus" "skinBtn" "skinField" "skinCheck" "skinRadio" "skinSlide" "skinPanel" "skinTab" "skinScroll" "skinSect" "skin!" "skAt" "sk" "thDark" "thLight" "thBlender" "thGodot" "thMagica" "uiTheme" "thNext" "thNow" 0
 #info ( $80 $80 $80 $80 $80 $80 $80 $80 $80 $0 $0 $0 $0 $0 $0 $0 $1F $80 $0 $1F $0 $0 $0 $0 $0 $0 $0 $80 $80 $80 $80 $4C $0 $0 $0 $1 $1 $1 $1 $1 $1 $1 $1 $1 $2E $5B $1F $0 $0 $0 $0 $0 $1F $0 $1 )
 #r3_rimm_rimmtheme.r3 'name 'words 'info
-#name "r3/rimm/rimmwid.r3"
+#name "r3/lib/gui/rimmwid.r3"
 #words  "uiFill" "uiRect" "uiRFill" "uiRRect" "uiCRect" "uiCFill" "uiTex" "uilFill" "uilRFill" "uilCFill" "uilTex" "uilRect" "uilRRect" "uilCRect" "uiLineGridV" "uiLineGridH" "uiLineGrid" "uil.." "ui.." "ui--" "uiClip" "uiUnclip" "ttwrite" "ttwritec" "ttwriter" "ttinl" "ttinr" "uiTlabel" "uiLabel" "uiLabelC" "uiLabelR" "uiText" "ctLabel" "ctIcon" "uiBtnX" "uiBtn" "uiIBtn" "uiRBtn" "uiCBtn" "uiNBtn" "uiTBtn" "uiTBtnH" "uiSliderf" "uiSlideri" "uiProgressf" "uiProgressi" "uiSliderfL" "uiSlideriL" "uiBarf" "uiBari" "uiVSliderf" "uiVSlideri" "uiNindx" "uiToggle" "uiNToggle" "uiCheck" "uiRadio" "uiTabs" "uiSection" "uiProps" "uiPanelBg" "uiList" "uiTree" "uiCombo" "uiInputLine" "uiSwitch" "uiKnobf" "uiKnobi" "uiKnobSf" "uiKnobSi" "uiDisable" "uiDragf" "uiDragi" "uiSplit" "uiScroll" "uiEndScroll" 0
 #info ( $0 $0 $1F $1F $0 $0 $1F $0 $1F $0 $1F $0 $1F $0 $0 $0 $0 $0 $0 $0 $0 $0 $1F $1F $1F $1F $1F $1F $1F $1F $1F $2F $1F $1F $2E $1F $1F $1F $1F $2E $2E $3D $3E $3E $3E $3E $3D $3D $3E $3E $3D $3D $10 $2F $2F $2E $2E $2E $20 $1F $0 $3D $3D $2E $2E $2E $3D $3D $4C $4C $1F $3D $3D $1F $2E $0 )
 #r3_rimm_rimmwid.r3 'name 'words 'info

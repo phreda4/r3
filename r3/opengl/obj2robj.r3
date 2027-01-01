@@ -13,9 +13,9 @@
 ^r3/util/loadobj.r3
 ^r3/util/bfont.r3
 
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmwid.r3
-^r3/rimm/rimmfile.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmwid.r3
+^r3/lib/gui/rimmfile.r3
 ^r3/util/varanim.r3
 
 #filename * 1024

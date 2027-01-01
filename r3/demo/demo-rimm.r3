@@ -1,18 +1,18 @@
 | RIMM demo: every widget and every possibility, without a backend
 | It does not include any backend: the launcher includes one first.
-|   demo-sdl.r3   SDL2 render          ./r3lin r3/rimm/demo-sdl.r3
-|   demo-gl.r3    OpenGL (glgfx)       ./r3lin r3/rimm/demo-gl.r3
+|   demo-sdl.r3   SDL2 render          ./r3lin r3/lib/gui/demo-sdl.r3
+|   demo-gl.r3    OpenGL (glgfx)       ./r3lin r3/lib/gui/demo-gl.r3
 | The same code, the same widgets, the same themes in both. F1 theme, F2 skin.
 |
 |   demoBack! "name"   name of the backend shown in the title
 |   demoFrame          draws the gui of a frame (between the clear and the swap)
 |   demoKey key        keys of the demo (F1, F2); consumes the key
 |
-^r3/rimm/rimmwid.r3
-^r3/rimm/rimmcolor.r3
-^r3/rimm/rimmfile.r3
-^r3/rimm/rimmedit.r3
-^r3/rimm/rimmdate.r3
+^r3/lib/gui/rimmwid.r3
+^r3/lib/gui/rimmcolor.r3
+^r3/lib/gui/rimmfile.r3
+^r3/lib/gui/rimmedit.r3
+^r3/lib/gui/rimmdate.r3
 
 #dbackn 0
 #dfmono -1 #dfmain -1

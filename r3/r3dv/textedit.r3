@@ -3,8 +3,8 @@
 |-----
 ^./renderlib.r3
 ^./ss3d.r3
-^r3/rimm/rimmgl.r3
-^r3/rimm/rimmcore.r3
+^r3/lib/gui/rimmgl.r3
+^r3/lib/gui/rimmcore.r3
 
 #xi -4.5 #yi 3.4 #zi 5.0
 #dx 0.25 #dy -0.4

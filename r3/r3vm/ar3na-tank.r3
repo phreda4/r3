@@ -14,9 +14,9 @@
 ^r3/util/varanim.r3
 ^r3/util/ttext.r3
 
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmwid.r3
-^r3/rimm/rimmedit.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmwid.r3
+^r3/lib/gui/rimmedit.r3
 
 ^./arena-tank.r3
 ^./rcodevm.r3

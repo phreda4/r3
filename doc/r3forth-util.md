@@ -2,7 +2,7 @@
 
 Utility libraries built on the core `lib/`: object pools, sorting, easing, animation, fonts and text, terminal UI, tile maps, 3D model loading and simple text databases.
 
-The current GUI is [rimm](r3forth-rimm.md) (in `r3/rimm/`).
+The current GUI is [rimm](r3forth-rimm.md) (in `r3/lib/gui/`).
 
 Source: [github.com/phreda4/r3/tree/main/r3/util](https://github.com/phreda4/r3/tree/main/r3/util)
 

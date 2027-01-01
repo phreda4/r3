@@ -1,12 +1,12 @@
 | RIMM: demo of all the widgets
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmmenu.r3
-^r3/rimm/rimmdlg.r3
-^r3/rimm/rimmtable.r3
-^r3/rimm/rimmcolor.r3
-^r3/rimm/rimmdate.r3
-^r3/rimm/rimmfile.r3
-^r3/rimm/rimmedit.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmmenu.r3
+^r3/lib/gui/rimmdlg.r3
+^r3/lib/gui/rimmtable.r3
+^r3/lib/gui/rimmcolor.r3
+^r3/lib/gui/rimmdate.r3
+^r3/lib/gui/rimmfile.r3
+^r3/lib/gui/rimmedit.r3
 
 #font #mono
 #msg * 128

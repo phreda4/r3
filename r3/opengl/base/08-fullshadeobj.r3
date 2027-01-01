@@ -8,8 +8,8 @@
 
 ^r3/lib/rand.r3
 ^r3/util/arr16.r3
-^r3/rimm/rimmgl.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmgl.r3
+^r3/lib/gui/rimmwid.r3
 ^r3/opengl/shaderobj.r3
 ^r3/opengl/glorbit.r3
 

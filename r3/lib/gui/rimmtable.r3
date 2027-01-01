@@ -6,7 +6,7 @@
 |     'var   TWO cells: selected row, first row shown
 |     'cell  ( row col -- "text" ) gives the text of a cell
 |
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmwid.r3
 
 #tx * 64 #tw * 64	| x and width of each column (16 x int32)
 #tn			| columns

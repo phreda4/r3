@@ -18,10 +18,10 @@
 |-------------------------
 ^r3/lib/str.r3
 ^r3/lib/mem.r3
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmwid.r3
-^r3/rimm/rimmfile.r3
-^r3/rimm/rimmedit.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmwid.r3
+^r3/lib/gui/rimmfile.r3
+^r3/lib/gui/rimmedit.r3
 ^./logo-turtle.r3
 
 |------------------- layout (window 1280x740)

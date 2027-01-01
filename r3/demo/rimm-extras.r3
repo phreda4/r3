@@ -1,8 +1,8 @@
 | RIMM: menu, context menu, dialogs, tooltip, switch, knobs, time and date-time
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmmenu.r3
-^r3/rimm/rimmdlg.r3
-^r3/rimm/rimmdate.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmmenu.r3
+^r3/lib/gui/rimmdlg.r3
+^r3/lib/gui/rimmdate.r3
 
 #sw1 1 #sw2 0
 #vol 0.6

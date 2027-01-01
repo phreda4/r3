@@ -2,7 +2,7 @@
 
 API reference for the r3forth libraries in `r3/lib/`.
 
-Other docs: [util/ libraries](r3forth-util.md) · [rimm/ (GUI)](r3forth-rimm.md)
+Other docs: [util/ libraries](r3forth-util.md) · [lib/gui/ (GUI)](r3forth-rimm.md)
 
 **Conventions:**
 - Words are case-insensitive
@@ -99,7 +99,7 @@ Other docs: [util/ libraries](r3forth-util.md) · [rimm/ (GUI)](r3forth-rimm.md)
 52. [web/sdl2-web.r3](#websdl2-webr3) — SDL2 for the browser (Canvas2D) |WEB|
 53. [web/web-term.r3](#webweb-termr3) — Terminal for the browser (xterm.js) |WEB|
 
-> **util/ libraries** are in [r3forth-util.md](r3forth-util.md). **rimm/ (GUI)** is in [r3forth-rimm.md](r3forth-rimm.md).
+> **util/ libraries** are in [r3forth-util.md](r3forth-util.md). **lib/gui/ (GUI)** is in [r3forth-rimm.md](r3forth-rimm.md).
 
 ---
 

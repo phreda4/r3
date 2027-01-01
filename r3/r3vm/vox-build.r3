@@ -26,7 +26,7 @@
 | full view: W A S D or arrows = fly, Q E = down / up
 
 ^r3/r3vm/voxfly.r3
-^r3/rimm/rimmfile.r3
+^r3/lib/gui/rimmfile.r3
 ^r3/r3dv/ssmodel.r3
 
 #freemode 1	| 1 free, 2 full color, 3 multi

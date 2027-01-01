@@ -1,11 +1,11 @@
 | test gui3
 | PHREDA 2025
 |
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmwid.r3
-^r3/rimm/rimmedit.r3
-^r3/rimm/rimmcolor.r3
-^r3/rimm/rimmdate.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmwid.r3
+^r3/lib/gui/rimmedit.r3
+^r3/lib/gui/rimmcolor.r3
+^r3/lib/gui/rimmdate.r3
 
 #font1
 #font2

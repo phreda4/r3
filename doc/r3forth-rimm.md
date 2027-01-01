@@ -1,4 +1,4 @@
-# r3forth `rimm/` — Immediate Mode GUI
+# r3forth `lib/gui/` — Immediate Mode GUI
 
 RIMM is the immediate mode GUI of r3forth. It works with **many backends** (SDL2 render, OpenGL) and replaces the old `imm*` libraries (`immi`, `imcolor`, `imedit`, `imfiledlg`, `immdatetime`).
 
@@ -24,8 +24,8 @@ Source: [github.com/phreda4/r3/tree/main/r3/rimm](https://github.com/phreda4/r3/
 Include the backend **first**, then the widgets you need.
 
 ```forth
-^r3/rimm/rimmsdl.r3        | backend (SDL2). For OpenGL use rimmgl.r3
-^r3/rimm/rimmwid.r3        | layout + theme + widgets
+^r3/lib/gui/rimmsdl.r3        | backend (SDL2). For OpenGL use rimmgl.r3
+^r3/lib/gui/rimmwid.r3        | layout + theme + widgets
 
 #font
 #vol 0.5

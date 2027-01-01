@@ -6,10 +6,10 @@
 ^r3/lib/gui.r3
 ^r3/lib/vdraw.r3
 
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmwid.r3
-^r3/rimm/rimmcolor.r3
-^r3/rimm/rimmfile.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmwid.r3
+^r3/lib/gui/rimmcolor.r3
+^r3/lib/gui/rimmfile.r3
 
 #nombre * 256
 

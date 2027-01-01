@@ -15,8 +15,8 @@
 ^./ss3dshadow.r3
 ^./ssmodel.r3
 ^./rlgrid.r3
-^r3/rimm/rimmgl.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmgl.r3
+^r3/lib/gui/rimmwid.r3
 
 |----------------------------------
 | camara orbital (gira alrededor de camTo)

@@ -1,6 +1,6 @@
-| RIMM demo over SDL2:   ./r3lin r3/rimm/demo-sdl.r3
+| RIMM demo over SDL2:   ./r3lin r3/lib/gui/demo-sdl.r3
 
-^r3/rimm/rimmsdl.r3
+^r3/lib/gui/rimmsdl.r3
 ^./demo-rimm.r3
 
 :main

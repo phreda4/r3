@@ -5,9 +5,9 @@
 |------------------
 ^r3/lib/console.r3
 ^r3/lib/parse.r3
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmwid.r3
-^r3/rimm/rimmfile.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmwid.r3
+^r3/lib/gui/rimmfile.r3
 
 #clevel -1
 #cmode 0

@@ -18,7 +18,7 @@
 | (a click on the first one restores it), the hex value and OK.
 |
 ^r3/lib/color.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmwid.r3
 
 #colorvar
 #c1x #c1y #c1w

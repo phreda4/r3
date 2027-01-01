@@ -12,7 +12,7 @@
 | (if the program exits with ESC, it also gets that key)
 |
 ^r3/lib/str.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmwid.r3
 
 #dtit * 1024
 #dtxt * 4096

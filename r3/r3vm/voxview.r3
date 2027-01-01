@@ -2,9 +2,9 @@
 | PHREDA 2026
 ^r3/lib/mem.r3
 ^r3/lib/str.r3
-^r3/rimm/rimmgl.r3
-^r3/rimm/rimmwid.r3
-^r3/rimm/rimmedit.r3
+^r3/lib/gui/rimmgl.r3
+^r3/lib/gui/rimmwid.r3
+^r3/lib/gui/rimmedit.r3
 ^r3/r3dv/renderlib.r3
 ^r3/r3dv/ss3d.r3
 ^r3/r3dv/ssmulti.r3

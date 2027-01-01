@@ -1,8 +1,8 @@
 | Solitaire
 | PHREDA 2025
 ^r3/lib/rand.r3
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmwid.r3
 
 #font
 #sprites
@@ -17,6 +17,8 @@
 #dragp * 64	| stack for drag
 
 #xc #yc #nc -1
+#ox #oy	| grab offset
+#dsrc		| source pile (waste or foundation)
 
 :inipiles
 	'deck 0 64 15 * cfill 
@@ -32,7 +34,7 @@
 :shuffle
 	'deck 1+ >a
 	0 ( 52 <?
-		dup randmax | n rand
+		dup 1+ randmax | n rand
 		a> + over a> + chg
 		1+ ) drop ;
 
@@ -124,8 +126,7 @@
 
 |--------------------	
 :resetgame
-	inipiles 
-	shuffle 
+	0 'dragp c! -1 'nc !
 	dealCards ;
 
 :backstock
@@ -143,29 +144,36 @@
 	0 'dragp c! -1 'nc ! ;
 	
 :drgmove
-	sdlx 'xc ! sdly 'yc ! ;
-	
-:dwnWaste	
-	'waste getcnt 0? ( drop ; ) drop
-	'waste popc dup 'nc !
+	sdlx ox + 'xc ! sdly oy + 'yc ! ;
+
+:drgstart	| the cursor box is the card
+	cx 25 + sdlx - 'ox !
+	cy 40 + sdly - 'oy !
+	drgmove ;
+
+:dwnOne	| 'pile --
+	dup c@ 0? ( 2drop ; ) drop
+	dup 'dsrc !
+	popc dup 'nc !
 	'dragp pushc
-	drgMove ;
-	
-:backtowaste
-	nc 'waste pushc 
+	drgstart ;
+
+:backone
+	nc dsrc pushc 
 	drgClear ;
-	
+
 :tofund | n --
-	dup onFoundation? 1? ( 2drop backtowaste ; ) drop
+	dup onFoundation? 1? ( 2drop backone ; ) drop
 	]foundation nc swap pushc
 	drgClear ;
-	
-:upWaste	
+
+:upOne
+	nc -1 =? ( drop ; ) drop
 	mdrag 
-	-? ( drop backtowaste ; ) 
+	-? ( drop backone ; ) 
 	4 <? ( tofund ; )
 	4 - | table
-	dup onTable? 1? ( 2drop backtoWaste ; ) drop
+	dup onTable? 1? ( 2drop backone ; ) drop
 	]table nc swap pushc
 	drgClear ;
 
@@ -185,7 +193,7 @@
 	ntable 'ftable ! | src
 	ntable 'dtable ! | des
 	'dragp 1+ c@ 'nc ! 
-	drgmove 
+	drgstart 
 	;
 
 :backpile | cnt card -- cnt cart
@@ -195,16 +203,17 @@
 	dtable c+!
 	drgClear ;
 	
-:dwnFund | cnt card -- cnt cart
-	'dragp c@ 1 >? ( drop backpile ; ) drop
-	'dragp popc 
+:dwnFund | cnt card n -- cnt card
+	'dragp c@ 1 >? ( 2drop backpile ; ) drop
 	dup onFoundation? 1? ( 2drop backpile ; ) drop
 	]foundation nc swap pushc
+	-1 ftable c+!
 	drgClear ;
 	
-:upTable | cnt card -- cnt cart
+:upTable | cnt card -- cnt card
+	nc -1 =? ( drop ; ) drop
 	mdrag -? ( drop backpile ; ) 
-	4 <? ( drop dwnFund ; ) 
+	4 <? ( dwnFund ; ) 
 	4 - 
 	dup onTable? 1? ( 2drop backpile ; ) drop
 	]table 'dtable !
@@ -216,25 +225,33 @@
 	dup getc +? ( 2drop ; ) drop
 	dup popc $80 xor swap pushc ;
 	
+:cardh | cnt -- h ; only the last card uses the full height
+	1 >? ( drop 17 ; ) drop 80 ;
+
 :drawpilemouse | x y 'pila --
 	dup 'ntable !
 	ab[ >a
 	ca@+ ( 1? 	| x y M 
 		ca@+  
-		pick3 int. 25 - pick3 int. 40 - 50 80 uiBox uiZoneW
+		pick3 int. 25 - pick3 int. 40 - 50 pick4 cardh uiBox uiZoneW
 		'ckTable uiClk
 		'upTable uiUp
-		'drgmove uiSel
+		'drgmove uiDrag
 		'dwnTable uiDwn 
 		pick3 int. pick3 int. rot xyndrawcard
 		swap 18.0 + swap
 		1- ) 3drop 
 	]ba ;	
 	
+:win? | -- 0/-1
+	0 0 ( 4 <? dup ]foundation c@ rot + swap 1+ ) drop
+	52 =? ( drop -1 ; ) drop 0 ;
+
 :game
 	uiStart
 	$6600 cls
-	$ffffff txrgb 10 4 txat "R3 Solitaire" txprint
+	$ffffff txrgb 10 4 txat "R3 Solitaire   F1: nuevo" txprint
+	win? 1? ( 360 4 txat "Ganaste!" txprint ) drop
 	
 	$3f00 color
 	55 40 50 80 uiBox uiZoneW 8 uiRFill 
@@ -242,14 +259,17 @@
 	80.0 80.0 'stock drawpile
 
 	135 40 50 80 uiBox uiZoneW 8 uiRFill
-	'dwnWaste uiDwn 
-	'drgmove uiSel
-	'upWaste uiUp
+	[ 'waste dwnOne ; ] uiDwn 
+	'drgmove uiDrag
+	'upOne uiUp
 	160.0 80.0 'waste drawpile
 	
 	0 ( 4 <?
 		dup 100 * 325 + 40 50 80 uiBox uiZoneW 
 		dup uiPlace 8 uiRFill		
+		[ dup ]foundation dwnOne ; ] uiDwn
+		'drgmove uiDrag
+		'upOne uiUp
 		dup 100.0 * 350.0 + | X
 		80.0 | Y
 		pick2 ]foundation drawpile
@@ -267,12 +287,14 @@
 	SDLredraw
 	SDLkey 
 	>esc< =? ( exit )
+	<f1> =? ( resetgame )
 	drop ;
 	
 :	|<<<<<<<<<<<<<<<<<<
 	"Solitaire" 800 600 SDLinit
+	time msec rerand
 	50 80 "media/img/cards.png" ssload 'sprites !
-	"media/ttf/roboto-bold.ttf" 24 txload dup txfont 'font !
+	"media/ttf/Roboto-bold.ttf" 24 txload dup txfont 'font !
 	resetgame
 	'game SDLshow
 	SDLquit 

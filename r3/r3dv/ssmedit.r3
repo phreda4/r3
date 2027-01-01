@@ -26,13 +26,13 @@
 ^r3/lib/str.r3
 
 ^r3/util/varanim.r3
-^r3/rimm/rimmgl.r3
-^r3/rimm/rimmwid.r3
-^r3/rimm/rimmfile.r3
-^r3/rimm/rimmcolor.r3
-^r3/rimm/rimmdlg.r3
-^r3/rimm/rimmmenu.r3
-^r3/rimm/rimmtheme.r3
+^r3/lib/gui/rimmgl.r3
+^r3/lib/gui/rimmwid.r3
+^r3/lib/gui/rimmfile.r3
+^r3/lib/gui/rimmcolor.r3
+^r3/lib/gui/rimmdlg.r3
+^r3/lib/gui/rimmmenu.r3
+^r3/lib/gui/rimmtheme.r3
 
 ^./renderlib.r3
 ^./rlshapes.r3

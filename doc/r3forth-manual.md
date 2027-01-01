@@ -3464,7 +3464,7 @@ Filesystem scanner providing file/directory trees for UI list and tree widgets.
 ```
 
 ---
-## rimm/ — Immediate Mode GUI
+## lib/gui/ — Immediate Mode GUI
 
 RIMM is the immediate mode GUI of r3forth, with many backends (SDL2, OpenGL). It replaces the old `imm*` libraries. Same text as [r3forth-rimm.md](r3forth-rimm.md).
 
@@ -3488,8 +3488,8 @@ RIMM is the immediate mode GUI of r3forth, with many backends (SDL2, OpenGL). It
 Include the backend **first**, then the widgets you need.
 
 ```forth
-^r3/rimm/rimmsdl.r3        | backend (SDL2). For OpenGL use rimmgl.r3
-^r3/rimm/rimmwid.r3        | layout + theme + widgets
+^r3/lib/gui/rimmsdl.r3        | backend (SDL2). For OpenGL use rimmgl.r3
+^r3/lib/gui/rimmwid.r3        | layout + theme + widgets
 
 #font
 #vol 0.5

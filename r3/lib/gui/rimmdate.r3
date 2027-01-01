@@ -12,7 +12,7 @@
 |
 ^r3/lib/jul.r3
 ^r3/util/datetime.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmwid.r3
 
 #cddia 10 #cdmes 6 #cdanio 2025
 #cdmode 0	| panel: 0 days, 1 months, 2 years

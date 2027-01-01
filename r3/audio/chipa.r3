@@ -1,8 +1,8 @@
 | ChipA - strudel sudaca
 | PHREDA 2026
 
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmedit.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmedit.r3
 
 ^./gamesfx.r3
 

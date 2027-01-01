@@ -1,8 +1,8 @@
 | test supermix
 | PHREDA 2025
 ^r3/lib/sdl2gfx.r3
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmwid.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmwid.r3
 ^r3/util/varanim.r3
 
 ^./supermix.r3

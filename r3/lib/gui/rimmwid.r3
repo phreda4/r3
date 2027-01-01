@@ -8,8 +8,8 @@
 | A button of icon is the same sense and action as the text one: only the
 | content changes (uiBtnX). A backend must be included before this file.
 |
-^r3/rimm/rimmcore.r3
-^r3/rimm/rimmtheme.r3
+^r3/lib/gui/rimmcore.r3
+^r3/lib/gui/rimmtheme.r3
 
 :ui+a
 	dup 'cx +! 'cy +! ;

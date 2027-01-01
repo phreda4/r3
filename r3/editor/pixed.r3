@@ -11,11 +11,11 @@
 ^r3/lib/sdl2gfx.r3
 ^r3/lib/sdl2image.r3
 ^r3/util/txfont.r3
-^r3/rimm/rimmsdl.r3
-^r3/rimm/rimmcolor.r3
-^r3/rimm/rimmfile.r3
-^r3/rimm/rimmmenu.r3
-^r3/rimm/rimmdlg.r3
+^r3/lib/gui/rimmsdl.r3
+^r3/lib/gui/rimmcolor.r3
+^r3/lib/gui/rimmfile.r3
+^r3/lib/gui/rimmmenu.r3
+^r3/lib/gui/rimmdlg.r3
 
 |--- buffers ( reserved from here )
 #psheet		| pshw x pshh ARGB pixels, alpha 0 = transparent
