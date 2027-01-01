@@ -21,16 +21,39 @@
 
 #mainfile * 1024	| the program: it is what runs. main.r3 writes 1024 bytes in mem/menu.mem
 #cbase		| free memory, to compile the program from disk
+#tocenter	| 1 = another file was opened: center the cursor
 
 
 |---- colors: the palette of the tui (util/tui.r3); the code ones are the colors of the editor (tcol)
 :fBk 0 cfg ;					| dark text, for the badges of the mode
 :bgBl 8 cbg ;	:bgPu 9 cbg ;	:bgGr 10 cbg ;	:bgRd 11 cbg ;
 
+:bgYe .BYellow ;
+
+:shortname | str -- str' ; without the "r3/" or "./"
+	"r3/" =pre 1? ( drop 3 + ; ) drop
+	"./" =pre 1? ( drop 2 + ; ) drop ;
+
+:nextfile | i -- str ; the file after the place i
+	1+ tuejdepth <? ( tuejfile ; ) drop tuefile ;
+
+:.trail | -- ; where the file comes from: saved places and the current file
+	0 ( tuejdepth <?
+		dup tuejfile over nextfile
+		tupath= 0? ( over tuejfile shortname .write " > " .write ) drop
+		1+ ) drop
+	tuefile shortname .write ;
+
+:ismain? | -- 0/1 ; the program is in the editor
+	tuefile 'mainfile tupath= ;
+
+:savepos | -- 
+	"mem/r3ide.pos" tupossave ;
+
 :topbar | 'bg "badge" -- ; first row: mode badge, file name and cursor
 	1 flxN bg3 fTx fhome
 	swap ex fBk .write bg3 fTx .sp
-	tuefile .write .sp
+	.trail .sp
 	" | " .write tuecursor. dup simplehash 'possig ! .write ;
 
 :makelistwords
@@ -134,7 +157,8 @@
 
 :openfile | 'path -- ; saves the place and the editor, loads another file
 	tuejpush
-	TuSaveCode TuLoadCode ;
+	TuSaveCode TuLoadCode
+	1 'tocenter ! ;
 
 |---- change error mode: to the file and place of the error
 :moderror
@@ -579,7 +603,7 @@
 :setvwords | nro+1 -- ; the row of the list that has the value nro+1
 	lwords ( w@+ 1?
 		pick2 =? ( drop nip lwords - 1 >> 1- 'vwords ! ; ) 
-		drop ) 2drop 
+		drop ) 3drop 
 	0 'vwords ! ;
 	
 :fxcode
@@ -599,6 +623,7 @@
 |-------------------------------	
 :runcode
 	mainerr? 1? ( drop ; ) drop
+	savepos
 	.masb .reset .cls .flush
 	'mainfile r3run
 	.reterm .alsb .flush
@@ -607,6 +632,7 @@
 
 :debugcode
 	mainerr? 1? ( drop ; ) drop
+	savepos
 	"r3/d4/r3debug.r3" r3run
 	.reterm .alsb .flush 
 	tuR! ;
@@ -1130,7 +1156,7 @@
 	"ctrl+Z Undo   ctrl+Y Redo" .cw
 	fcr
 	"F7 Next warning" .cw
-	"ctrl+H Help   ctrl+Q or ESC Quit" .cw
+	"ctrl+H Help   ctrl+Q Quit   ESC Back / Quit" .cw
 	tuDlgEnd
 	uikey
 	[esc] =? ( tuiexit )
@@ -1145,10 +1171,15 @@
 	tuejdepth "%d" sprint .write ;
 
 
+:esckey | -- ; ESC: quits in the program, in another file goes back like ctrl+T
+	ismain? 1? ( drop tuiexit ; ) drop
+	tuejdepth 1? ( drop tuejback tuR! ; ) drop
+	TuSaveCode 'mainfile TuLoadCode tuR! ;
+
 :main
 	.reset
 	
-	'bgGr " EDIT " topbar
+	ismain? 1? ( 'bgGr " EDIT " topbar ) 0? ( 'bgYe " EDIT " topbar ) drop
 	hint
 	.eline
 	
@@ -1165,6 +1196,7 @@
 	.eline
 	msgline
 	flxRest
+	tocenter 1? ( fuente> tuipos! 0 'tocenter ! ) drop	| here fh is the editor
 	refit 1? ( fuente> tuiecursor! -1 'refit +! ) drop
 	tuEditCode
 	stackind
@@ -1185,7 +1217,7 @@
 	$8 =? ( 'helpdlg onTui )	| ctrl+H Help	
 	$11 =? ( tuiexit )				| ctrl+q quit
 	$12 =? ( runcode )	| ctrl+r run	
-	[esc] =? ( tuiexit ) 
+	[esc] =? ( esckey ) 
 	drop
 	'msg simplehash msgsig <>? ( 2 'refit ! tuR! ) drop
 	tuecursor. simplehash possig <>? ( tuR! ) drop ;	| the bar was drawn before the key
@@ -1196,11 +1228,14 @@
 	'mainfile "mem/menu.mem" load drop
 	hw.load drop
 	
+	"mem/r3ide.pos" tuposload
 	'mainfile TuLoadCode
+	2 'refit !	| the restored cursor must be in view
 	here 'cbase !
 	mark
 	5 tuEditLN!
 	32
 	'main onTui 
 	TuSaveCode 
+	savepos
 ;

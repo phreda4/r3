@@ -201,8 +201,7 @@
 	0 ssm_edit 
 	0 ssm_clear
 
-	|"v___@_@_d@@@dAAAdBBB@@@_dCCCfGHID@OOg___@__@d@__e_@@" strbuild
-"vW_O@QICDH@DFLBF@CTRDICDFKFF@QICDH@IFLBK@CTRDICIFKFK@CTRDGGDFOMK@^MBDHHBFKLCDHHLFKLM@___DLGBFMHC@^MBDFIGECKGL@IEGEOJ@___L@IENAOJ@\CCDGMDFOMK@^MBDHNCFQULDIVCFKXEDIVJFKXL@___DRNEFTQJ@BBCDUPGFUQHLQRDNQSELQRJNQSK" 
+	"v___@_@_d@@@dAAAdBBB@@@_dCCCfGHID@OOg___@__@d@__e_@@"
 	strbuild
 	
 	'ss3dupcols 'ss3duppal 'ss3dupspr ssm_sync 
@@ -215,7 +214,8 @@
 	ssm_close ssm_image
 	1 ss3dmem
 	ss3dreset
-	0 0 0 0 0 0 1.0 packq 5.0 0 $ffffff00 0 ss3dset ;
+	0 0 0 0 0 0 1.0 packq 5.0 0 $ffffff00 0 ss3dset 
+	;
 
 :cam
 	alto sincos 4.0 *. swap 4.0 *. 'eye 8 + !

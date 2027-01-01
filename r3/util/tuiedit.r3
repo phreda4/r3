@@ -33,6 +33,8 @@
 #jstk * 256		|----- places to come back to: 32 offsets
 #jname * 8192	| and the file of each one (256 bytes each)
 #jn 0			| how many
+#jtop * 256		| first line shown at each place (offset)
+#postab * 8704	| last place of 32 files, newest first: name(256) cursor(8) top(8)
 #cacheyl	| linea de scrini>, cache
 #cachepi
 #fwhole 0		| 1 = find only whole words (the find text is a word of the code)
@@ -346,12 +348,37 @@
 	sele
 	clearundo ;
 
+:pent | i -- adr
+	272 * 'postab + ;
+
+:pfind | -- i/-1 ; the entry of filename
+	0 ( 32 <?
+		dup pent 'filename tupath= 1? ( drop ; ) drop
+		1+ ) drop -1 ;
+
+:pput | -- ; remembers cursor and view of the file in the editor
+	'filename c@ $ff and 0? ( drop ; ) drop
+	pfind -? ( drop 31 )
+	1? ( dup 272 * 'postab 272 + 'postab rot cmove> ) drop
+	'filename 'postab strcpy
+	fuente> fuente - 'postab 256 + !
+	scrini> fuente - 'postab 264 + ! ;
+
+:pget | -- ; back to the remembered place, if the file has one
+	pfind -? ( drop ; )
+	pent
+	dup 264 + @ fuente + $fuente min tuelstart 'scrini> !
+	$fuente 1+ 'scrend> !
+	256 + @ fuente + $fuente min 'fuente> !
+	cursorpos ;
+
 :loadtxt | -- ; cargar texto
 	uleave
 	fuente 'filename 
 	load 0 swap c!
 	fin13 rewind uenter
 	fuente simplehash 'hashfile !
+	pget
 	;
 
 :savetxt | -- ; guarda texto
@@ -629,9 +656,10 @@
 	jn 1- 3 << 'jstk + @ fuente + tuelstart over fuente + tuelstart = ;
 
 :jpushpos | pos -- ; saves a place (not twice in the same line; with 32, the oldest goes away)
-	jsame? 1? ( 2drop ; ) drop
-	jn 32 >=? ( 'jstk dup 8 + 248 cmove 'jname dup 256 + 7936 cmove -1 'jn +! ) drop
+	jsame? 1? ( -1 'jn +! ) drop	| same line: the new column replaces it
+	jn 32 >=? ( 'jstk dup 8 + 248 cmove 'jname dup 256 + 7936 cmove 'jtop dup 8 + 248 cmove -1 'jn +! ) drop
 	'filename jn jnam strcpy
+	scrini> fuente - jn 3 << 'jtop + !
 	jn 3 << 'jstk + ! 1 'jn +! ;
 
 ::tuejpush | -- ; saves the place of the cursor
@@ -642,14 +670,20 @@
 
 :jfile | i -- i ; if the place i is in another file: saves this one and loads it
 	dup jnam 'filename tupath= 1? ( drop ; ) drop
-	savetxt dup jnam 'filename strcpy loadtxt ;
+	savetxt pput dup jnam 'filename strcpy loadtxt ;
+
+::tuejfile | i -- str ; the file of the place i
+	jnam ;
 
 ::tuefile | -- str ; the file in the editor
 	'filename ;
 
 ::tuejback | -- ; back to the last saved place
 	jn 0? ( drop ; )
-	1- dup 'jn ! jfile 3 << 'jstk + @ fuente + $fuente min tuiposq! ;
+	1- dup 'jn ! jfile
+	dup 3 << 'jtop + @ fuente + $fuente min tuelstart 'scrini> !	| same view
+	$fuente 1+ 'scrend> !
+	3 << 'jstk + @ fuente + $fuente min tuiecursor! ;
 
 |-------------
 :pfx? | c -- 0/1 ; the ' : # that go before a word
@@ -767,6 +801,7 @@
 
 :jshift1 | i --
 	dup jnam 'filename tupath= 0? ( 2drop ; ) drop
+	dup 3 << 'jtop + dup @ jo >? ( jm + dup pick2 ! ) 2drop
 	3 << 'jstk + dup @ jo >=? ( jm + dup pick2 ! ) 2drop ;
 
 :jshift | off n -- ; the saved places at or after off go n bytes forward
@@ -905,7 +940,15 @@
 	fuente strcpyl 1- '$fuente !
 	rewind ;
 
+::tuposload | "file" -- ; reads the remembered places
+	'postab swap load drop ;
+
+::tupossave | "file" -- ; adds the current place and writes them all
+	pput
+	'postab 8704 rot save ;
+
 ::TuLoadCode | "" --
+	pput
 	'filename strcpy
 	loadtxt ;
 
