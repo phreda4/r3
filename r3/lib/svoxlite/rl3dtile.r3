@@ -1,6 +1,6 @@
 | 3dtile 
 | PHREDA 2026
-^r3/r3dvlite/renderlib.r3
+^r3/lib/svoxlite/renderlib.r3
 
 #rl_sh_planes 0
 

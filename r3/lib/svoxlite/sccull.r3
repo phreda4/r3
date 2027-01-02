@@ -9,7 +9,7 @@
 |   adr boxvis?  -- adr flag               objeto con x en adr y z en adr+16
 |   ##cl_xa ##cl_xb ##cl_za ##cl_zb        limites, para recorrer una grilla
 ^r3/lib/math.r3
-^r3/r3dvlite/ss3d.r3
+^r3/lib/svoxlite/ss3d.r3
 
 ##cl_xa ##cl_xb ##cl_za ##cl_zb
 #cl_bx #cl_bz #cl_hx #cl_hz

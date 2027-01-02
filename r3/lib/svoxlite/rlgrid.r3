@@ -1,4 +1,4 @@
-^r3/r3dvlite/renderlib.r3
+^r3/lib/svoxlite/renderlib.r3
 
 | ============================================================
 | GRID SHADER - infinite floor grid, deferred-compatible
