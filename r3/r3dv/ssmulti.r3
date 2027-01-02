@@ -36,6 +36,9 @@
 | ssm_fill   | color x0 z0 l0 x1 z1 l1 --  ocupa y colorea la caja
 | ssm_erase  | x0 z0 l0 x1 z1 l1 --        vacia la caja
 | ssm_paint  | color x0 z0 l0 x1 z1 l1 --  cambia el color de los voxeles ocupados de la caja
+| ssm_fillv  | color x z l --              ocupa y colorea un voxel
+| ssm_erasev | x z l --                    vacia un voxel
+| ssm_paintv | color x z l --              cambia el color de un voxel ocupado
 | ssm_clear  | n --                        vacia el sprite (abre n)
 | ssm_copy   | dst src --                  copia contenido y tamanio de src en dst (queda abierto dst)
 |
@@ -234,7 +237,9 @@
 	]ba ;
 
 |---- comprimir el pad -> cbuf (tira) y cbo (base relativa a la region)
-| B = fin de la tira en cbuf ; lu = indice en cbuf del ultimo color uniforme (-1 = ninguno)
+| compresion moderada, dentro de la region del sprite: una columna mezclada se busca en los
+| ultimos 128 colores (puede solapar el final) y un color uniforme en toda la region.
+| B = fin de la tira en cbuf
 #MIX $10000000000					| "colores mezclados": fuera del rango de un color
 
 :unic | u c -- u'					; acumula colores: u = SENT ninguno, color, o MIX
@@ -247,33 +252,59 @@
 	SENT swap						| u n
 	( 1? 1- da@+ rot swap unic swap ) drop ;
 
-:unew | lu c -- lu' slot			; usa B ; agrega el color a la tira
-	nip db!+ b> cbuf - 2 >> 1- dup ;
+:findc | c -- adr			; busca el color en la region; si no esta lo agrega
+	cbuf ( b> <? d@+ pick2 =? ( drop nip 4 - ; ) drop ) drop
+	db!+ b> 4 - ;
 
-:uslot | lu c -- lu' slot			; reusa el slot si el color es igual al ultimo uniforme
-	over -? ( drop unew ; )
-	2 << cbuf + d@ =? ( drop dup ; )
-	unew ;
+:okc | d -- 0/1				; usa A ; entra el color de A+ sobre d ? (SENT = comodin)
+	da@+
+	SENT =? ( 2drop 1 ; ) over =? ( 2drop 1 ; ) drop
+	SENT =? ( drop 1 ; ) drop 0 ;
 
-:compresscol | lu ci -- lu'			; usa A y B ; ci = columna en dcols
-	dup 3 << dcols + d@ $ffffffff and			| lu ci m
-	swap 1023 and swap							| lu k m
+:fits | src dst n -- 1/0		; usa A
+	rot >a
+	( 1? 1- swap d@+ okc 0? ( nip nip ; ) drop swap )
+	2drop 1 ;
+
+:find | src n p -- src n p'	; primer p' >= p donde entra (puede pasar el final); si no, b>
+	( b> <?
+		pick2 over b> over - 2 >> pick4 min fits
+		1? ( drop ; ) drop
+		4 + ) ;
+
+:put | p -- p+4			; usa A y B ; pasado el final agrega, adentro solo llena
+	da@+
+	over b> >=? ( drop db!+ 4 + ; ) drop
+	SENT =? ( drop 4 + ; )
+	over d! 4 + ;
+
+:merge | src n p --
+	rot >a swap
+	( 1? 1- swap put swap ) 2drop ;
+
+:share | src n p -- p'			; ubica la columna desde p, devuelve donde quedo
+	find dup >r merge r> ;
+
+:compresscol | ci --			; usa A y B ; ci = columna en dcols
+	dup 3 << dcols + d@ $ffffffff and			| ci m
+	swap 1023 and swap							| k m
 	0? ( drop 0 swap 2 << cbo + d! ; )
-	dup ctz swap msb pick2 7 << wcol + -rot		| lu k cw lo hi
+	dup ctz swap msb pick2 7 << wcol + -rot		| k cw lo hi
 	pick2 pick2 pick2 uniform
-	MIX <>? (									| lu k cw lo hi u
-		nip nip nip rot swap uslot				| k lu' slot
-		$1000000 or rot 2 << cbo + d! ; ) drop
-	b> cbuf - 2 >> pick2 - pick4 2 << cbo + d!	| base de la columna
-	over - 1+ swap 2 << rot + >a				| lu k n
-	( 1? 1- da@+ db!+ ) 2drop ;
+	MIX <>? (									| k cw lo hi u
+		nip nip nip findc						| k adr
+		cbuf - 2 >> $1000000 or swap 2 << cbo + d! ; ) drop
+	over - 1+									| k cw lo n
+	swap rot over 2 << +						| k n lo src
+	rot											| k lo src n
+	b> 512 - cbuf max share						| k lo p		ventana de 128 colores
+	cbuf - 2 >> swap -							| k base
+	swap 2 << cbo + d! ;
 
 :compress | n -- largo
 	ab[
 	cbuf >b
-	-1 swap smorg								| lu ci
-	( swap over compresscol swap 1+ 1023 and? )	| las 1024 columnas del sprite
-	2drop
+	smorg ( dup compresscol 1+ 1023 and? ) drop	| las 1024 columnas del sprite
 	b> cbuf - 2 >> ]ba ;
 
 |---- region: mover la cola, corregir bases, colocar
@@ -435,6 +466,36 @@
 	rbox 'rc !
 	open -? ( drop ; ) drop
 	'paintcol reach rdone ;
+
+|---- un solo voxel (sobre el abierto), fuera de 0..31 no hace nada
+:v1ci | x z l -- l ci		; ci = -1 si queda fuera o no hay abierto
+	pick2 pick2 or over or
+	-32 and? ( drop nip nip -1 ; ) drop
+	open -? ( drop nip nip -1 ; ) drop
+	-rot ssm_ci ;
+
+:v1adr | l ci -- adr			; voxel en el pad
+	7 << wcol + swap 2 << + ;
+
+| no test
+::ssm_fillv | color x z l --
+	v1ci |-? ( 3drop ; )						| color l ci
+	dup colma dup d@ 1 pick4 << or swap d!
+	v1adr d!
+	rdone ;
+
+::ssm_erasev | x z l --
+	v1ci |-? ( 2drop ; )						| l ci
+	dup colma dup d@ 1 pick4 << nand swap d!
+	v1adr SENT swap d!
+	rdone ;
+
+::ssm_paintv | color x z l --
+	v1ci |-? ( 3drop ; )						| color l ci
+	dup colma d@ pick2 >> 1 and
+	0? ( 4drop ; ) drop
+	v1adr d!
+	rdone ;
 
 ::ssm_clear | n --
 	vok 0? ( drop ; ) drop
