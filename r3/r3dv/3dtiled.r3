@@ -4,10 +4,9 @@
 ^r3/lib/gui/rimmgl.r3
 ^r3/lib/gui/rimmwid.r3
 
-^./renderlib.r3
-^./rlshapes.r3
-^./rl3dtile.r3
-^./rlgridp.r3
+^r3/lib/svox/rl3dtile.r3
+^r3/lib/svox/rlgrid.r3
+^r3/lib/svox/rlshapes.r3
 
 | Camera controls
 #cam_yaw  0  
@@ -134,20 +133,23 @@
 #gsy 1.0
 #gsz 1.0
 
+:gridplane	| gaxis es la normal: 0=X 1=Y 2=Z
+	gaxis 2 + 3 mod glevel rl_grid_plane ;
+
 :changeaxis
-	gaxis 1+ 3 mod 'gaxis ! gaxis gridpAxis! ;
+	gaxis 1+ 3 mod 'gaxis ! gridplane ;
 	
 :valax | d --
-	'glevel +! glevel gridplevel! ;
+	'glevel +! gridplane ;
 	
 :cgsx | d --
-	'gsx +! gsx gridpsx! ;
+	'gsx +! gsx gsy gsz rl_grid_scale ;
 
 :cgsy | d --
-	'gsy +! gsy gridpsy! ;
+	'gsy +! gsx gsy gsz rl_grid_scale ;
 	
 :cgsz | d --
-	'gsz +! gsz gridpsz! ;
+	'gsz +! gsx gsy gsz rl_grid_scale ;
 
 |---------------------------------------------
 #filename "mem/scratch.3dm"
@@ -543,7 +545,7 @@
 	|--------- render
 	rl_frame_begin
 	draw3dtiles
-	grids 1? ( draw_gridp ) drop
+	grids 1? ( draw_grid ) drop
 	|matini 0.05 $fffffff1 draw_sphere 
 	luces
 	rl_frame_end
@@ -639,9 +641,9 @@
 	rl_init
 	IniShapes
 	
-	rl_gridp_init
-	gaxis gridpAxis!
-	glevel gridplevel!
+	0 rl_grid_init rl_grid_editor
+	gridplane
+	gsx gsy gsz rl_grid_scale
 	
 	8 'fsun memfloat
 	
@@ -654,7 +656,7 @@
 
 	save3dtile
 	
-	rl_gridp_free
+	rl_grid_free
 	rl_shutdown
     GLend
 	end3dtile

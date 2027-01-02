@@ -20,11 +20,9 @@
 ^r3/lib/gui/rimmmenu.r3
 ^r3/lib/gui/rimmtheme.r3
 
-^./renderlib.r3
-^./ss3d.r3
-^./ss3dshadow.r3
-^./rlgrid.r3
-^./rlforward.r3		| despues de ss3dshadow: misma copia de ss3d
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/rlgrid.r3
+^r3/lib/svox/rlforward.r3		| despues de ss3dshadow: misma copia de ss3d
 
 |---------------------- camara
 #cam_yaw 0

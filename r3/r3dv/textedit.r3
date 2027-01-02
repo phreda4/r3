@@ -1,8 +1,7 @@
 | block editor in 3d
 | PHREDA 2026
 |-----
-^./renderlib.r3
-^./ss3d.r3
+^r3/lib/svox/ss3d.r3
 ^r3/lib/gui/rimmgl.r3
 ^r3/lib/gui/rimmcore.r3
 

@@ -1,6 +1,6 @@
 | 3dtile 
 | PHREDA 2026
-^./renderlib.r3
+^r3/r3dvlite/renderlib.r3
 
 #rl_sh_planes 0
 
@@ -10,11 +10,11 @@
 
 #rl_shader_planes "
 @vertex-----------------
-#version 440 core
+#version 330 core
 layout(location=0) in int aPackedPos;
 layout(location=1) in uint aUV;
 
-layout(std140, binding=0) uniform Matrices {
+layout(std140) uniform Matrices {
     mat4 view; mat4 proj; mat4 invView; mat4 invProj;
     mat4 ProjView; vec4 viewPos;
 };
@@ -37,15 +37,15 @@ void main(){
     uint v = (aUV >> 12u) & 0xFFFu;
 	vColorPk=((aUV >> 24u) & 0xFFu)/255.0;
     vUV    = vec2(u, v) * uAtlasSize;
-    gl_Position = ProjView * vec4(vWorldPos, 1.0);
+    gl_Position = ProjView * vec4(vWorldPos, 1.0); gl_Position.z = 2.0*gl_Position.z - gl_Position.w;
 }
 @fragment---------------
-#version 440 core
+#version 330 core
 in vec3 vWorldPos;
 in vec2 vUV;
 flat in float vColorPk;
 
-layout(binding=2) uniform sampler2D uAtlas;
+uniform sampler2D uAtlas;
 uniform vec2 uAtlasSize;
 
 vec2 octEncode(vec3 n){   // normal unitaria -> octaedro [-1,1]^2 (RG16F)
@@ -126,7 +126,7 @@ void main(){
 	32 >> dup $ffff and swap 16 >> 
 	1.0 swap / f2fp 1.0 rot / f2fp 'atlasimgsize d!+ d!
 
-	'rl_shader_planes loadShaderv 'rl_sh_planes !
+	'rl_shader_planes gl33load dup "uAtlas" 2 gl33samp 'rl_sh_planes !
 	
 	rl_sh_planes glUseProgram
 	rl_sh_planes "uAtlasSize" glGetUniformLocation 'pl_u_atlassize !

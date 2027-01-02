@@ -5,7 +5,7 @@
 | ::svox     | str n --					construye str en el sprite n (queda abierto)
 | ::svox_add | str -- n					crea el sprite del tamanio justo y lo construye
 |
-^r3/r3dv/ssmulti.r3
+^r3/lib/svox/ssmulti.r3
 ^r3/lib/rand.r3
 ^r3/lib/color.r3
 

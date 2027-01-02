@@ -19,11 +19,9 @@
 ^r3/lib/gui/rimmgl.r3
 ^r3/lib/gui/rimmwid.r3
 
-^./renderlib.r3
-^./ss3d.r3
-^./ssmulti.r3
-^./ss3dshadow.r3
-^./rlgrid.r3
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/ssmulti.r3
+^r3/lib/svox/rlgrid.r3
 
 | Camera controls
 #cam_yaw  0

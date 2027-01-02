@@ -5,10 +5,8 @@
 ^r3/lib/gui/rimmgl.r3
 ^r3/lib/gui/rimmwid.r3
 ^r3/lib/gui/rimmedit.r3
-^r3/r3dv/renderlib.r3
-^r3/r3dv/ss3d.r3
-^r3/r3dv/ssmulti.r3
-^r3/r3dv/ss3dshadow.r3
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/ssmulti.r3
 ^r3/r3vm/voxvm.r3
 
 ##xp ##yp

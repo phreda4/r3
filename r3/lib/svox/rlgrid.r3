@@ -1,4 +1,4 @@
-^./renderlib.r3
+^r3/lib/svox/renderlib.r3
 
 | ============================================================
 | GRID SHADER - infinite floor grid, deferred-compatible
@@ -51,7 +51,8 @@ vec2 octEncode(vec3 n){   // normal unitaria -> octaedro [-1,1]^2 (RG16F)
 layout(location=0) out vec2 gNormal;   // octaedrica
 layout(location=1) out vec4 gAlbedo;
 
-uniform float uGridScale;   // world units per cell
+uniform vec3 uGridScale;    // world units por celda en X Y Z
+uniform int uStyle;         // 0 = piso, 1 = editor (linea fina, gris)
 uniform float uFadeNear;    // fade start distance
 uniform float uFadeFar;     // fade end distance
 uniform int uAxis;          // plano: 0 = XZ (piso), 1 = XY, 2 = YZ
@@ -78,7 +79,7 @@ void main() {
     float dn = dot(rd, n);
     if (abs(dn) < 1e-5) discard;
     float t = (uLevel - dot(ro, n)) / dn;
-    if (t < 0.0) discard;
+    if (t < (uStyle == 1 ? 0.05 : 0.0)) discard;
 
     // t == distance along the normalised ray -> no need for length(hit-ro)
     float fade = 1.0 - clamp((t - uFadeNear) / (uFadeFar - uFadeNear), 0.0, 1.0);
@@ -87,10 +88,22 @@ void main() {
     vec3 hit = ro + rd * t;
 
     // --- Grid lines (AA via fwidth) ---
-    vec2 gp   = (uAxis == 1 ? hit.xy : uAxis == 2 ? hit.zy : hit.xz) / uGridScale;
+    vec3 q    = hit / uGridScale;
+    vec2 gp   = uAxis == 1 ? q.xy : uAxis == 2 ? q.zy : q.xz;
     vec2 fw   = fwidth(gp);                         // compute once, reuse for gp5
     vec2 grid = abs(fract(gp - 0.5) - 0.5) / fw;
     float line = 1.0 - clamp(min(grid.x, grid.y) - 0.01, 0.0, 1.0);
+
+    gNormal = octEncode(dn > 0.0 ? -n : n);
+
+    if (uStyle == 1) {
+        vec2 ge = abs(fract(gp - 0.5) - 0.5) / max(fw, vec2(1e-6));
+        float le = max(1.0 - clamp(ge.x, 0.0, 1.0), 1.0 - clamp(ge.y, 0.0, 1.0)) * fade;
+        if (le < 0.02) discard;
+        gAlbedo = vec4(vec3(0.2) * le, 2.0/255.0);   // glow nivel 2
+        gl_FragDepth = worldToDepth(hit);
+        return;
+    }
 
     // gp5 = gp / 5  ->  fwidth(gp5) = fw / 5  (fwidth is linear)
     vec2 gp5   = gp * 0.2;
@@ -98,9 +111,6 @@ void main() {
     float line5 = 1.0 - clamp(min(grid5.x, grid5.y) - 0.01, 0.0, 1.0);
 
     float lineMask = max(line * 0.35, line5 * 0.8);
-
-    // --- GBuffer write ---
-    gNormal = octEncode(dn > 0.0 ? -n : n);
 
 #ifdef FLOOR_FILL
     vec3 col = mix(FLOOR_COLOR_BASE, FLOOR_COLOR_LINE, lineMask) * fade;
@@ -122,12 +132,17 @@ void main() {
 #rl_u_grid_ffar  -1
 #rl_u_grid_axis  -1
 #rl_u_grid_level -1
+#rl_u_grid_style -1
+#rl_grid_style 0
 #rl_grid_level [ 0.0 ]
 
 | Fullscreen triangle from gl_VertexID; uses the empty VAO (rl_empty_vao)
 | from renderlib.
 
-#rl_grid_scale  [ 1.0  ]   | 1 world unit per cell
+#rl_grid_sx 1.0	| world units por celda en cada eje
+#rl_grid_sy 1.0
+#rl_grid_sz 1.0
+#rl_grid_svec 0 0	| los tres en float32
 #rl_grid_fnear  [ 10.0 ]   | fade starts at 10 units
 #rl_grid_ffar   [ 80.0 ]   | fully faded at 80 units
 
@@ -138,9 +153,10 @@ void main() {
 
 ::rl_grid_init | fillgrid --
 	1? ( modfill ) drop
-	3 'rl_grid_scale memfloat
+	2 'rl_grid_fnear memfloat
     'rl_shader_grid loadShaderv 'rl_sh_grid !
     rl_sh_grid "uGridScale" glGetUniformLocation 'rl_u_grid_scale !
+    rl_sh_grid "uStyle" glGetUniformLocation 'rl_u_grid_style !
     rl_sh_grid "uFadeNear"  glGetUniformLocation 'rl_u_grid_fnear !
     rl_sh_grid "uFadeFar"   glGetUniformLocation 'rl_u_grid_ffar  !
 	rl_sh_grid "uAxis" glGetUniformLocation 'rl_u_grid_axis !
@@ -154,7 +170,11 @@ void main() {
 | (after drawscene, before rl_frame_end)
 ::draw_grid
     rl_sh_grid glUseProgram
-    rl_u_grid_scale 1 'rl_grid_scale glUniform1fv
+	rl_grid_sx f2fp 'rl_grid_svec d!
+	rl_grid_sy f2fp 'rl_grid_svec 4 + d!
+	rl_grid_sz f2fp 'rl_grid_svec 8 + d!
+    rl_u_grid_scale 1 'rl_grid_svec glUniform3fv
+    rl_u_grid_style rl_grid_style glUniform1i
     rl_u_grid_fnear 1 'rl_grid_fnear glUniform1fv
     rl_u_grid_ffar  1 'rl_grid_ffar  glUniform1fv
     rl_empty_vao glBindVertexArray
@@ -168,3 +188,10 @@ void main() {
 	rl_sh_grid glUseProgram
 	rl_u_grid_level 1 'rl_grid_level glUniform1fv
 	rl_u_grid_axis swap glUniform1i ;
+
+::rl_grid_scale | sx sy sz --	; tamano de celda por eje, punto fijo
+	'rl_grid_sz ! 'rl_grid_sy ! 'rl_grid_sx ! ;
+
+::rl_grid_editor | --	; linea fina gris con glow, fundido a 60 (despues de rl_grid_init)
+	1 'rl_grid_style !
+	60.0 f2fp 'rl_grid_ffar d! ;

@@ -32,12 +32,9 @@
 ^r3/lib/gui/rimmmenu.r3
 ^r3/lib/gui/rimmtheme.r3
 
-^./renderlib.r3
-^./ss3d.r3
-^./ssmulti.r3
-^./voxhist.r3
-^./ss3dshadow.r3
-^./rlforward.r3		| despues de ss3dshadow: asi usa la misma copia de ss3d que el resto
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/ssmulti.r3
+^r3/lib/svox/rlforward.r3		| despues de ss3dshadow: asi usa la misma copia de ss3d que el resto
 
 |----------------------------------
 | camara orbital

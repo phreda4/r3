@@ -4,8 +4,8 @@
 | B (bottom): arrows move, ENTER fires
 | R restarts, ESC quits. First to 5 wins.
 ^r3/util/glgfx.r3
-^r3/r3dv/ss3dshadow.r3
-^r3/r3dv/ssmulti.r3
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/ssmulti.r3
 
 |--- tank
 | x z angle reload score keys shot_x shot_z shot_a shot_life

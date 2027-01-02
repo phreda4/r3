@@ -2,7 +2,7 @@
 | mkcity.r3 -- genera media/ssv/city.ssv: los sprites de vox.ssv (0..5) y el 6, un bloque de edificio solido
 | (16x16x16 con ventanas en las 4 caras). Los nombres estan en media/ssv/city.txt
 ^r3/lib/console.r3
-^./ssmulti.r3
+^r3/lib/svox/ssmulti.r3
 
 :CWALL $a8a09800 ;
 :CWIN  $70b0ff0d ;		| ventana: metal 3, glow 1

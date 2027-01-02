@@ -5,7 +5,7 @@
 
 ^r3/util/tui.r3
 ^r3/util/filedirs.r3
-^r3/r3dv/vox2x.r3
+^r3/lib/svox/vox2x.r3
 
 #root "media/ssv"
 #vsel 0 0

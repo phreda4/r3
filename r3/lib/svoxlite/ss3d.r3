@@ -4,14 +4,14 @@
 | "archivo" n ss3dload     carga archivo.ssv (generado por vox2x.r3), n = maximo de instancias
 | "archivo" ss3loadnames   carga archivo.txt (nombres)
 |
-| sombras: usar ss3dshadow.r3
+| sombras: incluidas al final de este archivo
 |
 | el shader recorre solo X/Z (DDA 2D) y resuelve el rango Y con la mascara de 32 bits
 |   texel de columna (x,z) = columnas[atlasIndex + z*sizeX + x] = (mascara, base)
 |   color del voxel y = tira[base + y]          (y = capa, 0 = arriba)
 |   tira uniforme: si base>>24 == 1, toda la columna usa tira[base & $ffffff] (un solo color)
 |     (las bases normales tienen el byte alto en 0 o $ff, asi que los .ssv anteriores siguen validos)
-^r3/r3dv/renderlib.r3
+^r3/lib/svoxlite/renderlib.r3
 
 ##n3dsprites	| cnt sprites
 #3dss_max		| max instances
@@ -32,7 +32,7 @@
 
 #ss3d_shader_src "
 @vertex-----------------
-#version 440 core
+#version 330 core
 
 layout(location=0) in vec3 a_pos;
 
@@ -44,15 +44,17 @@ struct Instance {
     int  qzw;       // int16 qz (lo) | int16 qw (hi)
     int  px, py, pz;
 };
-layout(std430,binding=4) readonly buffer InstanceTable { Instance instances[]; };
+layout(location=1) in uvec3 a_i0;
+layout(location=2) in ivec2 a_i1;
+layout(location=3) in ivec3 a_i2;
 
 struct SpriteDef {
     uint org;       // indice de la primera columna
     uint sz;        // bytes: sizeX | sizeY (capas) << 8 | sizeZ << 16
 };
-layout(std430,binding=2) readonly buffer SpriteDefTable { SpriteDef sprites[]; };
+uniform usamplerBuffer uSprites;
 
-layout(std140,binding=0) uniform Matrices {
+layout(std140) uniform Matrices {
     mat4 view; mat4 proj; mat4 invView; mat4 invProj; mat4 ProjView; vec4 viewPos;
 };
 
@@ -78,11 +80,12 @@ mat3 quatToMat3(vec4 q) {
 }
 
 void main() {
-    Instance inst = instances[gl_InstanceID];
+    Instance inst = Instance(a_i0.x, a_i0.y, a_i0.z, a_i1.x, a_i1.y, a_i2.x, a_i2.y, a_i2.z);
     int   spr_id  = int(inst.spr_obj & 0xFFFFu);
     uint  sc3     = inst.scale3;
     vec3  scl3    = vec3(float(sc3 & 1023u), float((sc3 >> 10) & 1023u), float((sc3 >> 20) & 1023u)) * (1.0/32.0);
-    SpriteDef spr = sprites[spr_id];
+    uvec2 sdf = texelFetch(uSprites, spr_id).xy;
+    SpriteDef spr = SpriteDef(sdf.x, sdf.y);
 
     vSize = ivec3(int(spr.sz & 255u), int((spr.sz >> 8) & 255u), int((spr.sz >> 16) & 255u));
     vec3 vExt = vec3(vSize) * (0.005 * scl3);
@@ -106,7 +109,7 @@ void main() {
     vRo = vec3(dot(rot[0],dw), dot(rot[1],dw), dot(rot[2],dw));
 
     vec3 local_pos = a_pos * vExt;
-    gl_Position = ProjView * vec4(rot*local_pos + trans, 1.0);
+    gl_Position = ProjView * vec4(rot*local_pos + trans, 1.0); gl_Position.z = 2.0*gl_Position.z - gl_Position.w;
     vLocalPos   = local_pos;
     vRot        = rot;
     vTrans      = trans;
@@ -116,10 +119,14 @@ void main() {
 }
 
 @fragment---------------
-#version 440 core
+#version 330 core
 #extension GL_ARB_conservative_depth : enable
+vec4 u4x8(uint p){ return vec4(float(p&255u), float((p>>8)&255u), float((p>>16)&255u), float(p>>24)) / 255.0; }
+int hb16(uint v){ return int(floatBitsToUint(float(v))>>23) - 127; }
+int msb32(uint m){ uint h = m>>16; return h != 0u ? 16 + hb16(h) : hb16(m); }
+int lsb32(uint m){ return msb32(m & (~m + 1u)); }
 
-layout(std140,binding=0) uniform Matrices {
+layout(std140) uniform Matrices {
     mat4 view; mat4 proj; mat4 invView; mat4 invProj; mat4 ProjView; vec4 viewPos;
 };
 
@@ -132,8 +139,8 @@ flat in uint  vColorPk;
 flat in int   vOrg;
 flat in vec3  vScl;
 
-layout(std430,binding=6) readonly buffer Columns { uvec2 cols[]; };   // x: mascara  y: base en la tira
-layout(std430,binding=7) readonly buffer Palette { uint pal[]; };     // tira de colores
+uniform usamplerBuffer uCols;   // x: mascara  y: base en la tira
+uniform usamplerBuffer uPal;     // tira de colores
 vec2 octEncode(vec3 n){   // normal unitaria -> octaedro [-1,1]^2 (RG16F)
     n /= (abs(n.x) + abs(n.y) + abs(n.z));
     vec2 e = n.xy;
@@ -145,7 +152,10 @@ layout(location=1) out vec4 gAlbedo;
 // El bbox esta definido al reves (winding interior) y con CULL_FACE BACK se rasterizan
 // las caras LEJANAS. El hit queda mas cerca => reverse-Z => profundidad mayor => depth_greater.
 // NO cambiar a depth_less ni limitar con gl_FragCoord.z (aplanaria la profundidad del sprite).
+
+#ifdef GL_ARB_conservative_depth
 layout(depth_greater) out float gl_FragDepth;
+#endif
 
 void main() {
     vec3 kScale = 100.0/vScl;
@@ -191,10 +201,10 @@ void main() {
         int n  = hi - lo + 1;
         uint mask = (n >= 32) ? 0xFFFFFFFFu : (((1u << n) - 1u) << lo);
 
-        uvec2 col = cols[vOrg + c.y*itw + c.x];       // una lectura: ocupacion + base de colores
+        uvec2 col = texelFetch(uCols, vOrg + c.y*itw + c.x).xy;       // una lectura: ocupacion + base de colores
         uint m = col.x & mask;
         if (m != 0u) {
-            int cy = down ? findLSB(m) : findMSB(m);
+            int cy = down ? lsb32(m) : msb32(m);
             float ty = down ? (float(cy) - e.y)/d.y : (float(cy+1) - e.y)/d.y;
             float th = abs(d.y) < 1e-7 ? tin : clamp(ty, tin, tout);
             int ax = (th > tin) ? 1 : axis;               // golpe dentro de la columna = cara horizontal
@@ -208,9 +218,9 @@ void main() {
 
             gNormal = octEncode(world_n);
             uint  pidx = ((col.y >> 24) == 1u) ? (col.y & 0xFFFFFFu) : (col.y + uint(cy));  // uniforme o base + y (uint32)
-            uint  vcol = pal[pidx];
-            vec4  tint = unpackUnorm4x8(vColorPk).abgr;
-            vec4  vc   = unpackUnorm4x8(vcol).abgr;
+            uint  vcol = texelFetch(uPal, int(pidx)).x;
+            vec4  tint = u4x8(vColorPk).abgr;
+            vec4  vc   = u4x8(vcol).abgr;
             uint  pk   = ((vColorPk & 0xFFu) != 0u) ? (vColorPk & 0xFFu) : (vcol & 0xFFu);
             gAlbedo = vec4(vc.rgb*tint.rgb, float(pk) * (1.0/255.0));
             return;
@@ -228,7 +238,7 @@ void main() {
 
 #ss3d_shadow_src "
 @vertex-----------------
-#version 440 core
+#version 330 core
 
 layout(location=0) in vec3 a_pos;
 
@@ -240,15 +250,17 @@ struct Instance {
     int  qzw;
     int  px, py, pz;
 };
-layout(std430,binding=4) readonly buffer InstanceTable { Instance instances[]; };
+layout(location=1) in uvec3 a_i0;
+layout(location=2) in ivec2 a_i1;
+layout(location=3) in ivec3 a_i2;
 
 struct SpriteDef {
     uint org;
     uint sz;
 };
-layout(std430,binding=2) readonly buffer SpriteDefTable { SpriteDef sprites[]; };
+uniform usamplerBuffer uSprites;
 
-layout(std140,binding=3) uniform ShadowU {
+layout(std140) uniform ShadowU {
     mat4 lightVP;
     vec4 ldir;      // xyz: direccion de los rayos de luz (hacia la escena)
     vec4 sp;
@@ -275,11 +287,12 @@ mat3 quatToMat3(vec4 q) {
 }
 
 void main() {
-    Instance inst = instances[gl_InstanceID];
+    Instance inst = Instance(a_i0.x, a_i0.y, a_i0.z, a_i1.x, a_i1.y, a_i2.x, a_i2.y, a_i2.z);
     int   spr_id  = int(inst.spr_obj & 0xFFFFu);
     uint  sc3     = inst.scale3;
     vec3  scl3    = vec3(float(sc3 & 1023u), float((sc3 >> 10) & 1023u), float((sc3 >> 20) & 1023u)) * (1.0/32.0);
-    SpriteDef spr = sprites[spr_id];
+    uvec2 sdf = texelFetch(uSprites, spr_id).xy;
+    SpriteDef spr = SpriteDef(sdf.x, sdf.y);
 
     vSize = ivec3(int(spr.sz & 255u), int((spr.sz >> 8) & 255u), int((spr.sz >> 16) & 255u));
     vec3 vExt = vec3(vSize) * (0.005 * scl3);
@@ -294,7 +307,7 @@ void main() {
     mat3 rot = quatToMat3(normalize(q));
 
     vec3 local_pos = a_pos * vExt;
-    gl_Position = lightVP * vec4(rot*local_pos + trans, 1.0);
+    gl_Position = lightVP * vec4(rot*local_pos + trans, 1.0); gl_Position.z = 2.0*gl_Position.z - gl_Position.w;
     vLocalPos = local_pos;
     vRot      = rot;
     vTrans    = trans;
@@ -304,9 +317,12 @@ void main() {
 }
 
 @fragment---------------
-#version 440 core
+#version 330 core
+int hb16(uint v){ return int(floatBitsToUint(float(v))>>23) - 127; }
+int msb32(uint m){ uint h = m>>16; return h != 0u ? 16 + hb16(h) : hb16(m); }
+int lsb32(uint m){ return msb32(m & (~m + 1u)); }
 
-layout(std140,binding=3) uniform ShadowU {
+layout(std140) uniform ShadowU {
     mat4 lightVP;
     vec4 ldir;
     vec4 sp;
@@ -320,7 +336,7 @@ flat in vec3  vScl;
 flat in vec3  vLd;
 flat in int   vOrg;
 
-layout(std430,binding=6) readonly buffer Columns { uvec2 cols[]; };   // x: mascara de 32 bits
+uniform usamplerBuffer uCols;   // x: mascara de 32 bits
 
 // e: entrada (grilla, y desde arriba)  d: grilla por unidad de t  tend: largo del tramo
 // recorre solo X/Z (DDA 2D) y resuelve el rango Y con la mascara de la columna
@@ -342,9 +358,9 @@ bool colTrace(vec3 e, vec3 d, float tend, out float th)
         int hi = clamp(int(floor(max(ya, yb))), 0, g.y-1);
         int n  = hi - lo + 1;
         uint mask = (n >= 32) ? 0xFFFFFFFFu : (((1u << n) - 1u) << lo);
-        uint m = cols[vOrg + c.y*g.x + c.x].x & mask;
+        uint m = texelFetch(uCols, vOrg + c.y*g.x + c.x).xy.x & mask;
         if (m != 0u) {
-            int cy = down ? findLSB(m) : findMSB(m);
+            int cy = down ? lsb32(m) : msb32(m);
             float t = down ? (float(cy) - e.y)/d.y : (float(cy+1) - e.y)/d.y;
             th = (abs(d.y) < 1e-7) ? tin : clamp(t, tin, tout);
             return true;
@@ -383,7 +399,7 @@ void main() {
 }
 @-----"
 
-##ss3dshS 0		| sin reduccion de grilla (lo usa ss3dshadow.r3 para el bias)
+##ss3dshS 0		| sin reduccion de grilla (lo usan las sombras para el bias)
 #ss3d_shsh
 
 |----GPU
@@ -391,6 +407,7 @@ void main() {
 #ssbo_cols
 #ssbo_pal
 #ssbo_inst
+#tbo_sprites #tbo_cols #tbo_pal
 
 #vertices [	-1.0 -1.0 -1.0   1.0 -1.0 -1.0   1.0  1.0 -1.0  -1.0  1.0 -1.0 
 			-1.0 -1.0  1.0   1.0 -1.0  1.0   1.0  1.0  1.0  -1.0  1.0  1.0	]
@@ -427,29 +444,19 @@ void main() {
 	dup 'defspr !
 	n3dsprites 3 << + dup 'colbase !
 	ncols 3 << + 'palbase !
-|====== sprite definitions (binding 2)
-	1 'ssbo_sprites glGenBuffers
-	GL_SHADER_STORAGE_BUFFER ssbo_sprites glBindBuffer
-	GL_SHADER_STORAGE_BUFFER n3dsprites 3 << defspr GL_DYNAMIC_STORAGE_BIT glBufferStorage
-	GL_SHADER_STORAGE_BUFFER 2 ssbo_sprites glBindBufferBase
-|====== columns (binding 6)
-	1 'ssbo_cols glGenBuffers
-	GL_SHADER_STORAGE_BUFFER ssbo_cols glBindBuffer
-	GL_SHADER_STORAGE_BUFFER ncols 3 << colbase GL_DYNAMIC_STORAGE_BIT glBufferStorage
-	GL_SHADER_STORAGE_BUFFER 6 ssbo_cols glBindBufferBase
-|====== color strip (binding 7)
-	1 'ssbo_pal glGenBuffers
-	GL_SHADER_STORAGE_BUFFER ssbo_pal glBindBuffer
-	GL_SHADER_STORAGE_BUFFER ncolors 2 << palbase GL_DYNAMIC_STORAGE_BIT glBufferStorage
-	GL_SHADER_STORAGE_BUFFER 7 ssbo_pal glBindBufferBase
-|====== instance mem
-	1 'ssbo_inst glGenBuffers
-	GL_SHADER_STORAGE_BUFFER ssbo_inst glBindBuffer
-	GL_SHADER_STORAGE_BUFFER 3dss_max 5 << 0 GL_DYNAMIC_DRAW glBufferData |32*
-	GL_SHADER_STORAGE_BUFFER 4 ssbo_inst glBindBufferBase
-	GL_SHADER_STORAGE_BUFFER 0 glBindBuffer
+|====== sprite definitions (tbo unit 8)
+	n3dsprites 3 << defspr GL_DYNAMIC_DRAW gl33buf 'ssbo_sprites !
+	GL_RG32UI ssbo_sprites gl33tbo 'tbo_sprites !
+|====== columns (tbo unit 9)
+	ncols 3 << colbase GL_DYNAMIC_DRAW gl33buf 'ssbo_cols !
+	GL_RG32UI ssbo_cols gl33tbo 'tbo_cols !
+|====== color strip (tbo unit 10)
+	ncolors 2 << palbase GL_DYNAMIC_DRAW gl33buf 'ssbo_pal !
+	GL_R32UI ssbo_pal gl33tbo 'tbo_pal !
+|====== instance mem (atributos con divisor)
+	3dss_max 5 << 0 GL_DYNAMIC_DRAW gl33buf 'ssbo_inst !
 |====== compile shader
-	'ss3d_shader_src loadShaderv 'ss3d_shader !
+	'ss3d_shader_src gl33load dup "uSprites" 8 gl33samp dup "uCols" 9 gl33samp dup "uPal" 10 gl33samp 'ss3d_shader !
 |====== solo queda en memoria la tabla de sprites
 	colbase 'here !
 |====== reserve mem for instance
@@ -466,10 +473,10 @@ void main() {
 |--- sprites dinamicos: columnas (mask|base, 8 bytes) y tira de colores (4 bytes) modificables
 #upo #upb #upm
 :ssbosub | off bytes 'mem buf --
-	GL_SHADER_STORAGE_BUFFER swap glBindBuffer
+	GL_ARRAY_BUFFER swap glBindBuffer
 	'upm ! 'upb ! 'upo !
-	GL_SHADER_STORAGE_BUFFER upo upb upm glBufferSubData
-	GL_SHADER_STORAGE_BUFFER 0 glBindBuffer ;
+	GL_ARRAY_BUFFER upo upb upm glBufferSubData
+	GL_ARRAY_BUFFER 0 glBindBuffer ;
 
 ::ss3dupcols | off bytes 'mem --	; sube bytes de columnas (off en bytes desde la primera columna)
 	ssbo_cols ssbosub ;
@@ -506,15 +513,19 @@ void main() {
 ::ssnameid | id -- name
 	ss3names swap ( 1? 1- swap >>0 trim swap ) drop ;
 
+::SS3Dbinddata | --	; sprites, columnas y paleta en las unidades 8 9 10
+	tbo_sprites 8 gl33tbind
+	tbo_cols 9 gl33tbind
+	tbo_pal 10 gl33tbind
+	GL_TEXTURE0 glActiveTexture ;
+
 ::SS3Dshadowbuild | --	; shadow shader.. after ss3dload
-	'ss3d_shadow_src loadShaderv 'ss3d_shsh ! ;
+	'ss3d_shadow_src gl33load dup "uSprites" 8 gl33samp dup "uCols" 9 gl33samp 'ss3d_shsh ! ;
 
 ::SS3Dshadowdraw | --	; draw inst in active fbo UBO ShadowU en binding 3
 	ss3d_inst 0? ( drop ; ) drop
 	ss3d_shsh 0? ( drop ; ) drop
-	GL_SHADER_STORAGE_BUFFER 2 ssbo_sprites glBindBufferBase
-	GL_SHADER_STORAGE_BUFFER 4 ssbo_inst glBindBufferBase
-	GL_SHADER_STORAGE_BUFFER 6 ssbo_cols glBindBufferBase
+	SS3Dbinddata
 	GL_DEPTH_TEST glEnable
 	GL_CULL_FACE glEnable
 	GL_BACK glCullFace
@@ -522,14 +533,10 @@ void main() {
 	GL_TRUE glDepthMask
 	ss3d_shsh glUseProgram
 	bbox_vao glBindVertexArray
+	ssbo_inst gl33inst
 	GL_TRIANGLES 36 GL_UNSIGNED_INT 0 ss3d_inst glDrawElementsInstanced
 	0 glBindVertexArray
 	;
-
-::SS3Dbinddata | --	; sprites(2), columnas(6) y paleta(7) en sus bindings, para otros pases que lean los sprites (rlforward)
-	GL_SHADER_STORAGE_BUFFER 2 ssbo_sprites glBindBufferBase
-	GL_SHADER_STORAGE_BUFFER 6 ssbo_cols glBindBufferBase
-	GL_SHADER_STORAGE_BUFFER 7 ssbo_pal glBindBufferBase ;
 
 ::SS3Dshutdown
 	ssbo_inst    1? ( 1 'ssbo_inst    glDeleteBuffers ) drop
@@ -538,6 +545,9 @@ void main() {
 	ssbo_pal     1? ( 1 'ssbo_pal     glDeleteBuffers ) drop
 	ss3d_shader  1? ( ss3d_shader glDeleteProgram     ) drop
 	ss3d_shsh    1? ( ss3d_shsh glDeleteProgram       ) drop
+	tbo_sprites  1? ( 1 'tbo_sprites glDeleteTextures ) drop
+	tbo_cols     1? ( 1 'tbo_cols    glDeleteTextures ) drop
+	tbo_pal      1? ( 1 'tbo_pal     glDeleteTextures ) drop
 	bbox_vao     1? ( 1 'bbox_vao   glDeleteVertexArrays ) drop
 	bbox_vbo     1? ( 1 'bbox_vbo   glDeleteBuffers   ) drop
 	bbox_ibo     1? ( 1 'bbox_ibo   glDeleteBuffers   ) drop
@@ -545,14 +555,11 @@ void main() {
 
 ::SS3Ddraw
 	ss3d_inst 0? ( drop ; ) drop
-	GL_SHADER_STORAGE_BUFFER ssbo_inst glBindBuffer
-	GL_SHADER_STORAGE_BUFFER 0 ss3d_inst 5 << 3dss_array glBufferSubData
-	GL_SHADER_STORAGE_BUFFER 0 glBindBuffer
+	GL_ARRAY_BUFFER ssbo_inst glBindBuffer
+	GL_ARRAY_BUFFER 0 ss3d_inst 5 << 3dss_array glBufferSubData
+	GL_ARRAY_BUFFER 0 glBindBuffer
 
-	GL_SHADER_STORAGE_BUFFER 2 ssbo_sprites glBindBufferBase
-	GL_SHADER_STORAGE_BUFFER 4 ssbo_inst glBindBufferBase
-	GL_SHADER_STORAGE_BUFFER 6 ssbo_cols glBindBufferBase
-	GL_SHADER_STORAGE_BUFFER 7 ssbo_pal glBindBufferBase
+	SS3Dbinddata
 
 	GL_DEPTH_TEST glEnable
 	GL_CULL_FACE glEnable
@@ -562,6 +569,7 @@ void main() {
 
 	ss3d_shader glUseProgram
 	bbox_vao glBindVertexArray
+	ssbo_inst gl33inst
 	GL_TRIANGLES 36 GL_UNSIGNED_INT 0 ss3d_inst glDrawElementsInstanced
 	0 glBindVertexArray
 	;
@@ -866,3 +874,188 @@ void main() {
 	bz0 bz1 + 1 >>
 	bx1 bx0 - dup *. by1 by0 - dup *. + bz1 bz0 - dup *. + sqrt. 1 >>
 	bms ;
+
+|==================================================================
+| ex ss3dshadow.r3
+|==================================================================
+| ss3dshadow - shadows for ss3d
+|
+|   ... rl_init ... ss3dload ...
+|   2048 ss3dshadowini           | res
+|   1 ss3dshadowauto             | area y bias auto 
+|   0.5 0.8 0.3  1.0 0.95 0.85 1.3 ss3dsun     | dir , col , int
+|   1 ss3dshadow!                              | 1 = activate
+|
+| manual:  x y z r ss3dshadowarea   (esfera que debe quedar dentro del mapa)
+|          normal depth ss3dshadowbias  (normal offset en mundo, bias de profundidad 0..1)
+|          ss3dshadowfit             (ajusta area y bias una vez a las instancias actuales)
+| PHREDA 2026
+
+#sh_fbo 0
+#sh_tex 0
+#sh_res 2048
+#sh_on 0
+#sh_autoarea 0
+#sh_autobias 0
+#sh_nbias 0.12		| normal offset en unidades de mundo
+#sh_dbias 0.002		| bias de profundidad (0..1 del mapa)
+#sh_r 8.0
+#sh_one 0
+#sh_c * 24			| centro pedido
+#sh_cs * 24			| centro ajustado a la grilla de texels de la luz
+#sh_sun * 24
+#sh_eye * 24
+#sh_up * 24
+#sh_s * 24
+#sh_u * 24
+#sh_lproj * 128
+#sh_ubo * 96
+#sh_sunbuf * 32
+
+:sdx 'sh_sun @ ;
+:sdy 'sh_sun 8 + @ ;
+:sdz 'sh_sun 16 + @ ;
+
+:shup | --	; up = Y salvo que el sol este casi vertical
+	0 'sh_up ! 1.0 'sh_up 8 + ! 0 'sh_up 16 + !
+	sdy abs 0.98 >? ( 0 'sh_up 8 + ! 1.0 'sh_up 16 + ! ) drop ;
+
+:shtexel | -- tx	; tamano de un texel de la luz
+	sh_r 2* sh_res / ;
+
+:shshift | 'ax tx --	; corre sh_cs sobre el eje 'ax hasta la grilla de texels
+	0? ( 2drop ; )
+	over 'sh_c v3ddot swap		| 'ax d tx
+	2dup /. 0.5 + 16 >> *		| 'ax d m
+	swap - 'sh_cs -rot v3+* ;
+
+:shupdate | --	; matriz de la luz + UBO ShadowU
+	mpush										| guarda la matriz actual
+	shup
+	| base (derecha, arriba) de la luz: solo depende de la direccion
+	'sh_eye 'sh_c v3=  'sh_eye 'sh_sun sh_r v3+*
+	'sh_eye 'sh_c 'sh_up mlookat
+	mat> @ 'sh_s !  mat> 32 + @ 'sh_s 8 + !  mat> 64 + @ 'sh_s 16 + !
+	mat> 8 + @ 'sh_u !  mat> 40 + @ 'sh_u 8 + !  mat> 72 + @ 'sh_u 16 + !
+	| centro corrido al texel mas cercano (evita el centelleo de los bordes)
+	'sh_cs 'sh_c v3=
+	'sh_s shtexel shshift
+	'sh_u shtexel shshift
+	'sh_eye 'sh_cs v3=  'sh_eye 'sh_sun sh_r v3+*
+	sh_r sh_r neg sh_r sh_r neg sh_r 2* 0 mortho01	| r l t b f n
+	'sh_lproj mcpy
+	'sh_eye 'sh_cs 'sh_up mlookat
+	'sh_lproj mm*
+	'sh_ubo mat> cpymatif
+	mpop mpop									| restaura la matriz actual
+	ab[ 'sh_ubo 64 + >a
+	sdx neg f2fp da!+ sdy neg f2fp da!+ sdz neg f2fp da!+ 0 da!+
+	sh_on 16 << f2fp da!+ sh_nbias f2fp da!+ sh_dbias f2fp da!+ 0 da!+
+	]ba
+	rl_ubo_shadow 0? ( drop ; ) drop
+	rl_ubo_shadow 0 96 'sh_ubo gl33sub ;
+
+:sharea! | x y z r --
+	'sh_r ! 'sh_c 16 + ! 'sh_c 8 + ! 'sh_c ! ;
+
+| area (esfera de las instancias, radio redondeado a 0.25)
+:shfitarea | cx cy cz r --
+	sh_autoarea 0? ( drop 4drop ; ) drop
+	0.25 + 16383 + 14 >> 14 << sharea! ;
+
+| bias (en celdas de la grilla gruesa)
+:shfitbias | ms --
+	sh_autobias 0? ( 2drop ; ) drop
+	0.01 *. ss3dshS <<			| celda gruesa en mundo
+	dup 1.5 *. 'sh_nbias !
+	0.25 *. sh_r 2* /. 'sh_dbias ! ;
+
+:shfit | --
+	SS3Dbounds >r shfitarea r> shfitbias ;
+
+:shpass | --	; hook de rl_frame_end
+	sh_on 0? ( drop ; ) drop
+	sh_autoarea sh_autobias or 1? ( shfit shupdate ) drop
+	GL_FRAMEBUFFER sh_fbo glBindFramebuffer
+	0 0 sh_res sh_res glViewport
+	GL_TRUE glDepthMask
+	GL_DEPTH_TEST glEnable
+	$1801 0 'sh_one glClearBufferfv
+	SS3Dshadowdraw ;
+
+:shtp | par v --
+	GL_TEXTURE_2D -rot glTexParameteri ;
+
+:shmaketex | --
+	1 'sh_tex glGenTextures
+	GL_TEXTURE_2D sh_tex glBindTexture
+	GL_TEXTURE_2D 0 GL_DEPTH_COMPONENT32F sh_res sh_res 0 GL_DEPTH_COMPONENT GL_FLOAT 0 glTexImage2D
+	GL_TEXTURE_MIN_FILTER GL_LINEAR shtp
+	GL_TEXTURE_MAG_FILTER GL_LINEAR shtp
+	GL_TEXTURE_WRAP_S GL_CLAMP_TO_EDGE shtp
+	GL_TEXTURE_WRAP_T GL_CLAMP_TO_EDGE shtp
+	GL_TEXTURE_COMPARE_MODE GL_COMPARE_REF_TO_TEXTURE shtp
+	GL_TEXTURE_COMPARE_FUNC GL_LEQUAL shtp
+	GL_TEXTURE_2D 0 glBindTexture
+	1 'sh_fbo glGenFramebuffers
+	GL_FRAMEBUFFER sh_fbo glBindFramebuffer
+	GL_FRAMEBUFFER GL_DEPTH_ATTACHMENT GL_TEXTURE_2D sh_tex 0 glFramebufferTexture2D
+	GL_NONE glDrawBuffer
+	GL_NONE glReadBuffer
+	GL_FRAMEBUFFER 0 glBindFramebuffer ;
+
+::ss3dshadowini | res --	; despues de rl_init y ss3dload
+	'sh_res !
+	SS3Dshadowbuild
+	$3f800000 'sh_one !
+	shmaketex
+	sh_tex 'rl_shadow_tex !
+	'shpass 'rl_shadow_hook !
+	0 'sh_sun ! 1.0 'sh_sun 8 + ! 0 'sh_sun 16 + !
+	shupdate ;
+
+::ss3dshadowend | --
+	0 'rl_shadow_hook !
+	0 'rl_shadow_tex !
+	1 'sh_fbo glDeleteFramebuffers		| glDelete* ignora el nombre 0
+	1 'sh_tex glDeleteTextures
+	0 'sh_fbo ! 0 'sh_tex ! ;
+
+::ss3dshadow! | 0/1 --	; activa / desactiva las sombras
+	'sh_on ! shupdate ;
+
+::ss3dshadow@ | -- 0/1
+	sh_on ;
+
+::ss3dshadowarea | x y z r --	; esfera (centro y radio) que cubre el mapa de sombras (desactiva el area automatica)
+	0 'sh_autoarea !
+	sharea! shupdate ;
+
+::ss3dshadowbias | normal depth --	; normal offset (mundo) y bias de profundidad (0..1) (desactiva el bias automatico)
+	0 'sh_autobias !
+	'sh_dbias ! 'sh_nbias ! shupdate ;
+
+::ss3dshadowauto | 0/1 --	; area y bias automaticos: se recalculan cada frame segun las instancias
+	dup 'sh_autoarea ! dup 'sh_autobias !
+	1? ( shfit ) drop
+	shupdate ;
+
+::ss3dshadowfit | --	; ajusta area y bias una vez a las instancias actuales
+	sh_autoarea sh_autobias
+	1 'sh_autoarea ! 1 'sh_autobias !
+	shfit
+	'sh_autobias ! 'sh_autoarea !
+	shupdate ;
+
+::ss3dsun | dx dy dz cr cg cb i --	; direccion HACIA el sol (cualquier largo), color e intensidad
+	f2fp 'sh_sunbuf 28 + d!			| i
+	f2fp 'sh_sunbuf 24 + d!			| cb
+	f2fp 'sh_sunbuf 20 + d!			| cg
+	f2fp 'sh_sunbuf 16 + d!			| cr
+	'sh_sun 16 + ! 'sh_sun 8 + ! 'sh_sun !
+	'sh_sun v3nor
+	ab[ 'sh_sunbuf >a
+	sdx f2fp da!+ sdy f2fp da!+ sdz f2fp da!+ 0 da!+
+	]ba
+	'sh_sunbuf rl_set_sun
+	shupdate ;

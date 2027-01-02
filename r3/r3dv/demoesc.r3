@@ -1,9 +1,8 @@
 | demo1 r3dv
 | PHREDA 2026
-^./renderlib.r3
 ^r3/util/glgfx.r3
-^./rlshapes.r3
-^./rl3dtile.r3
+^r3/lib/svox/rlshapes.r3
+^r3/lib/svox/rl3dtile.r3
 ^r3/lib/gui/rimmgl.r3
 ^r3/lib/gui/rimmcore.r3
 

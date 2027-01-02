@@ -27,7 +27,7 @@
 
 ^r3/r3vm/voxfly.r3
 ^r3/lib/gui/rimmfile.r3
-^r3/r3dv/ssmodel.r3
+^r3/lib/svox/ssmodel.r3
 
 #freemode 1	| 1 free, 2 full color, 3 multi
 #esclatch 0

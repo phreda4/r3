@@ -5,10 +5,9 @@
 ^r3/lib/gui/rimmgl.r3
 ^r3/lib/gui/rimmwid.r3
 
-^./renderlib.r3
-^./rlshapes.r3
-^./ss3d.r3
-^./rlgrid.r3
+^r3/lib/svox/rlshapes.r3
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/rlgrid.r3
 
 #objlist 0 0 
 

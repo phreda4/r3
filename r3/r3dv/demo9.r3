@@ -10,11 +10,9 @@
 | mouse: arrastrar = rotar camara, rueda = zoom | ESPACIO = pausa | R = reiniciar | C = seguir al dado
 | F1 = sombras | F2 = SSAO
 
-^./renderlib.r3
-^./ss3d.r3
-^./ss3dshadow.r3
-^./ssmodel.r3
-^./rlgrid.r3
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/ssmodel.r3
+^r3/lib/svox/rlgrid.r3
 ^r3/lib/gui/rimmgl.r3
 ^r3/lib/gui/rimmwid.r3
 

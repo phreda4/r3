@@ -1,17 +1,15 @@
 |MEM 64
-| demoscg -- ciudad estatica con culling por grilla (scgrid.r3), base demofwd
+| demoscg -- ciudad estatica con culling por grilla (sccull.r3), base demofwd
 |  flechas: mover   espacio: saltar
 |  A/Z (o RePag/AvPag): acercar / alejar la camara
 |  F3: culling si/no   F4: distancia de dibujo   F6: sombras   ESC: salir
 |-----
 ^r3/lib/rand.r3
 
-^./renderlib.r3
 ^r3/util/glgfx.r3
-^./ss3d.r3
-^./scgrid.r3
-^./ss3dshadow.r3
-^./rlgrid.r3
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/sccull.r3
+^r3/lib/svox/rlgrid.r3
 
 |----- reloj de alta resolucion (SDL)
 #sys-perfcnt #sys-perffrq #tfrq 1

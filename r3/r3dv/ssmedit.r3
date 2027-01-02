@@ -34,12 +34,10 @@
 ^r3/lib/gui/rimmmenu.r3
 ^r3/lib/gui/rimmtheme.r3
 
-^./renderlib.r3
-^./rlshapes.r3
-^./ss3d.r3
-^./ss3dshadow.r3
-^./ssmodel.r3
-^./rlgrid.r3
+^r3/lib/svox/rlshapes.r3
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/ssmodel.r3
+^r3/lib/svox/rlgrid.r3
 
 #SSVFILE "media/ssv/vox"
 

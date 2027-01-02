@@ -35,8 +35,8 @@
 |
 | NOTA: el albedo se convierte de sRGB a lineal con el mismo #define que renderlib (ALBEDO_SRGB)
 |       en el shader; si se cambia alla, cambiar aca.
-^./renderlib.r3
-^./ss3d.r3
+^r3/lib/svox/renderlib.r3
+^r3/lib/svox/ss3d.r3
 
 |----------------------------------------------------------------
 #rf_shader_src "

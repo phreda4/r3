@@ -1,3 +1,4 @@
+|MEM 64
 | playcull -- igual que playper, pero con culling de camara
 | PHREDA 2026
 |
@@ -16,12 +17,10 @@
 |-----
 ^r3/lib/rand.r3
 
-^./renderlib.r3
 ^r3/util/glgfx.r3
-^./ss3d.r3
-^./rlcull.r3
-^./ss3dshadow.r3
-^./rlgrid.r3
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/sccull.r3
+^r3/lib/svox/rlgrid.r3
 
 |---------------------------------
 :WORLD  120.0 ;		| los estaticos se reparten en +-WORLD (x z)

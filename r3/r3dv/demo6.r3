@@ -4,11 +4,9 @@
 ^r3/lib/rand.r3
 ^r3/util/varanim.r3
 
-^./renderlib.r3
 ^r3/util/glgfx.r3
-^./ss3d.r3
-^./ss3dshadow.r3
-^./rlgrid.r3
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/rlgrid.r3
 
 |---------------------------------
 #objcnt 0

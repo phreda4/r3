@@ -5,8 +5,8 @@
 | erosion+grow+color
 |MEM 128
 ^r3/util/glgfx.r3
-^r3/r3dv/ss3d.r3
-^r3/r3dv/ssmulti.r3
+^r3/lib/svox/ss3d.r3
+^r3/lib/svox/ssmulti.r3
 ^r3/lib/rand.r3
 ^r3/lib/color.r3
 

@@ -1,9 +1,9 @@
 | demo_shapes.r3 - Demo todas las formas
 | Cubo (geom) + Esfera, Capsula, Cilindro, Cono, Disco, Plano (impostors)
 | PHREDA 2026
-^./renderlib.r3
+^r3/lib/svox/renderlib.r3
 ^r3/util/glgfx.r3
-^./rlshapes.r3
+^r3/lib/svox/rlshapes.r3
 ^r3/lib/gui/rimmgl.r3
 ^r3/lib/gui/rimmcore.r3
 

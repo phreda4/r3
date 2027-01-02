@@ -2,6 +2,7 @@
 | PHREDA 2026
 
 ^r3/lib/sdl2gl.r3
+^r3/lib/svoxlite/gl33.r3
 ^r3/lib/3dgl.r3
 ^r3/lib/glutil.r3
 ^r3/lib/str.r3
@@ -10,12 +11,12 @@
 | Cada shader de abajo solo tiene la seccion @fragment; rl_loadsh les antepone este.
 #rl_shader_vs
 "@vertex-----------------
-#version 440 core
+#version 330 core
 out vec2 uv;
 void main(){
     vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);   // (0,0) (2,0) (0,2)
     uv = p;
-    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); gl_Position.z = 2.0*gl_Position.z - gl_Position.w;
 }
 "
 
@@ -24,11 +25,11 @@ void main(){
 :rl_loadsh | 'frag -- idprogram
 	'rl_shader_vs 'rl_shbuf strcpy
 	'rl_shbuf strcat
-	'rl_shbuf loadShaderv ;
+	'rl_shbuf gl33load ;
 
 #rl_shader_light 
 "@fragment---------------
-#version 440 core
+#version 330 core
 in vec2 uv;
 out vec4 FragColor;
 
@@ -55,24 +56,24 @@ const float DIRECT_AO     = 0.4;                      // 0 = AO solo en ambiente
 // -----------------------------------------------------------------------------
 const float GLOW[4] = float[4](0.0, 0.35, 1.2, 5.0);
 
-layout(binding = 0) uniform sampler2D gNormal;
-layout(binding = 1) uniform sampler2D gAlbedo;
-layout(binding = 2) uniform sampler2D gAO;
-layout(binding = 3) uniform sampler2D gDepth;
+uniform sampler2D gNormal;
+uniform sampler2D gAlbedo;
+uniform sampler2D gAO;
+uniform sampler2D gDepth;
 
-layout(std140, binding = 0) uniform Matrices {
+layout(std140) uniform Matrices {
     mat4 view; mat4 proj; mat4 invView; mat4 invProj; mat4 ProjView; vec4 viewPos;
     mat4 invProjView;
 };
-layout(std140, binding = 1) uniform DirectLight { vec4 lightDir; vec4 lightColor; };
+layout(std140) uniform DirectLight { vec4 lightDir; vec4 lightColor; };
 
 uniform int aoOn;                                     // rl_ao_on
-// sombra del sol (la llena ss3dshadow.r3): sp.x = activa, sp.y = normal offset, sp.z = bias de profundidad
-layout(std140, binding = 3) uniform ShadowU { mat4 lightVP; vec4 ldir; vec4 sp; };
-layout(binding = 4) uniform sampler2DShadow gShadow;
+// sombra del sol (la llena ss3d.r3): sp.x = activa, sp.y = normal offset, sp.z = bias de profundidad
+layout(std140) uniform ShadowU { mat4 lightVP; vec4 ldir; vec4 sp; };
+uniform sampler2DShadow gShadow;
 
 struct PointLight { vec4 pos; vec4 color; };
-layout(std140, binding = 2) uniform PointLights {
+layout(std140) uniform PointLights {
     ivec4 header; PointLight lights[16];
 } pl;
 
@@ -253,9 +254,9 @@ void main() {
 
 #rl_shader_bright "
 @fragment---------------
-#version 440 core
+#version 330 core
 in vec2 uv; out vec4 FragColor;
-layout(binding=0) uniform sampler2D scene;
+uniform sampler2D scene;
 uniform float threshold;
 
 // umbral con rodilla cuadratica + proteccion NaN/Inf + limite anti-fireflies
@@ -290,9 +291,9 @@ void main(){
 
 #rl_shader_bloom_down "
 @fragment---------------
-#version 440 core
+#version 330 core
 in vec2 uv; out vec4 FragColor;
-layout(binding=0) uniform sampler2D src;
+uniform sampler2D src;
 uniform vec2 texelSize;
 void main(){
     vec4 s=texture(src,uv)*4.0;
@@ -306,10 +307,10 @@ void main(){
 
 #rl_shader_bloom_up "
 @fragment---------------
-#version 440 core
+#version 330 core
 in vec2 uv; out vec4 FragColor;
-layout(binding=0) uniform sampler2D src;   // nivel mas grueso (ya acumulado)
-layout(binding=1) uniform sampler2D base;  // mip de bajada del mismo nivel
+uniform sampler2D src;   // nivel mas grueso (ya acumulado)
+uniform sampler2D base;  // mip de bajada del mismo nivel
 uniform vec2 texelSize;
 void main(){
     vec2 h=texelSize*0.5;
@@ -328,10 +329,10 @@ void main(){
 
 #rl_shader_composite "
 @fragment---------------
-#version 440 core
+#version 330 core
 in vec2 uv; out vec4 FragColor;
-layout(binding=0) uniform sampler2D scene;
-layout(binding=1) uniform sampler2D bloom;
+uniform sampler2D scene;
+uniform sampler2D bloom;
 uniform float bloomIntensity;
 uniform float exposure;
 uniform int lumaAlpha;   // 1 = guarda la luma en alfa (la lee FXAA)
@@ -352,14 +353,14 @@ void main(){
 
 #rl_shader_ao "
 @fragment---------------
-#version 440 core
+#version 330 core
 in vec2 uv;
 out float FragAO;
 
-layout(binding = 0) uniform sampler2D gNormal;   // normal en espacio mundo (octaedrica, RG16F)
-layout(binding = 3) uniform sampler2D gDepth;    // reverse-Z, clip ZERO_TO_ONE, far infinito
+uniform sampler2D gNormal;   // normal en espacio mundo (octaedrica, RG16F)
+uniform sampler2D gDepth;    // reverse-Z, clip ZERO_TO_ONE, far infinito
 
-layout(std140, binding = 0) uniform Matrices {
+layout(std140) uniform Matrices {
     mat4 view; mat4 proj; mat4 invView; mat4 invProj; mat4 ProjView; vec4 viewPos;
     mat4 invProjView;
 };
@@ -482,15 +483,15 @@ void main() {
 
 #rl_shader_aoblur "
 @fragment---------------
-#version 440 core
+#version 330 core
 in vec2 uv;
 out float FragAO;
 
-layout(binding = 0) uniform sampler2D aoTex;
-layout(binding = 1) uniform sampler2D gNormal;
-layout(binding = 3) uniform sampler2D gDepth;
+uniform sampler2D aoTex;
+uniform sampler2D gNormal;
+uniform sampler2D gDepth;
 
-layout(std140, binding = 0) uniform Matrices {
+layout(std140) uniform Matrices {
     mat4 view; mat4 proj; mat4 invView; mat4 invProj; mat4 ProjView; vec4 viewPos;
     mat4 invProjView;
 };
@@ -537,11 +538,11 @@ void main() {
 @-"
 #rl_shader_fxaa "
 @fragment---------------
-#version 440 core
+#version 330 core
 in vec2 uv;
 out vec4 FragColor;
 
-layout(binding = 0) uniform sampler2D tex;   // LDR sRGB + luma en alfa, filtro LINEAR + CLAMP_TO_EDGE
+uniform sampler2D tex;   // LDR sRGB + luma en alfa, filtro LINEAR + CLAMP_TO_EDGE
 
 // ---- PARAMETROS FXAA 3.11 (calidad) ----
 const float EDGE_THRESHOLD_MIN = 0.0312;   // contraste minimo absoluto
@@ -754,23 +755,36 @@ void main() {
 #rl_u_ao_on -1
 #rl_u_composite_luma -1
 
-#tid
+#tid #ti #tw #th #tf
 
-|----------------------------------
-:rl_make_tex2d | ifmt w h filter -- texid	; 2D inmutable (1 nivel), CLAMP_TO_EDGE, sin tocar bindings (DSA)
-	>r >r >r >r
-	GL_TEXTURE_2D 1 'tid glCreateTextures
-	tid 1 r> r> r> glTextureStorage2D		| texture levels ifmt w h
-	tid GL_TEXTURE_MIN_FILTER r@ glTextureParameteri
-	tid GL_TEXTURE_MAG_FILTER r> glTextureParameteri
-	tid GL_TEXTURE_WRAP_S GL_CLAMP_TO_EDGE glTextureParameteri
-	tid GL_TEXTURE_WRAP_T GL_CLAMP_TO_EDGE glTextureParameteri
+:rl_fmt | ifmt -- fmt type
+	$822F =? ( drop $8227 GL_FLOAT ; )						| RG16F
+	$881A =? ( drop GL_RGBA GL_FLOAT ; )					| RGBA16F
+	$8229 =? ( drop $1903 GL_UNSIGNED_BYTE ; )				| R8
+	$8CAC =? ( drop GL_DEPTH_COMPONENT GL_FLOAT ; )			| DEPTH32F
+	drop GL_RGBA GL_UNSIGNED_BYTE ;
+
+:rl_texp | pname val --
+	GL_TEXTURE_2D -rot glTexParameteri ;
+
+:rl_make_tex2d | ifmt w h filter -- texid	; 2D de 1 nivel, CLAMP_TO_EDGE
+	'tf ! 'th ! 'tw ! 'ti !
+	1 'tid glGenTextures
+	GL_TEXTURE_2D tid glBindTexture
+	GL_TEXTURE_2D 0 ti tw th 0 ti rl_fmt 0 glTexImage2D
+	GL_TEXTURE_MIN_FILTER tf rl_texp
+	GL_TEXTURE_MAG_FILTER tf rl_texp
+	GL_TEXTURE_WRAP_S GL_CLAMP_TO_EDGE rl_texp
+	GL_TEXTURE_WRAP_T GL_CLAMP_TO_EDGE rl_texp
+	GL_TEXTURE_2D 0 glBindTexture
 	tid ;
 
-:rl_make_fbo | color_tex -- fbo	; fbo con un solo color (draw buffer por defecto = COLOR_ATTACHMENT0)
+:rl_make_fbo | color_tex -- fbo
 	>r
-	1 'tid glCreateFramebuffers
-	tid GL_COLOR_ATTACHMENT0 r> 0 glNamedFramebufferTexture
+	1 'tid glGenFramebuffers
+	GL_FRAMEBUFFER tid glBindFramebuffer
+	GL_FRAMEBUFFER GL_COLOR_ATTACHMENT0 GL_TEXTURE_2D r> 0 glFramebufferTexture2D
+	GL_FRAMEBUFFER 0 glBindFramebuffer
 	tid ;
 
 :rl_make_rt | ifmt -- tex fbo	; textura rl_w x rl_h (lineal) + su fbo
@@ -993,8 +1007,6 @@ void main() {
 | ================================================================
 ::rl_Init
 	sw 'rl_w ! sh 'rl_h !
-	| clip control: origen abajo-izquierda, profundidad ZERO_TO_ONE (requiere glClipControl, GL 4.5 / ARB_clip_control)
-	$8CA1 $935F glClipControl
 	0.4142 0.1 200.0 rl_set_projection
     rl_init_gbuffer
     rl_init_bloom
@@ -1004,14 +1016,14 @@ void main() {
     rl_init_vao
     rl_init_ubos
 
-    'rl_shader_light      rl_loadsh 'rl_sh_light      !
-    'rl_shader_bright     rl_loadsh 'rl_sh_bright     !
-    'rl_shader_bloom_down rl_loadsh 'rl_sh_bloom_down !
-    'rl_shader_bloom_up   rl_loadsh 'rl_sh_bloom_up   !
-    'rl_shader_composite  rl_loadsh 'rl_sh_composite  !
-    'rl_shader_ao         rl_loadsh 'rl_sh_ao         !
-    'rl_shader_aoblur     rl_loadsh 'rl_sh_aoblur     !
-    'rl_shader_fxaa       rl_loadsh 'rl_sh_fxaa       !
+    'rl_shader_light      rl_loadsh dup "gNormal" 0 gl33samp dup "gAlbedo" 1 gl33samp dup "gAO" 2 gl33samp dup "gDepth" 3 gl33samp dup "gShadow" 4 gl33samp 'rl_sh_light      !
+    'rl_shader_bright     rl_loadsh dup "scene" 0 gl33samp 'rl_sh_bright     !
+    'rl_shader_bloom_down rl_loadsh dup "src" 0 gl33samp 'rl_sh_bloom_down !
+    'rl_shader_bloom_up   rl_loadsh dup "src" 0 gl33samp dup "base" 1 gl33samp 'rl_sh_bloom_up   !
+    'rl_shader_composite  rl_loadsh dup "scene" 0 gl33samp dup "bloom" 1 gl33samp 'rl_sh_composite  !
+    'rl_shader_ao         rl_loadsh dup "gNormal" 0 gl33samp dup "gDepth" 3 gl33samp 'rl_sh_ao         !
+    'rl_shader_aoblur     rl_loadsh dup "aoTex" 0 gl33samp dup "gNormal" 1 gl33samp dup "gDepth" 3 gl33samp 'rl_sh_aoblur     !
+    'rl_shader_fxaa       rl_loadsh dup "tex" 0 gl33samp 'rl_sh_fxaa       !
 
 
     rl_sh_bright     "threshold"      glGetUniformLocation 'rl_u_bright_threshold    !
@@ -1121,14 +1133,14 @@ void main() {
 	$1801 0 'vbasegl glClearBufferfv     | Profundidad 
 
 	|--- camera --- shadow?
-	rl_ubo_matrices 0 400 'ubo_matview glNamedBufferSubData
+	rl_ubo_matrices 0 400 'ubo_matview gl33sub
 	;
 
 
 | ================================================================
 | RL_UBO_DirectLight: lightDir(16) lightColor(16)
 ::rl_set_sun | 'sun --
-	>r rl_ubo_dirlight 0 32 r> glNamedBufferSubData ;
+	>r rl_ubo_dirlight 0 32 r> gl33sub ;
 
 | ================================================================
 | Cada PointLight = 32 bytes: pos[4](16) + color[4](16)
@@ -1150,7 +1162,7 @@ void main() {
 	rl_u_ao_on rl_ao_on glUniform1i
 	rl_plight_count 'rl_ubo_pl_buf d!
 	
-	rl_ubo_plights 0 16 rl_plight_count 5 << + 'rl_ubo_pl_buf glNamedBufferSubData
+	rl_ubo_plights 0 16 rl_plight_count 5 << + 'rl_ubo_pl_buf gl33sub
 	GL_TRIANGLES 0 3 glDrawArrays
 	;
 	
